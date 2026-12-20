@@ -7256,6 +7256,7 @@ ci-slow: check-skips $(CHECK_BUILDS) bin/pemkey bin/pemkey_ecdsa \
 	$(MAKE) examples-check RAND=extern TRUST=raw-rsa TRANSPORT=tcp-blocking
 	+./test/e2e.sh
 	+./test/openssl-api.sh
+	$(MAKE) ct-binsec
 
 # The spec job's target: the spec differential and the sequence
 # enumeration, each against the oracle that lake builds. ci-slow ran
@@ -8775,6 +8776,23 @@ bin/ct_taint_test: test/ct_taint_test.c $(CT_TAINT_TEST_SRCS) $(HDRS) $(TESTH)
 	$(CC) $(HOST_CFLAGS) -g $(HOST_SUITE_DEF) $(RSA_WIDE_DEF) $(CT_TAINT_DEF) \
 	  $(if $(VALGRIND_INCLUDE),-isystem $(VALGRIND_INCLUDE)) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ \
 	  test/ct_taint_test.c $(CT_TAINT_TEST_SRCS)
+# BINSEC's checkct over the binaries of test/binsec: X25519 and ML-KEM-768
+# decapsulation on rv32im and the Cortex-M3, as a firmware tree builds them,
+# and decapsulation in an x86-64 and an arm64 host object, each with the
+# controls of test/ct-binsec.sh (docs/decisions.md 350). It needs docker,
+# so ci-slow runs it, as it runs test/e2e.sh. The script asks
+# print-binsec-srcs for its sources, so a row builds what the Makefile
+# links, and it skips without docker or the pinned clang's tools, except
+# on CI.
+.PHONY: ct-binsec print-binsec-srcs
+ct-binsec:
+	@CLANG='$(CLANG_RV)' ./test/ct-binsec.sh $(BINSEC_ROWS)
+print-binsec-srcs:
+	@echo $(X25519_DEVICE_SRCS)
+	@echo $(MLKEM_TEST_SRCS)
+	@echo $(sort $(MLKEM_TEST_SRCS) $(call host_srcs,$(MLKEM_TEST_SRCS)))
+X25519_DEVICE_SRCS := src/x25519.c src/ct.c src/ct_wipe.c src/softmul.c
+
 .PHONY: ct-taint ct-taint-docker
 ct-taint:
 ifeq ($(HOST_TARGET),)

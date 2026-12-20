@@ -13,11 +13,12 @@ A path no selector places never falls through to a thin plan: plan()
 sends it to full_plan(), which runs everything.
 """
 
+import functools
 import pathlib
 import shlex
 
 from impact_map import Entry, Plan, is_wide, known
-from impact_read import ROOT, SUFFIXES, expand, script_target
+from impact_read import ROOT, SUFFIXES, expand, run, script_target
 
 
 # Binaries whose own make target builds them but does not run them, and
@@ -251,6 +252,8 @@ FULL_COMMANDS = [
     ("nightly", "make ct-taint", "the taint lane, which runs the secret-key operations "
                                  "under Valgrind's Memcheck in CI's arm64 and x86-64 "
                                  "kernels jobs"),
+    ("nightly", "make ct-binsec", "the binary lane, which runs BINSEC's checkct over "
+                                  "the binaries of test/binsec in ci-slow"),
     ("nightly", "test/docker-aes-runtime-qemu.sh",
      "the host object's qemu lane, which runs the rows of each ch_cfg.cpu "
      "value under qemu-x86_64 on CPU models without the instructions the "
@@ -271,6 +274,7 @@ def full_plan(mapping, why):
     gates |= {f"proof/prove-one.sh {n}" for n in mapping.harnesses}
     gates |= {f"test/{p.name}" for p in ROOT.glob("test/*.sh")}
     gates |= set(AES_RUNTIME_QEMU_GATES)
+    gates |= set(CT_BINSEC_GATES)
     # test/avx512-run.sh takes its binary as an argument, and a violation
     # of a library header names both in its catches line.
     gates |= {f"{AVX512_RUN_SCRIPT} bin/{name}" for name in AVX512_RUN_BINARIES}
@@ -612,6 +616,42 @@ def select_ct_taint(out, changed):
         out.add("tests", f"make {script_target(CT_TAINT_SCRIPT)}",
                 f"{hits[0]} is compiled or run by bin/ct_taint_test, which the "
                 f"taint lane runs under Valgrind's Memcheck", [CT_TAINT_SCRIPT])
+
+
+# test/ct-binsec.sh builds the binaries of test/binsec from the sources
+# make print-binsec-srcs names, and runs BINSEC's checkct on each in
+# docker (docs/decisions.md 350). No check runs it, so a source a row
+# compiles, a file of test/binsec, the script and the arm64 generator
+# select it here. A violation names the row that catches it, so the run
+# carries each row as a gate.
+CT_BINSEC_SCRIPT = "test/ct-binsec.sh"
+CT_BINSEC_ROWS = ("x25519-rv32im", "x25519-m3", "mlkem-rv32im", "mlkem-refused-rv32im",
+                  "mlkem-m3", "mlkem-refused-m3", "mlkem-x86-64", "mlkem-refused-x86-64",
+                  "mlkem-arm64", "mlkem-refused-arm64")
+CT_BINSEC_GATES = [CT_BINSEC_SCRIPT] + [f"{CT_BINSEC_SCRIPT} {row}" for row in CT_BINSEC_ROWS]
+CT_BINSEC_FILES = {CT_BINSEC_SCRIPT, "tools/binsec_arm64.py"}
+
+
+@functools.cache
+def ct_binsec_sources():
+    """The sources print-binsec-srcs names, which the rows compile. The
+    Makefile does not change while a plan is read, so make runs once."""
+    r = run("make", "-s", "--no-print-directory", "print-binsec-srcs")
+    if r.returncode != 0:
+        raise SystemExit(f"impact: make print-binsec-srcs failed: {r.stderr.strip()}")
+    return set(r.stdout.split())
+
+
+def select_ct_binsec(out, changed):
+    """test/ct-binsec.sh: a source a row compiles can break the lane, and so
+    can a driver, the script and the arm64 generator."""
+    lane = [p for p in changed if p in CT_BINSEC_FILES or p.startswith("test/binsec/")]
+    sources = [p for p in changed if library_source(p)]
+    hits = lane + sorted(set(sources) & ct_binsec_sources()) if sources else lane
+    if hits:
+        out.add("tests", CT_BINSEC_SCRIPT,
+                f"{hits[0]} is compiled or run by test/ct-binsec.sh, which runs BINSEC's "
+                f"checkct over the binaries of test/binsec", CT_BINSEC_GATES)
 
 
 # test/script-builds.sh builds the programs the bench and platform
@@ -1087,6 +1127,7 @@ def plan(changed, mapping):
     select_aes_runtime_qemu(out, changed)
     select_avx512_runs(out, changed)
     select_ct_taint(out, changed)
+    select_ct_binsec(out, changed)
     select_script_builds(out, changed)
     select_zig(out, changed, lib)
     select_codegen(out, csources, lib)

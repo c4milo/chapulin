@@ -360,7 +360,11 @@ and [`docs/ca.md`](docs/ca.md) describe the files each call reads.
   `make timing` times ChaCha20, Poly1305, X25519, `ct_memeq` and
   `pem_read_block`. For each one, it compares two classes of input with
   Welch's t-test. On arm64 and x86-64, it also times a host object's X25519,
-  P-256 and RSA arithmetic on 64-bit words.
+  P-256 and RSA arithmetic on 64-bit words. BINSEC's checkct reads the
+  binaries of X25519 and ML-KEM-768 decapsulation for rv32im, Cortex-M3,
+  x86-64 and arm64. It reports a branch or an address that a secret
+  decides, for every value of the secret
+  ([`docs/decisions.md`](docs/decisions.md) 350).
 - **Instruction counts.** CI counts the instructions of each primitive,
   each record stage and each handshake. It counts on QEMU for Cortex-M3,
   rv32imac and mips32r2, and under valgrind's callgrind for x86-64 and

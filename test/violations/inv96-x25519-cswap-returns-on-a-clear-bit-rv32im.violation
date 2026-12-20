@@ -1,0 +1,14 @@
+invariant: INV-96
+file: src/x25519.c
+catches: test/ct-binsec.sh x25519-rv32im
+reason: cswap returns at once when its bit is 0, so the ladder branches
+  on each bit of the scalar. checkct reports the jump in the rv32im binary
+  (docs/decisions.md 350).
+
+--- old
+    int64_t mask = (int64_t)((uint64_t)b << 63) >> 63;
+--- new
+    if (b == 0) {
+        return;
+    }
+    int64_t mask = (int64_t)((uint64_t)b << 63) >> 63;

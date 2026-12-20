@@ -1,0 +1,20 @@
+invariant: INV-96
+file: src/mlkem.c
+catches: test/ct-binsec.sh mlkem-refused-rv32im
+reason: decapsulation picks K' or K_bar with a branch on the compare of
+  ct with the re-encryption, which depends on s. The rv32im row for the
+  refused ciphertext then fails with no report: the solver passes the
+  container's 6 GB limit and exits 137, and the script reads that run as
+  no verdict. The row catches the mutant by its exit, not by a leak
+  report (docs/decisions.md 350).
+
+--- old
+    for (unsigned i = 0; i < 32; i++) {
+        ss[i] = (uint8_t)((g[i] & keep) | (kbar[i] & (uint8_t)~keep));
+    }
+--- new
+    if (eq) {
+        memcpy(ss, g, 32);
+    } else {
+        memcpy(ss, kbar, 32);
+    }

@@ -28152,3 +28152,116 @@ does nothing more.
       the `mldsa_sign_commit` formula held 59.7 M clauses and took 2,891 s and 11.9 GB, and the
       `mldsa_sign_expanded` formula passed 13 GB and the kernel stopped it. With one assumption
       for each polynomial they held 12.1 M and 12.0 M clauses.
+
+350. **A device object's and a host object's secret-key operations pass BINSEC's checkct on the
+     binary the pinned clang writes.** `make ct-taint` runs a host object under Valgrind's
+     Memcheck (decision 155). It sees one execution of each case, and it runs no device object:
+     no build for the Cortex-M3, riscv32 or mips32r2 runs under Valgrind here. BINSEC's checkct
+     reads a binary and runs it by symbolic execution, with two copies of each secret held
+     apart. It reports each conditional jump and each memory address whose value differs
+     between the two copies. So for the public inputs a driver fixes, the verdict covers every
+     value of the secrets, on the instructions the compiler wrote. Camilo ruled on 2026-12-20
+     that `make ct-binsec` joins `ci-slow` with the image pinned by digest, that the arm64 rows
+     rest on replacements held to the Arm Architecture Reference Manual, and that the lane lands
+     with the two operations the pilot read.
+
+    - **What runs.** A driver per operation, `test/binsec/<operation>_main.c`, calls one public
+      function with its secrets in named globals and its public inputs fixed, then calls `done`.
+      `test/ct-binsec.sh` builds each driver with the pinned clang and its ld.lld, from the
+      sources `print-binsec-srcs` names. rv32im and the Cortex-M3 build freestanding at `-Os`,
+      with `lint-wide-multiply`'s flags. An x86-64 and an arm64 host object build hosted at
+      `-O2`, under `ch_cfg.cpu` 0x1. The script loads `.text`, `.rodata` and `.data` from the
+      file, so a read of code or a constant is concrete. It starts at `_start` with a concrete
+      stack pointer, and halts at `done`. Each run stops at its first leak.
+    - **The rows.** X25519's ladder, with the scalar secret, on rv32im and the Cortex-M3.
+      ML-KEM-768 decapsulation, with s and z secret, on the four targets, once with a ciphertext
+      that matches and once with one that the implicit rejection refuses.
+      `test/binsec/mlkem_vectors_gen.c`, built for the host, writes the key's public half and
+      the two ciphertexts. Measured on 2026-12-20 on a 4-core Xeon container, with BINSEC
+      `dfe4739` and clang 23.1.8:
+
+      | row | instructions | verdict | seconds |
+      |---|---|---|---|
+      | X25519, rv32im | 33,772,948 | secure | 12.6 |
+      | X25519, Cortex-M3 | 27,064,768 | secure | 14.5 |
+      | decapsulation, rv32im | 1,260,170 | secure | 2.2 |
+      | decapsulation, Cortex-M3 | 1,172,648 | secure | 2.8 |
+      | decapsulation, x86-64, 0x1 | 394,335 | secure | 2.2 |
+      | decapsulation, arm64, 0x1 | 265,704 | secure | 40.5 |
+
+      Each refused ciphertext ran the same count of instructions as its row, with the same
+      verdict. The 18 rows took 141 s, the arm64 controls and the leak rows included.
+    - **A whole run.** BINSEC cuts a path at an instruction it does not lift, and still prints
+      a verdict for the part it read. So a secure row also requires that a path reached `done`,
+      and that the log holds no cut path, no warning and no error. A row whose run passes 900 s
+      or 6 GB fails.
+    - **Controls.** Each target's `leak-*` row runs `memcmp` on a secret, and must be
+      insecure. A run whose secrets reach no check then fails. The draft's run with no secret
+      is not a row: such a run can report nothing, and a secure row's requirement of a whole
+      run holds what that control was for.
+    - **arm64.** BINSEC `dfe4739` lifts no TBL, and a write of fewer than 128 bits to a SIMD&FP
+      register keeps the bits above it, where the architecture sets them to zero.
+      `tools/binsec_arm64.py` reads the binary's disassembly. It replaces each TBL opcode by the
+      manual's semantics, and adds a hook after each partial write that sets the bits above it
+      to zero. For the decapsulation binary it writes 88 replacements and 470 hooks. A hook runs
+      at its address on every path, so the script refuses a binary where the address after a
+      partial write is a branch target or a symbol. It refuses an indirect branch whose register
+      no 64-bit load set just before it, and a TBX or a table form it does not know.
+      `test/binsec/arm64_check.S` runs TBL with tables of one, two and four registers, and five
+      partial writes. The rows `arm64-tbl` and `arm64-upper` hold each register to the value the
+      manual gives. `arm64-tbl-unstubbed` and `arm64-upper-unstubbed` run without the script's
+      lines and must fail, so a BINSEC that has fixed either fault fails its control.
+    - **riscv32.** BINSEC decodes the offset of `c.lw` and `c.ld` as a signed number, so a
+      compressed load with an offset from 64 to 124 reads below its base register. The riscv32
+      rows build rv32im, which has no compressed instructions.
+    - **Mutations.** Each `.violation` file names its row:
+
+      | mutant | row | report |
+      |---|---|---|
+      | `mlk_poly_tomsg` stores under a branch on each bit | rv32im | control flow, 0.12 s |
+      | the same | Cortex-M3 | control flow, 0.22 s |
+      | the same | x86-64 | control flow, 0.41 s |
+      | the same | arm64 | control flow, 31.9 s |
+      | `cswap` returns when its bit is 0 | X25519, rv32im | control flow, 0.05 s |
+      | the same | X25519, Cortex-M3 | control flow, 0.16 s |
+      | the implicit rejection picks its key with a branch | refused, rv32im | none: 6 GB |
+
+      The last row reads the compare of ct with the re-encryption, a function of s through
+      SHA3-512 and SHAKE256. The solver passes the row's 6 GB before it answers, and the row
+      fails as a run that is not whole. The pilot's gcc run ran out of memory on the same
+      mutant. A mutant whose `if` the compiler writes as a select changes no binary: gcc 13
+      wrote the pilot's plain `if (bit)` in `mlk_poly_tomsg` as a CSEL on arm64. So each mutant
+      stores under its branch or returns from it, and each was read in its binary.
+    - **What it does not check.** Every public input: a branch that another ciphertext or
+      point would take is not read. Every `ch_cfg.cpu` value: the multiply bit's native copies,
+      the AVX2 and AVX-512 kernels and the arm64 SHA-3 instructions run under no row, and BINSEC
+      `dfe4739` decodes no EOR3, RAX1, XAR or BCAX. Every compiler: the pilot's gcc 13 builds
+      for rv32im and x86-64 gave the same verdicts, and no row builds with gcc. The time of an
+      instruction: checkct's multiplication and division checks, which BINSEC calls
+      experimental, are off, and `make lint-wide-multiply` counts those instructions
+      (decision 156). Cache lines, speculation and power. An instruction BINSEC reads wrong:
+      each verdict holds for BINSEC's reading of the binary.
+    - **Where it runs.** `make ct-binsec` in `ci-slow`, which `check-slow` and the slow job of
+      `check.yml` run, and the nightly's mutants job runs the violations. It needs docker, and
+      `tools/toolchain.env` pins the image, `binsec/binsec` for amd64, by `BINSEC_DIGEST`. The
+      project publishes no release, so the digest is the pin. The reports of the two faults are
+      the owner's to file.
+
+    Rejected:
+
+    - **Valgrind on the device targets.** Valgrind runs no Cortex-M3, riscv32 or mips32r2
+      binary, and under QEMU's user mode it still sees one execution.
+    - **ctgrind or TIMECOP on a cross build.** Each is Memcheck again, with the same limit of one
+      execution (decision 325 runs TIMECOP on the host).
+    - **A proof of constant time on the C.** CBMC and the Lean specs read the C. The compiler can
+      write a mask as a jump (decision 125), and only a check of the binary sees that.
+    - **mips32r2.** BINSEC decodes no MIPS. The mips32r2 spec keeps its branch count in
+      `lint-wide-multiply` alone.
+    - **A replacement for each partial write.** The decapsulation binary holds 470 partial
+      writes in 18 forms. A replacement restates each form's semantics, and a hook restates one
+      rule of the architecture for all of them.
+    - **rv32imac until BINSEC decodes `c.lw`.** A device object for a core with compressed
+      instructions is the common case, and BINSEC reads its loads wrong today.
+    - **A run past the first leak.** checkct explores both sides of a branch on a secret. The
+      rv32im mutant of `mlk_poly_tomsg` reported its leak in 0.08 s and was still running two
+      minutes later, with a branch on each of the 256 bits of m'.

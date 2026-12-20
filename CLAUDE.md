@@ -806,7 +806,11 @@ Home: github.com/c4milo.
   `ch_cfg.cpu` value Valgrind can run, and fails on a branch or an
   address a secret decides. Valgrind runs with `--vex-guest-max-insns=24`,
   because a longer block of clang's NEON inverse NTT took more spill slots
-  than VEX has (docs/decisions.md 313). `ct.h`'s `CT_DECLASSIFY` marks a verdict the
+  than VEX has (docs/decisions.md 313). `make ct-binsec` runs BINSEC's
+  checkct over the binaries that the pinned clang writes for X25519 and
+  ML-KEM-768 decapsulation, on rv32im, the Cortex-M3 and both host
+  architectures, and fails on a branch or an address that differs between
+  two values of a secret (docs/decisions.md 350, INV-96). `ct.h`'s `CT_DECLASSIFY` marks a verdict the
   caller sees or a value the protocol publishes, and expands to nothing
   outside that test binary (docs/decisions.md 155, INV-60). A mask does not bind the
   compiler: where it can prove a mask is all ones or zero it may write

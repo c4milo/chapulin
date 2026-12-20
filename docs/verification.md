@@ -6996,7 +6996,8 @@ What it does not check:
   EOR3 on arm64, so the SHA-3 bit is not on the list, and `sha3_hw.c`
   stays with its own. A device object, and
   every build for the Cortex-M3, mips32r2 or riscv32, runs under no
-  Valgrind here.
+  Valgrind here. The binary lane below reads rv32im and Cortex-M3
+  builds of two operations.
 - Under Rosetta, which runs the docker-check image on an Apple silicon
   Mac, the virtual CPU has no AVX2 either, so `make ct-taint-docker`
   prints SKIP for the AVX2 and VAES values there.
@@ -7004,6 +7005,67 @@ What it does not check:
 `inv60-ct-memeq-returns-early` and `inv60-x25519-wide-table-read-by-digit`
 add a branch on a secret byte and a table read at a secret index, and
 the lane fails on each.
+
+#### The binary lane
+
+`make ct-binsec` runs BINSEC's checkct over binaries that the pinned
+clang and its ld.lld build from `test/binsec` (docs/decisions.md 350,
+INV-96). Each driver calls one operation with its secrets in named
+globals and its public inputs fixed, then calls `done`, where the run
+halts. checkct runs the binary by symbolic execution and holds two
+copies of each secret apart. It reports each conditional jump and each
+memory address whose value differs between the two copies.
+
+What it checks:
+
+- The code the compiler wrote, as a firmware tree and a host object
+  build it: freestanding at `-Os` for rv32im and the Cortex-M3, with
+  `lint-wide-multiply`'s flags, and hosted at `-O2` for an x86-64 and an
+  arm64 host object under 0x1.
+- Every value of the secrets, for the public inputs the driver fixes.
+  The public inputs decide each branch, so a run follows one path, and
+  its verdict holds for each value of the secrets.
+- X25519's ladder with the scalar secret, on rv32im and the Cortex-M3.
+  ML-KEM-768 decapsulation with s and z secret, on the four targets,
+  with a ciphertext that matches and one that the implicit rejection
+  refuses. Each run reads the whole operation, SHA-3 included.
+- That the run is whole. A row fails when BINSEC cuts a path at an
+  instruction it does not lift, warns that the exploration is
+  incomplete, or passes the row's time limit.
+- That a secret reaches the check. Each target's `leak-*` row runs
+  `memcmp` on a secret, and must be insecure.
+
+On arm64, BINSEC dfe4739 lifts no TBL, and a write of fewer than 128
+bits to a SIMD&FP register keeps the bits above it.
+`tools/binsec_arm64.py` replaces each TBL opcode of the binary by its
+semantics, and adds a hook after each partial write that sets the bits
+above it to zero. Both rules are the Arm Architecture Reference
+Manual's. The rows `arm64-tbl` and `arm64-upper` run
+`test/binsec/arm64_check.S` with the script's lines and hold each
+register to the value the manual gives. The rows `arm64-tbl-unstubbed`
+and `arm64-upper-unstubbed` run it without them and must fail: a
+BINSEC that models either rule fails its row.
+
+What it does not check:
+
+- Another public input. A branch on a public value that another
+  ciphertext would take is not read.
+- Another `ch_cfg.cpu` value. The multiply bit's native copies, the AVX2
+  and AVX-512 kernels and the arm64 SHA-3 instructions run under no row,
+  and BINSEC dfe4739 decodes no EOR3, RAX1, XAR or BCAX.
+- Another compiler. The pilot ran gcc 13 for rv32im and x86-64 with the
+  same verdicts, and no row runs gcc.
+- The time of an instruction. checkct's multiplication and division
+  checks, which BINSEC calls experimental, are off. `make
+  lint-wide-multiply` counts those instructions.
+- mips32r2, which BINSEC does not decode.
+- Cache lines, speculation and power, and an instruction that BINSEC
+  reads wrong. Each verdict holds for BINSEC's reading of the binary.
+
+`inv96-mlkem-tomsg-stores-under-a-bit-*`,
+`inv96-x25519-cswap-returns-on-a-clear-bit-*` and
+`inv96-mlkem-reject-select-branches-rv32im` add a branch on a secret
+bit, and the lane fails on each.
 
 #### Divisions
 

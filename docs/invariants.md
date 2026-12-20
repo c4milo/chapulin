@@ -8200,6 +8200,47 @@ last `ROLE=server` stub, as the entry said it would.
   table for speed.
 - See [decisions: Engineering](decisions.md#engineering), entry 155.
 
+### INV-96 — no secret decides a branch or an address in the binaries that BINSEC reads
+
+- **Claim.** In the binaries `test/ct-binsec.sh` builds, no conditional
+  jump and no memory address depends on a secret, for every value of the
+  secrets and the public inputs each driver fixes. The binaries are
+  X25519's ladder, with the scalar secret, on rv32im and the Cortex-M3,
+  and ML-KEM-768 decapsulation, with s and z secret, on rv32im, the
+  Cortex-M3, and an x86-64 and an arm64 host object under 0x1. Each
+  decapsulation runs once with a ciphertext that matches and once with
+  one that the implicit rejection refuses.
+- **Mechanism.** BINSEC's checkct (docs/decisions.md 350) runs each
+  binary by symbolic execution and holds two copies of each secret
+  apart. It reports each jump and each address whose value differs
+  between the two. A row passes only when its exploration is whole: no
+  path cut at an instruction BINSEC does not lift, and no warning or
+  error. On arm64, `tools/binsec_arm64.py` replaces each TBL and sets
+  the bits above each partial write of a SIMD&FP register to zero, two
+  rules that BINSEC dfe4739 does not model.
+- **What it misses.** Each public input but the one the driver fixes,
+  each `ch_cfg.cpu` value but 0x1, every compiler but the pinned clang,
+  and every operation but the two. The time of an instruction: checkct's
+  multiplication and division checks are off, and `lint-wide-multiply`
+  counts those instructions (INV-16). Cache lines, speculation and
+  power. A fault of BINSEC's reading of an instruction: each verdict
+  holds for that reading.
+- **Check.** Symbolic, over the binary. `make ct-binsec` in `ci-slow`.
+  The rows `leak-*` must be insecure, so a run whose secrets reach no
+  check fails. The rows `arm64-*` hold the arm64 lines to the values of
+  `test/binsec/arm64_check.S`, and must fail without them.
+  `inv96-mlkem-tomsg-stores-under-a-bit-*` makes `mlk_poly_tomsg` store
+  under a branch on each bit, on each of the four targets.
+  `inv96-x25519-cswap-returns-on-a-clear-bit-*` makes `cswap` return
+  when its bit is 0, on rv32im and the Cortex-M3.
+  `inv96-mlkem-reject-select-branches-rv32im` makes the implicit
+  rejection pick its key with a branch. `test/ct-binsec.sh` fails on
+  each.
+- **Violation.** As for INV-60: a mask becomes an `if` on a secret bit,
+  and the compiler writes a jump. Here a device object's compiler is
+  the one that writes it, which no run under Valgrind sees.
+- See [decisions: Engineering](decisions.md#engineering), entry 350.
+
 ### INV-26 — AES sees three public keys, and traffic keys and the profile's ticket key only under a suite build
 
 - **Claim.** Under `TRANSPORT=quic-nonblocking` this tree carries an AES-128, and

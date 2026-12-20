@@ -820,7 +820,9 @@ jobs:
   # `make ci-slow`: the unit, ML-KEM, P-256 and Wycheproof vectors over the
   # decomposed multiply, build.zig over every lib-check build's
   # configuration, the crypto on an emulated Cortex-M3, e2e against real
-  # servers and test/openssl-api.sh. With the spec differential and the
+  # servers, test/openssl-api.sh and BINSEC's checkct over test/binsec,
+  # whose 18 rows took 141 s on a 4-core container (docs/decisions.md
+  # 350). With the spec differential and the
   # sequence enumeration, those steps took 8 minutes of run 37167172750's
   # check job, where check had built the binaries e2e runs. Here the
   # target builds them first, and it took 8.7 minutes of run 37178050965.
@@ -862,10 +864,15 @@ jobs:
       - name: Install clang (apt.llvm.org, pinned major)
         # test/qemu-m3.sh compiles for the Cortex-M3 with the pinned clang
         # and links with the ld.lld-<major> that install-llvm installs beside it.
+        # test/ct-binsec.sh builds its binaries the same way, and reads them
+        # with llvm-objdump and llvm-nm, which the llvm package carries. It
+        # runs BINSEC in the image tools/toolchain.env pins, through the
+        # runner's docker (docs/decisions.md 350).
         uses: ./.github/actions/install-llvm
         with:
           major: ${{ env.LLVM_MAJOR }}
           sha256: ${{ env.LLVM_KEY_SHA256 }}
+          llvm: "true"
 
       - name: Install qemu-system-arm
         # test/qemu-m3.sh runs the crypto on an emulated Cortex-M3. On CI
