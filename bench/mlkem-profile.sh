@@ -16,7 +16,10 @@
 # the compilers, cc by default. Each build takes the flags that SUPERCOP
 # kept for both implementations: -O3 -fwrapv, with -march=native
 # -mtune=native under gcc and -mcpu=native under clang, and -g and
-# -fno-omit-frame-pointer for perf. chapulin runs under the ch_cfg.cpu
+# -fno-omit-frame-pointer for perf. PROFILE_FLAGS=library builds each
+# chapulin tree with its library object's flags instead, as make
+# print-lib-cflags prints them, without the warnings and with -g. The
+# other library keeps SUPERCOP's flags. chapulin runs under the ch_cfg.cpu
 # value of bench/cpu_value.sh, and once more under each value that
 # PROFILE_CPU names. PROFILE_BASE names a checkout of another chapulin
 # commit. Its rows follow each of this tree's, from its own sources and
@@ -73,6 +76,11 @@ mldsa87)
 esac
 NATIVE=$LIBRARY-native
 BASE=${PROFILE_BASE:-}
+FLAGS=${PROFILE_FLAGS:-supercop}
+if [ "$FLAGS" != supercop ] && [ "$FLAGS" != library ]; then
+    echo "FAIL $BENCH_NAME: PROFILE_FLAGS is supercop or library, not $FLAGS" >&2
+    exit 2
+fi
 if [ -n "$BASE" ] && [ ! -f "$BASE/src/$LIBRARY.c" ]; then
     echo "FAIL $BENCH_NAME: PROFILE_BASE names $BASE, which holds no chapulin tree" >&2
     exit 2
@@ -131,6 +139,31 @@ flags_of() { # $1 = compiler
     fi
 }
 
+# The flags that the Makefile of a tree gives its library object, without
+# the warnings, which change no code and which the driver and the
+# adapters need not meet, and with -g for perf annotate.
+library_flags_of() { # $1 = tree
+    local flag
+    local -a flags
+    read -r -a flags <<<"$(make -s --no-print-directory -C "$1" print-lib-cflags)"
+    for flag in "${flags[@]}"; do
+        case $flag in
+        -W*) ;;
+        *) printf '%s ' "$flag" ;;
+        esac
+    done
+    echo -g
+}
+
+# The flags of a chapulin build: SUPERCOP's, or the library object's.
+chapulin_flags_of() { # $1 = compiler; $2 = tree
+    if [ "$FLAGS" = library ]; then
+        library_flags_of "$2"
+    else
+        flags_of "$1"
+    fi
+}
+
 # Builds the driver over a tree's chapulin adapter, as bench/supercop.sh
 # installs it: the library's headers in a chapulin directory, and each
 # source through a file that includes chapulin_build.h first.
@@ -148,7 +181,7 @@ build_chapulin() { # $1 = compiler; $2 = program; $3 = tree
         cp "$tree/$src" "$dir/chapulin/"
         printf '#include "chapulin_build.h"\n#include "chapulin/%s.c"\n' "$base" >"$dir/ch_$base.c"
     done
-    read -r -a flags <<<"$(flags_of "$1")"
+    read -r -a flags <<<"$(chapulin_flags_of "$1" "$tree")"
     (cd "$dir" && "$1" "${flags[@]}" -I. -I"$ROOT/bench/supercop/stand-in" -o "$2" ./*.c \
         "$ROOT/$DRIVER")
 }
@@ -354,6 +387,7 @@ done
     echo "ch_cfg.cpu $CPU: $(cpu_names "$CPU"); $COUNT operations a run; perf event: $EVENT"
     for cc in $COMPILERS; do
         echo "$cc: $("$cc" --version | head -1)"
+        echo "$cc flags: chapulin $(chapulin_flags_of "$cc" "$ROOT"); $NATIVE $(flags_of "$cc")"
     done
     echo
     echo "| build | operation | ns | cycles | instructions | IPC |"
