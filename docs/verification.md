@@ -1617,8 +1617,9 @@ The entries are grouped by area:
     bytes. Each row's hint run lies inside the signature and holds at
     most omega positions. Each row's 32-bit sum, a device object's,
     takes an entry of A under q and a coefficient of NTT(z) within
-    `MLD_NTT_MAX` at each coefficient, and at most seven products
-    from its first (decision 349);
+    `MLD_NTT_MAX` at each coefficient, and at most eight products from
+    its first: the product of -NTT(c) and NTT(t1[i] * 2^d), and A's
+    seven (decision 349 as amended);
   - every function in `mldsa_poly.c` but a row's sums and the inverse NTT
     is free of overflow over coefficients from all of int32_t, with the
     coefficient functions in `mldsa_poly.h` replaced by their contracts
@@ -1627,8 +1628,11 @@ The entries are grouped by area:
     (decision 353): its sums double each layer, and the eighth layer's sum
     and difference, which take the products by 41978 and
     `MLD_ZETA_LAST_SCALED` (decision 351), stay inside int32_t.
-    `mld_poly_sub` writes each coefficient in that bound (`mldsa_poly`),
+    `mld_poly_reduce` writes each coefficient in that bound (`mldsa_poly`),
     and the `mldsa` harness asserts the bound at the verifier's inverse.
+    `mld_poly_negate` is free of overflow over all of int32_t, and its
+    outputs lie under q because `mld_reduce32`'s lie within 6,291,200
+    (`mldsa_coefficient`);
     Every twiddle the transforms pass is at most (q - 1) / 2, and both
     samplers stop at their bounds over
     every SHAKE stream. The forward NTT writes each coefficient within
@@ -1636,9 +1640,10 @@ The entries are grouped by area:
     sampler of A keeps each coefficient below the count in [0, q)
     (`mldsa_poly`);
   - a row's sums under the bounds of decision 349: `mldsa_row` proves
-    `mld_poly_row` for each count from 1 to 7 and each flag, over every
-    sum a row can hold before the call, and `mldsa_poly` proves the
-    32-bit sum of `mld_poly_pointwise_acc` under 7q;
+    `mld_poly_row` for each count from 1 to `MLD_ROW_PRODUCTS`, 8, and
+    each flag, over every sum a row can hold before the call, and
+    `mldsa_poly` proves the 32-bit sum of `mld_poly_pointwise_acc` under
+    8q;
   - `mldsa_coefficient` proves each coefficient function meets its
     contract on every input: `mld_reduce32` stays within 6,291,200 and
     congruent mod q, both products stay under q, and UseHint gives a
@@ -8096,7 +8101,8 @@ an intrinsic, so no harness compiles the file, and these hold it
   from a matrix entry's range and an NTT's output range, and with the
   output written over an operand. The row sums run on `test/mldsa_row_cases.h`'s
   cases: every entry and vector at the edges of their bounds for each
-  count from 1 to 7, random rows in the bounds, the same rows in calls of
+  count from 1 to 8, or to 7 on the signer's loop, random rows in the
+  bounds, the same rows in calls of
   one to four entries that keep their sums, and the row written over an
   operand. Each path's kept sums must equal `mld_poly_row`'s after each
   call. The fused product runs on all of int32 against a loop of

@@ -1,0 +1,12 @@
+invariant: INV-59
+file: src/mldsa.c
+catches: test/wycheproof.sh
+reason: the verifier reduces NTT(c) and does not negate it, so each row
+  of w adds NTT(c) o NTT(t1[i] * 2^d) to A's products where FIPS 204
+  Algorithm 8, step 9, subtracts it (docs/decisions.md 349 as amended).
+  Wycheproof's valid verification cases each fail (test/wycheproof.sh).
+
+--- old
+    mld_poly_negate(minus_c);
+--- new
+    mld_poly_reduce(minus_c);

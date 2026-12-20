@@ -197,37 +197,38 @@ static void test_inverse_bound(void) {
     }
 }
 
-// Whether mld_poly_sub's r = a - b is congruent to the difference and at most 6291200 in
-// absolute value at each coefficient.
-static int sub_holds(const mld_poly *a, const mld_poly *b) {
-    mld_poly r;
-    mld_poly_sub(&r, a, b);
+// Whether mld_poly_negate writes a value congruent to -p and mld_poly_reduce one congruent to p,
+// each at most 6291200 in absolute value at each coefficient.
+static int negate_and_reduce_hold(const mld_poly *p) {
+    mld_poly negated = *p;
+    mld_poly reduced = *p;
+    mld_poly_negate(&negated);
+    mld_poly_reduce(&reduced);
     int same = 1;
     for (unsigned i = 0; i < MLD_N; i++) {
-        same &= mod_q(r.coeffs[i]) == mod_q((int64_t)a->coeffs[i] - b->coeffs[i]);
-        same &= r.coeffs[i] <= 6291200 && r.coeffs[i] >= -6291200;
+        same &= mod_q(negated.coeffs[i]) == mod_q(-(int64_t)p->coeffs[i]);
+        same &= mod_q(reduced.coeffs[i]) == mod_q(p->coeffs[i]);
+        same &= negated.coeffs[i] <= 6291200 && negated.coeffs[i] >= -6291200;
+        same &= reduced.coeffs[i] <= 6291200 && reduced.coeffs[i] >= -6291200;
     }
     return same;
 }
 
-// mld_poly_sub reduces each operand and then the difference, so each output is at most 6291200
-// in absolute value, inside the inverse NTT's bound, for every int32_t input. Two reduced
-// operands differ by up to 12582400.
-static void test_sub(void) {
-    mld_poly a = {{0}};
-    mld_poly b = {{0}};
+// mld_poly_negate reduces each coefficient and then negates it, so each output is at most
+// 6291200 in absolute value, under q, for every int32_t input: INT32_MIN, whose negation alone
+// would pass int32_t, INT32_MAX and random values. mld_poly_reduce's outputs, a device row's
+// input to the inverse NTT, meet the same bound (docs/decisions.md 349 as amended).
+static void test_negate_and_reduce(void) {
+    mld_poly p = {{0}};
     for (unsigned i = 0; i < MLD_N; i++) {
-        a.coeffs[i] = INT32_MAX;
-        b.coeffs[i] = INT32_MIN;
+        p.coeffs[i] = (i & 1) != 0 ? INT32_MAX : INT32_MIN;
     }
-    CHECK(sub_holds(&a, &b));
-    CHECK(sub_holds(&b, &a));
+    CHECK(negate_and_reduce_hold(&p));
     for (unsigned round = 0; round < 8; round++) {
         for (unsigned i = 0; i < MLD_N; i++) {
-            a.coeffs[i] = random_int32();
-            b.coeffs[i] = random_int32();
+            p.coeffs[i] = random_int32();
         }
-        CHECK(sub_holds(&a, &b));
+        CHECK(negate_and_reduce_hold(&p));
     }
 }
 
@@ -475,7 +476,7 @@ int main(void) {
     test_coefficients();
     test_ntt();
     test_inverse_bound();
-    test_sub();
+    test_negate_and_reduce();
     test_use_hint();
     test_unpack();
     test_sample_in_ball();

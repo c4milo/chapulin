@@ -13797,10 +13797,11 @@ does nothing more.
       under them.
     - **Amended on 2026-12-20.** The inverse NTT takes each coefficient in [-2^23, 2^23),
       `MLD_INVERSE_MAX`'s bound, and reduces none first (decision 353). Each caller passes the
-      output of a product, of a row's sums or of `mld_poly_sub`, and each of those holds the
+      output of a product, of a row's sums or of `mld_poly_reduce`, and each of those holds the
       bound for every input. So the chain of contracts is one step long, as for the row sums.
-      `mld_poly_sub` now reduces its difference as well as its operands. The forward NTT and
-      every other polynomial function but the row sums still take all of int32_t.
+      A row of w sums -NTT(c) o NTT(t1[i] * 2^d) beside A's products, and `mld_poly_sub` goes
+      (decision 349 as amended). The forward NTT and every other polynomial function but the
+      row sums still take all of int32_t.
 
     Rejected:
 
@@ -28227,6 +28228,37 @@ does nothing more.
       - by the `mldsa_ntt` proof: the forward NTT with no first reduction;
       - by the `mldsa_sign_coefficient` proof: `mlds_mul_plus` with no reduction of its
         operand.
+    - **Amended on 2026-12-20.** A row of w adds the product of -NTT(c) and NTT(t1[i] * 2^d)
+      beside A's seven, before the row's one reduction. So the verifier makes no product of its
+      own and calls no subtraction, and the inverse NTT takes the row's output, under q
+      (decision 353). Camilo ruled it that day, on the condition that verification gains on the
+      N2 too.
+      - **The bounds.** `mld_poly_negate` writes -NTT(c) once for each verification, each
+        coefficient within 6,291,200 and so under q, the bound of an entry of A. NTT(t1[i] *
+        2^d) is a forward transform's output, within `MLD_NTT_MAX`, as NTT(z) is. So the
+        eighth product meets the bounds of the seven. A sum of `MLD_ROW_PRODUCTS`, 8, products
+        is under 2^53, below 2^31 * q, and a static assertion holds that. The signer's rows
+        keep seven.
+      - **The layout.** The pair goes ahead of the row's entries in the row's first call:
+        `minus_c_and_room[0]` holds -NTT(c), and `w_and_z[0]` takes NTT(t1[i] * 2^d), ahead of
+        NTT(z). On x86-64 a row is one call of eight products, and on arm64 its first call
+        adds four. The last call writes w over `w_and_z[0]`. -NTT(c) takes NTT(c)'s room and w
+        the sum's, so the frames keep their size: `challenge` stays at 16,896 bytes in an
+        x86-64 host object under gcc 13.3, and falls from 10,752 to 10,736 in a device object.
+      - **A device object.** Its row adds the eight products in 32 bits on
+        `mld_poly_pointwise` and `mld_poly_pointwise_acc`, under 8q, and `mld_poly_reduce`
+        writes each sum within 6,291,200 for the inverse NTT.
+      - **What holds it.** `mldsa_row` proves `mld_poly_row` for each count from 1 to 8, and
+        `mldsa_coefficient` the reduction of each sum within 8 * 2^50. The `mldsa` harness
+        allows a device row eight products, and asserts the inverse NTT's bound after
+        `mld_poly_reduce`. `bin/mldsa_vector_equiv_test` holds each lane path to the loop on
+        rows of 1 to 8 entries, and the signer's loop on rows of 1 to 7. Wycheproof's 241
+        verification cases run on every path. `bin/mldsa_runtime_test` counts no pointwise
+        product in a verification. Mutants: `inv59-mldsa-negate-unreduced` fails
+        `bin/mldsa_test`, and `inv59-mldsa-negate-unreduced-proof` the `mldsa_poly` proof.
+        `inv59-mldsa-device-row-unreduced` fails the `mldsa` proof, and
+        `inv59-mldsa-verifier-adds-c-t1` Wycheproof's cases. `bin/mldsa_test` cannot catch the
+        sign: its keys hold t1 = 0.
 
     Rejected:
 
@@ -28510,11 +28542,12 @@ does nothing more.
       and that q - 1 lies inside the bound. The ruling named q. The bound holds every value
       under q, and it is a power of two, the form of each contract in `proof/mldsa_stubs.h`.
     - **The callers.** The signer's inverse NTTs take `mlds_mul_reduced`'s, `mlds_mul_plus`'s
-      and `mlds_row_reduce`'s outputs, each under q. The verifier's takes `mld_poly_sub`'s.
-      That function reduced its two operands and not their difference, which reached
-      12,582,400. It now reduces the difference too, so each output is at most 6,291,200 for
-      every int32_t input. A verification makes the same count of reductions: 256 move from
-      the inverse NTT to the subtraction. The forward NTT keeps its reduction and takes all of
+      and `mlds_row_reduce`'s outputs, each under q. The verifier's took `mld_poly_sub`'s,
+      which reduced its two operands and not their difference, up to 12,582,400. A row of w
+      now sums -NTT(c) o NTT(t1[i] * 2^d) beside A's products, and the verifier calls no
+      subtraction (decision 349 as amended). A host object's row reduces each sum once, under
+      q. A device object's row sums eight products under q each, and `mld_poly_reduce` writes
+      each coefficient within 6,291,200. The forward NTT keeps its reduction and takes all of
       int32_t. The test-only signer in `test/mldsa_sign.c` reduces its 32-bit sums, under 7q,
       before its inverse.
     - **Every arm.** `mldsa_poly.c`'s and `mldsa_sign_poly.c`'s loops, the NEON block pass,
@@ -28523,13 +28556,14 @@ does nothing more.
       in int32 there, as in the loop, and a Montgomery product takes every 32-bit value.
     - **What holds it.** The `mldsa_ntt` and `mldsa_sign_ntt` proofs take each input of the
       inverse NTT in the bound, with the overflow check on. The `mldsa_poly` proof asserts the
-      bound on each output of `mld_poly_sub`. The `mldsa` harness's stub of the inverse asserts
-      the bound at each call, and its stub of the subtraction writes it. The signer's step
+      bound on each output of `mld_poly_reduce`. The `mldsa` harness's stub of the inverse
+      asserts the bound at each call, and its stub of the reduction writes it. The signer's step
       stubs write a row's output in the bound, and assert it at each inverse NTT, the lanes'
       included. `bin/mldsa_test` holds the inverse NTT to FIPS 204 Algorithm 42, written out
       with 64-bit integers and the % operator, at every coefficient 2^23 - 1, at every one
       -2^23, where the last sum is -2^31, at the two in turn and at random values in the bound.
-      It holds each output of `mld_poly_sub` to 6,291,200. Under UBSan the two ends of the
+      It holds each output of `mld_poly_reduce` and `mld_poly_negate` to 6,291,200, at
+      INT32_MIN, at INT32_MAX and at random values. Under UBSan the two ends of the
       bound run clean, and every coefficient at 2^23 or at -2^23 - 1 overflows in the last
       layer. `bin/mldsa_vector_equiv_test` runs the inverse on each case in the bound: four
       new edge values, 2^23 - 1, -2^23, 2^23 and -2^23 - 1, and 2,000 random polynomials over
@@ -28546,3 +28580,9 @@ does nothing more.
     - **The forward NTT too.** Its inputs are t1 times 2^d, z, c, s1, s2, t0 and y. Each bound
       would rest on an unpacking or a sampler, the chain of contracts that decision 154
       rejected.
+    - **A reduction of the subtraction's difference.** The first form kept `mld_poly_sub` and
+      reduced its difference as well as its operands. On the N2 a signature gained as it does
+      now, but a verification under gcc ran 1,071,590 instructions against 1,066,425. On
+      x86-64 under gcc 13.3 and AVX2 it ran 964,641 against 957,217. The third reduction ran on
+      general registers, 256 for each row, and cost more than the lanes saved. Decision 349's
+      amendment of the same day sums the product of -NTT(c) in the row in its place.

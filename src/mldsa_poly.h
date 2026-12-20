@@ -8,9 +8,10 @@
 // CBMC harnesses prove that on all of int32_t (docs/verification.md). The
 // three sums of a row of A are the exception: they take an entry of A and
 // a transform's output under the bounds of mld_mul_bounded, and reduce
-// nothing first (docs/decisions.md 154 as amended). The harnesses prove
-// them under those bounds, and the callers' harnesses prove the callers
-// pass them.
+// nothing first (docs/decisions.md 154 as amended). The inverse NTT is the
+// other: it takes a sum's output, under MLD_INVERSE_MAX (docs/decisions.md
+// 353). The harnesses prove them under those bounds, and the callers'
+// harnesses prove the callers pass them.
 //
 // The arithmetic is a multiply and a shift, never a divide, and it runs
 // on public values alone. The coefficient functions sit in this header,
@@ -105,9 +106,16 @@ static inline int64_t mld_row_product(int32_t a, int32_t b) {
     return (int64_t)a * b;
 }
 
-// The one reduction of a row's sum: sum * 2^-32 mod q. A row holds at most MLD_L products of
-// mld_row_product, so |sum| is under MLD_L * 2^50, below 2^31 * q, and the result is under q in
-// absolute value.
+// The products of one row's sum at most: the verifier's row of w, A[i] o NTT(z) - NTT(c) o
+// NTT(t1[i] * 2^d), adds MLD_L products of A and one of -NTT(c), which mld_poly_negate
+// reduces under q (docs/decisions.md 349 as amended). The signer's rows hold MLD_L.
+#define MLD_ROW_PRODUCTS (MLD_L + 1)
+_Static_assert(((int64_t)MLD_ROW_PRODUCTS << 50) <= ((int64_t)1 << 31) * MLD_Q,
+               "a row's sum of products under 2^50 each is under 2^31 * q");
+
+// The one reduction of a row's sum: sum * 2^-32 mod q. A row holds at most MLD_ROW_PRODUCTS
+// products of mld_row_product, so |sum| is under MLD_ROW_PRODUCTS * 2^50, below 2^31 * q, and
+// the result is under q in absolute value.
 static inline int32_t mld_row_reduce(int64_t sum) {
     return mld_montgomery_reduce(sum);
 }
@@ -150,7 +158,7 @@ void mld_poly_ntt(mld_poly *p);
 
 // The bound on each input coefficient of the inverse NTT: each lies in [-MLD_INVERSE_MAX - 1,
 // MLD_INVERSE_MAX], the 24-bit signed values. Each caller passes the output of a product, of a
-// row's sums or of mld_poly_sub, each under q, which lies below 2^23 (docs/decisions.md 154 as
+// row's sums or of mld_poly_reduce, each under q, which lies below 2^23 (docs/decisions.md 154 as
 // amended). A sum of the inverse NTT doubles its bound each layer, so after eight it holds 256
 // inputs and lies in [-2^31, 2^31 - 256]. At 2^23 one more sum passes 2^31 - 1. The bound is a
 // power of two, as proof/mldsa_stubs.h writes each bound, so the stubs' outputs meet it.
@@ -172,25 +180,30 @@ void mld_poly_invntt_tomont(mld_poly *p);
 void mld_poly_pointwise(mld_poly *r, const mld_poly *a, const mld_poly *b);
 
 // acc = acc + a o b * 2^-32 on mld_mul_bounded, with no reduction: a device object's sum over
-// a row of A (docs/decisions.md 154 as amended). Requires every coefficient of a in (-q, q),
-// of b at most MLD_NTT_MAX and of acc under 6q in absolute value. Each sum is then under 7q.
-// acc may be a or b where its coefficients meet both bounds.
+// a row of w (docs/decisions.md 154 and 349 as amended). Requires every coefficient of a in
+// (-q, q), of b at most MLD_NTT_MAX and of acc under (MLD_ROW_PRODUCTS - 1) q in absolute value.
+// Each sum is then under MLD_ROW_PRODUCTS q, 8q. acc may be a or b where its coefficients meet
+// both bounds.
 void mld_poly_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *b);
 
 // The sum of a row of A times a vector in the NTT domain, with one reduction for each
-// coefficient (docs/decisions.md 349). For each n, s is 0 under MLD_ROW_FIRST and sum[n]
-// otherwise, plus a[k][n] * b[k][n] for each k below count, on mld_row_product. Under
+// coefficient (docs/decisions.md 349 as amended). For each n, s is 0 under MLD_ROW_FIRST and
+// sum[n] otherwise, plus a[k][n] * b[k][n] for each k below count, on mld_row_product. Under
 // MLD_ROW_LAST, r[n] = mld_row_reduce(s), and otherwise sum[n] = s. Requires count from 1 to
-// MLD_L, the bounds of mld_mul_bounded on every coefficient of a[k] and of b[k], and at most
-// MLD_L products of a row across its calls. A call with MLD_ROW_FIRST and MLD_ROW_LAST reads
-// and writes no sum, and sum may be NULL. r may be any a[k] or b[k].
+// MLD_ROW_PRODUCTS, the bounds of mld_mul_bounded on every coefficient of a[k] and of b[k], and
+// at most MLD_ROW_PRODUCTS products of a row across its calls. A call with MLD_ROW_FIRST and
+// MLD_ROW_LAST reads and writes no sum, and sum may be NULL. r may be any a[k] or b[k].
 void mld_poly_row(mld_poly *r, mld_row_sums *sum, const mld_poly *a, const mld_poly *b,
                   unsigned count, unsigned flags);
 
-// r = a - b mod q: each operand is reduced, and then the difference, so each coefficient of r
-// is at most 6291200 in absolute value for every int32_t a and b, within MLD_INVERSE_MAX's
-// bound. The verifier passes r to the inverse NTT. r may be a or b.
-void mld_poly_sub(mld_poly *r, const mld_poly *a, const mld_poly *b);
+// p = p mod q, each coefficient at most 6291200 in absolute value for every int32_t input, within
+// MLD_INVERSE_MAX's bound: a device object's row of w, before its inverse NTT.
+void mld_poly_reduce(mld_poly *p);
+
+// p = -p mod q, each coefficient at most 6291200 in absolute value, under q, for every int32_t
+// input: -NTT(c), the operand a of the verifier's product with NTT(t1 * 2^d), which a row's sum
+// adds (docs/decisions.md 349 as amended).
+void mld_poly_negate(mld_poly *p);
 
 // One polynomial of pkDecode's t1 (FIPS 204 Algorithm 23, SimpleBitUnpack
 // at 10 bits), times 2^d: each coefficient is in 0..2^23 - 2^13.

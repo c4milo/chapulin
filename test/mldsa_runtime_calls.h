@@ -54,12 +54,13 @@ static const mldsa_vector_calls ROUND_CALLS = {
 };
 
 // mldsa87_challenge, which mldsa87_verify runs whole: NTT(z), seven
-// transforms, and NTT(c), then for each of the eight rows the groups of
-// the row of A z, NTT(t1[i] 2^d), its product with NTT(c), and one inverse
-// transform.
+// transforms, and NTT(c), then for each of the eight rows NTT(t1[i] 2^d),
+// the groups of the row of A z, whose first group also sums the product of
+// -NTT(c) and NTT(t1[i] 2^d), and one inverse transform. The verifier makes
+// no pointwise product (docs/decisions.md 349 as amended).
 static mldsa_vector_calls challenge_calls(uint32_t cpu) {
     mldsa_vector_calls calls = {
-        MLD_L + 1 + MLD_K, MLD_K, MLD_K, MLD_K * row_groups(cpu, 1), 0, 0,
+        MLD_L + 1 + MLD_K, MLD_K, 0, MLD_K * row_groups(cpu, 1), 0, 0,
     };
     return calls;
 }

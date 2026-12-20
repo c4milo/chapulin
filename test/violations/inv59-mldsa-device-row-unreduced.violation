@@ -1,0 +1,12 @@
+invariant: INV-59
+file: src/mldsa.c
+catches: proof/prove-one.sh mldsa
+reason: a device object's row of w passes its sum of eight products,
+  under 8q, to the inverse NTT with no reduction, past the bound
+  [-2^23, 2^23) that the inverse takes (docs/decisions.md 349 as amended
+  and 353). The mldsa harness's stub of the inverse asserts that bound
+  at each call.
+
+--- old
+    mld_poly_reduce(w);
+--- new

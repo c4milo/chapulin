@@ -1,0 +1,12 @@
+invariant: INV-59
+file: src/mldsa_poly.c
+catches: proof/prove-one.sh mldsa_poly
+reason: mld_poly_negate negates each coefficient with no reduction
+  first, and the negation of INT32_MIN passes int32_t (docs/decisions.md
+  349 as amended). The mldsa_poly proof runs the negation over every
+  int32_t coefficient with the signed-overflow check on.
+
+--- old
+        p->coeffs[i] = -mld_reduce32(p->coeffs[i]);
+--- new
+        p->coeffs[i] = -p->coeffs[i];

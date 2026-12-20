@@ -1,7 +1,7 @@
 // Proves: every exported function in mldsa_poly.c but the two transforms
 // is memory-safe and UB-free with the signed-overflow check on: the
-// products in the NTT domain and the difference, over coefficients from
-// all of int32_t; the unpacking of t1 and z and the hints, over every
+// products in the NTT domain, the reduction and the negation, over
+// coefficients from all of int32_t; the unpacking of t1 and z and the hints, over every
 // byte string; and both samplers, over every SHAKE stream. mldsa_ntt
 // proves the transforms.
 //
@@ -14,16 +14,17 @@
 //
 // mld_poly_use_hint gets a list of up to omega positions in any order, a
 // superset of what mldsa.c passes after its HintBitUnpack checks. Every
-// call gets freshly havocked operands. mldsa.c calls the products with the
-// output aliased to an input, pointwise(e, c, e) and sub(s, s, e), so the
-// harness calls those shapes too. mld_poly_sub writes each coefficient in
-// the inverse NTT's bound, [-2^23, 2^23), which the verifier's inverse
-// takes (docs/decisions.md 154 as amended): the stub of mld_reduce32 gives
-// that bound, and mldsa_coefficient proves the real one writes at most
-// 6291200. mld_poly_pointwise_acc takes bounds
-// (docs/decisions.md 154 as amended): a under q, b within MLD_NTT_MAX and
-// acc under 6q, which the harness assumes and the stub of mld_mul_bounded
-// asserts again. mldsa_row proves mld_poly_row.
+// call gets freshly havocked operands, and the product is also called
+// with its output aliased to an input, pointwise(b, a, b). mld_poly_reduce
+// writes each coefficient in the inverse NTT's bound, [-2^23, 2^23), which
+// a device row's inverse takes (docs/decisions.md 349 as amended): the
+// stub of mld_reduce32 gives that bound, and mldsa_coefficient proves the
+// real one writes at most 6291200. mld_poly_negate negates that result, so
+// with the real one its output is under q, the bound the verifier's
+// harness gives it. mld_poly_pointwise_acc takes bounds (docs/decisions.md
+// 154 as amended): a under q, b within MLD_NTT_MAX and acc under
+// (MLD_ROW_PRODUCTS - 1) q, which the harness assumes and the stub of
+// mld_mul_bounded asserts again. mldsa_row proves mld_poly_row.
 //
 // A sample of A that succeeds holds coefficients in [0, q), which the
 // sums of a row take for a. sample_step proves that one call of
@@ -127,19 +128,15 @@ int main(void) {
     mld_poly_pointwise(&b, &a, &b);
     havoc_within(&a, MLD_Q - 1);
     havoc_within(&b, MLD_NTT_MAX);
-    havoc_within(&r, 6 * MLD_Q - 1);
+    havoc_within(&r, (MLD_ROW_PRODUCTS - 1) * MLD_Q - 1);
     mld_poly_pointwise_acc(&r, &a, &b);
-    havoc_poly(&a);
-    havoc_poly(&b);
-    mld_poly_sub(&r, &a, &b);
+    havoc_poly(&r);
+    mld_poly_reduce(&r);
     unsigned n = nondet_u32() % MLD_N;
     __CPROVER_assert(r.coeffs[n] >= -MLD_INVERSE_MAX - 1 && r.coeffs[n] <= MLD_INVERSE_MAX,
-                     "mld_poly_sub: each coefficient in the inverse NTT's bound");
+                     "mld_poly_reduce: each coefficient in the inverse NTT's bound");
     havoc_poly(&a);
-    havoc_poly(&b);
-    mld_poly_sub(&a, &a, &b);
-    __CPROVER_assert(a.coeffs[n] >= -MLD_INVERSE_MAX - 1 && a.coeffs[n] <= MLD_INVERSE_MAX,
-                     "mld_poly_sub over a: each coefficient in the inverse NTT's bound");
+    mld_poly_negate(&a);
 
     fill_nondet(bytes, MLD_T1_BYTES);
     mld_poly_unpack_t1_shifted(&r, bytes);

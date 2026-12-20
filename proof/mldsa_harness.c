@@ -9,18 +9,23 @@
 //
 // The polynomial layer is stubbed to its pointer contracts, with every
 // output havocked to any int32_t coefficients and every verdict to either
-// answer, but where a row's sum takes bounds (docs/decisions.md 154 as
-// amended): a transform's output is within MLD_NTT_MAX (mldsa_ntt), and
-// an entry of A in [0, q) (mldsa_poly). The stub of
-// mld_poly_pointwise_acc asserts those bounds at each coefficient. Its third bound, a sum under 6q,
-// rests on a count: each product is under q (mldsa_coefficient), so a sum of n products is under n
-// q, and the stubs require that a row's sum holds at most six products before each call.
-// mld_poly_sub's output lies in the inverse NTT's bound, [-2^23, 2^23) (mldsa_poly), and the stub
-// of mld_poly_invntt_tomont asserts that bound at each call.
-// mldsa_poly, mldsa_ntt and mldsa_coefficient prove the real layer over that range. The hint stub
-// also asserts that the run lies inside the signature and holds at most omega positions. The SHAKE
-// sponge is stubbed as in mldsa_poly_harness.c, and sha3_harness.c proves the real one. ct_memeq is
-// the real one.
+// answer, but where a row's sum takes bounds (docs/decisions.md 154 and
+// 349 as amended): a transform's output is within MLD_NTT_MAX (mldsa_ntt),
+// and an entry of A in [0, q) (mldsa_poly). The stub of
+// mld_poly_pointwise_acc asserts those bounds at each coefficient. A row's
+// first product, of -NTT(c) and NTT(t1[i] * 2^d), is mld_poly_pointwise,
+// which takes every int32_t. The third bound of mld_poly_pointwise_acc, a
+// sum under (MLD_ROW_PRODUCTS - 1) q, rests on a count: each product is
+// under q (mldsa_coefficient), so a sum of n products is under n q, and the
+// stubs require that a row's sum holds at most MLD_ROW_PRODUCTS - 1
+// products before each call. mld_poly_reduce's output lies in the inverse
+// NTT's bound, [-2^23, 2^23) (mldsa_poly), and the stub of
+// mld_poly_invntt_tomont asserts that bound at each call. mldsa_poly,
+// mldsa_ntt and mldsa_coefficient prove the real layer over that range.
+// The hint stub also asserts that the run lies inside the signature and
+// holds at most omega positions. The SHAKE sponge is stubbed as in
+// mldsa_poly_harness.c, and sha3_harness.c proves the real one. ct_memeq
+// is the real one.
 #include "harness.h"
 
 #include <stdlib.h>
@@ -98,16 +103,20 @@ void mld_poly_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *b)
         __CPROVER_assert(b->coeffs[n] <= MLD_NTT_MAX && b->coeffs[n] >= -MLD_NTT_MAX,
                          "pointwise_acc: each coefficient of z within MLD_NTT_MAX");
     }
-    __CPROVER_assert(acc == row_sum && row_terms <= 6,
-                     "pointwise_acc: each sum under 6q, a sum of six products at most");
+    __CPROVER_assert(acc == row_sum && row_terms <= MLD_ROW_PRODUCTS - 1,
+                     "pointwise_acc: each sum under 7q, a sum of seven products at most");
     row_terms++;
     havoc_poly(acc);
 }
 
-void mld_poly_sub(mld_poly *r, const mld_poly *a, const mld_poly *b) {
-    assert_poly_readable(a);
-    assert_poly_readable(b);
-    havoc_range(r, -MLD_INVERSE_MAX - 1, MLD_INVERSE_MAX);
+void mld_poly_reduce(mld_poly *p) {
+    assert_poly_readable(p);
+    havoc_range(p, -MLD_INVERSE_MAX - 1, MLD_INVERSE_MAX);
+}
+
+void mld_poly_negate(mld_poly *p) {
+    assert_poly_readable(p);
+    havoc_poly(p);
 }
 
 void mld_poly_unpack_t1_shifted(mld_poly *p, const uint8_t in[MLD_T1_BYTES]) {

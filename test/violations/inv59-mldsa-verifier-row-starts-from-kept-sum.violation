@@ -8,6 +8,6 @@ reason: a host object's verifier never starts a row's sum at 0. On
   requires mldsa87_verify_cpu to accept its signature under every value.
 
 --- old
-            (first == 0 ? MLD_ROW_FIRST : 0U) | (first + count == MLD_L ? MLD_ROW_LAST : 0U);
+            mld_row(cpu, w, wide, minus_c_and_room, w_and_z, 1 + count, MLD_ROW_FIRST | last);
 --- new
-            0U | (first + count == MLD_L ? MLD_ROW_LAST : 0U);
+            mld_row(cpu, w, wide, minus_c_and_room, w_and_z, 1 + count, last);

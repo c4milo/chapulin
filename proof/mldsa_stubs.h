@@ -63,8 +63,9 @@ static int64_t stub_row_product(int32_t a, int32_t b) {
 }
 
 static int32_t stub_row_reduce(int64_t sum) {
-    __CPROVER_assert(sum <= ((int64_t)MLD_L << 50) && sum >= -((int64_t)MLD_L << 50),
-                     "mld_row_reduce: a sum of at most MLD_L products");
+    __CPROVER_assert(sum <= ((int64_t)MLD_ROW_PRODUCTS << 50) &&
+                         sum >= -((int64_t)MLD_ROW_PRODUCTS << 50),
+                     "mld_row_reduce: a sum of at most MLD_ROW_PRODUCTS products");
     return nondet_coefficient();
 }
 

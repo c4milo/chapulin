@@ -1764,7 +1764,7 @@ last `ROLE=server` stub, as the entry said it would.
   Each AVX2 entry ends with VZEROALL (INV-17).
 - **Check.** `bin/mldsa_vector_equiv_test` compares each function on the
   lanes with both loops over edge, single-coefficient and random inputs
-  from all of int32, and the row sums over each count from 1 to 7 under
+  from all of int32, and the row sums over each count from 1 to 8 under
   each flag, at the bounds of their operands (`test/mldsa_row_cases.h`).
   On x86-64 it reads ymm0 to ymm15 back as zero after each entry. `bin/mldsa_runtime_test` counts the calls into the
   lanes under every value the defined bits make, against bits it states
@@ -3602,9 +3602,11 @@ last `ROLE=server` stub, as the entry said it would.
   input makes it overflow. A row's sums take an entry of A in [0, q),
   which the sampler writes, and a coefficient of NTT(z) within
   `MLD_NTT_MAX`, which the forward transform writes for every input. A
-  host object adds a row's seven products in 64 bits and reduces each sum
-  once. A device object reduces each product and adds the seven in 32
-  bits, under 7q (decision 349). The challenge compares through
+  row of w adds A's seven products and the product of -NTT(c), under q,
+  and NTT(t1[i] * 2^d). A host object adds the eight in 64 bits and
+  reduces each sum once. A device object reduces each product and adds
+  the eight in 32 bits, under 8q, then reduces each sum (decision 349 as
+  amended). The challenge compares through
   `ct_memeq`.
 - **Check.** CBMC, and known answers. The `mldsa` harness proves the
   layer memory-safe for every length of each input, with the polynomial
@@ -3617,7 +3619,8 @@ last `ROLE=server` stub, as the entry said it would.
   sampler keeps its coefficients in [0, q). The `mldsa_row` harness
   proves a row's 64-bit sums for each count and each flag under those
   bounds, and the `mldsa` harness that each row's 32-bit sum takes those
-  bounds and at most seven products. `bin/wycheproof_test` runs Wycheproof's 241 verify cases and the 156
+  bounds and at most eight products, the product of -NTT(c) and
+  NTT(t1[i] * 2^d) among them (decision 349 as amended). `bin/wycheproof_test` runs Wycheproof's 241 verify cases and the 156
   valid signatures of its two signing suites. `bin/mldsa_test` holds
   Decompose and UseHint at every input, the NTT to the ring product, and
   whole signatures under a key whose t1 is 0, with each HintBitUnpack
@@ -3626,18 +3629,20 @@ last `ROLE=server` stub, as the entry said it would.
   admits a z coefficient at gamma1 - beta; rounds Decompose's high bits
   at the wrong point; drops the context's length check; samples
   `A[j][i]` in place of `A[i][j]`; drops the forward NTT's first
-  reduction, or the reduction of the subtraction's difference, which the
-  inverse NTT's bound needs; lets a row's end pass omega; keeps a
-  row's last product alone; subtracts a device row's products; or starts
-  a host row's sum from the sums of the row before.
+  reduction, the negation's reduction or a device row's last reduction,
+  which the bounds of a row and of the inverse NTT need; adds NTT(c) o
+  NTT(t1[i] * 2^d) where FIPS 204 subtracts it; lets a row's end pass
+  omega; keeps a row's last product alone; subtracts a device row's
+  products; or starts a host row's sum from the sums of the row before.
   `inv59-mldsa-hint-order-unchecked`, `inv59-mldsa-norm-bound-admits-edge`
   and `inv59-mldsa-decompose-rounding` fail `bin/mldsa_test`.
   `inv59-mldsa-context-length-unchecked` and
   `inv59-mldsa-matrix-index-order` fail Wycheproof's cases
   (`test/wycheproof.sh`). `inv59-mldsa-ntt-unreduced` fails the
-  `mldsa_ntt` proof. `inv59-mldsa-sub-difference-unreduced` fails
-  `bin/mldsa_test`, and `inv59-mldsa-sub-difference-unreduced-proof`
-  the `mldsa_poly` proof.
+  `mldsa_ntt` proof. `inv59-mldsa-negate-unreduced` fails
+  `bin/mldsa_test`, `inv59-mldsa-negate-unreduced-proof` the
+  `mldsa_poly` proof, `inv59-mldsa-device-row-unreduced` the `mldsa`
+  proof, and `inv59-mldsa-verifier-adds-c-t1` Wycheproof's cases.
   `inv59-mldsa-hint-end-past-omega` fails the `mldsa` proof.
   `inv59-mldsa-row-sum-keeps-last-product` fails
   `bin/mldsa_vector_equiv_test`, `inv59-mldsa-lazy-sum-subtracts` fails

@@ -901,15 +901,20 @@ launch fast:4 full mlkem_poly_two_ranks 260 "mlk_sample_stream.0:65,mlk_sample_g
 # 16 GB on 2026-12-19, two proofs at a time: mldsa 329, 259 s, 4.7 GB;
 # mldsa_poly 624, 154 s, 2.2 GB; mldsa_ntt 567, 144 s, 1.6 GB; mldsa_row
 # 570, 462 s, 2.2 GB; mldsa_coefficient 30, 7 s. mldsa_row's inner loop
-# over a call's entries takes its own bound, 8. mldsa takes a weight of 5
+# over a call's entries takes its own bound, 9: a call adds up to
+# MLD_ROW_PRODUCTS, 8, products (docs/decisions.md 349 as amended).
+# mldsa takes a weight of 5
 # and mldsa_row of 3. Since the inverse NTT takes its bound
 # (docs/decisions.md 353), in the same container on 2026-12-20, wall time
 # alone, with no peak taken: mldsa_ntt 609, 112 s, and mldsa_poly 671,
-# 188 s, each beside another proof; mldsa 344, 221 s, alone.
+# 188 s, each beside another proof; mldsa 344, 221 s, alone. Since a row
+# of w sums the product of -NTT(c) (docs/decisions.md 349 as amended),
+# one proof at a time beside make check: mldsa_coefficient 30, 5 s;
+# mldsa_poly 661, 160 s; mldsa_row 604, 516 s; mldsa 356, 223 s.
 launch fast:5 full mldsa 258 "" src/ct.c proof/ct_wipe_stub.c
 launch fast:3 full mldsa_poly 642 ""
 launch fast full mldsa_ntt 258 "mld_poly_ntt.2:9,mld_poly_invntt_tomont.2:9"
-launch fast:3 full mldsa_row 258 "mld_poly_row.0:8"
+launch fast:3 full mldsa_row 258 "mld_poly_row.0:9"
 launch fast full mldsa_coefficient 2 ""
 # ML-DSA-87 signing (docs/decisions.md 159), sixteen formulas. The
 # signer's layer in mldsa_signer.c, one formula for signing through 814

@@ -12,7 +12,7 @@
 #include <arm_neon.h>
 #endif
 
-static void mld_poly_reduce(mld_poly *p) {
+void mld_poly_reduce(mld_poly *p) {
     for (unsigned i = 0; i < MLD_N; i++) {
         p->coeffs[i] = mld_reduce32(p->coeffs[i]);
     }
@@ -77,7 +77,7 @@ void mld_poly_pointwise(mld_poly *r, const mld_poly *a, const mld_poly *b) {
     }
 }
 
-// acc is under 6q and the product under q, so the sum is under 7q, below 2^26.
+// acc is under 7q and the product under q, so the sum is under 8q, below 2^26.
 void mld_poly_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *b) {
     for (unsigned i = 0; i < MLD_N; i++) {
         int32_t product = mld_mul_bounded(a->coeffs[i], b->coeffs[i]);
@@ -101,12 +101,10 @@ void mld_poly_row(mld_poly *r, mld_row_sums *sum, const mld_poly *a, const mld_p
     }
 }
 
-// Each reduced operand is at most 6291200, so the difference fits int32_t, and its reduction
-// is the inverse NTT's input.
-void mld_poly_sub(mld_poly *r, const mld_poly *a, const mld_poly *b) {
+// The reduction comes first, so the negation of a value at most 6291200 fits int32_t.
+void mld_poly_negate(mld_poly *p) {
     for (unsigned i = 0; i < MLD_N; i++) {
-        int32_t subtrahend = mld_reduce32(b->coeffs[i]);
-        r->coeffs[i] = mld_reduce32(mld_reduce32(a->coeffs[i]) - subtrahend);
+        p->coeffs[i] = -mld_reduce32(p->coeffs[i]);
     }
 }
 

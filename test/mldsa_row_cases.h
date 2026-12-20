@@ -4,8 +4,8 @@
 // those ranges and their edges, never from all of int32:
 //
 //   - every entry at q - 1 or at -(q - 1), and every coefficient of the vector at MLD_NTT_MAX or
-//     at -MLD_NTT_MAX, for each of the four sign pairs and each count from 1 to MLD_L: the
-//     largest sums a row reaches;
+//     at -MLD_NTT_MAX, for each of the four sign pairs and each count from 1 to MLD_ROW_PRODUCTS,
+//     the verifier's eight, or to MLD_L on the signer's loop: the largest sums a row reaches;
 //   - CASES rows of entries in [0, q) and vectors in [-MLD_NTT_MAX, MLD_NTT_MAX], for each count;
 //   - each of those rows in calls of one to four entries that keep their sums in memory. Each
 //     path's sums must equal mld_poly_row's after each call, and its last reduction the row's;
@@ -26,7 +26,8 @@ typedef void (*row_fn)(mld_poly *r, mld_row_sums *sum, const mld_poly *a, const 
 typedef void (*plus_fn)(mld_poly *r, const mld_poly *a, const mld_poly *b, const mld_poly *addend);
 
 // The row on the verifier's loop (path 0), the signer's loop (path 1) and, where the object
-// holds them, the lanes (paths 2 and 3).
+// holds them, the lanes (paths 2 and 3). The signer's loop takes MLD_L products at most, and
+// the others MLD_ROW_PRODUCTS (docs/decisions.md 349 as amended).
 static const row_fn ROWS[] = {
     mld_poly_row,
     mlds_poly_row,
@@ -87,6 +88,11 @@ static void compare_sums(const char *what, int path, const mld_row_sums *got,
     }
 }
 
+// The products of a row that path takes at most.
+static unsigned path_products(int path) {
+    return path == 1 ? (unsigned)MLD_L : (unsigned)MLD_ROW_PRODUCTS;
+}
+
 // The flags of the call that adds entries first to first + count - 1 of a row of total.
 static unsigned call_flags(unsigned first, unsigned count, unsigned total) {
     return (first == 0 ? MLD_ROW_FIRST : 0U) | (first + count == total ? MLD_ROW_LAST : 0U);
@@ -100,6 +106,9 @@ static void compare_row_steps(const mld_poly *a, const mld_poly *b, unsigned tot
     mld_poly want = {{0}};
     mld_poly got = {{0}};
     for (int path = 1; path < paths; path++) {
+        if (total > path_products(path)) {
+            continue;
+        }
         for (unsigned first = 0; first < total; first += step) {
             unsigned count = total - first < step ? total - first : step;
             unsigned flags = call_flags(first, count, total);
@@ -134,10 +143,13 @@ static void compare_device_row(const mld_poly *a, const mld_poly *b, unsigned to
 
 // The row on every path, whole, in steps, written over an operand and as a device object sums it.
 static void compare_row(const char *what, const mld_poly *a, const mld_poly *b) {
-    for (unsigned total = 1; total <= MLD_L; total++) {
+    for (unsigned total = 1; total <= MLD_ROW_PRODUCTS; total++) {
         mld_poly want = {{0}};
         ROWS[0](&want, NULL, a, b, total, MLD_ROW_FIRST | MLD_ROW_LAST);
         for (int path = 1; path < paths; path++) {
+            if (total > path_products(path)) {
+                continue;
+            }
             mld_poly got = {{0}};
             ROWS[path](&got, NULL, a, b, total, MLD_ROW_FIRST | MLD_ROW_LAST);
             compare_polys(what, path, &got, &want);
@@ -149,18 +161,20 @@ static void compare_row(const char *what, const mld_poly *a, const mld_poly *b) 
     }
 }
 
-// The row of MLD_L entries written over its first entry, then over its first coefficient of the
-// vector, on every path.
+// The row of each path's most entries written over its first entry, then over its first
+// coefficient of the vector, on every path. The verifier writes its row of w over the first
+// coefficient of the vector, NTT(t1[i] * 2^d).
 static void compare_row_aliases(const mld_poly *a, const mld_poly *b) {
-    mld_poly want = {{0}};
-    ROWS[0](&want, NULL, a, b, MLD_L, MLD_ROW_FIRST | MLD_ROW_LAST);
     for (int path = 0; path < paths; path++) {
-        mld_poly over_a[MLD_L];
-        mld_poly over_b[MLD_L];
+        unsigned total = path_products(path);
+        mld_poly want = {{0}};
+        ROWS[0](&want, NULL, a, b, total, MLD_ROW_FIRST | MLD_ROW_LAST);
+        mld_poly over_a[MLD_ROW_PRODUCTS];
+        mld_poly over_b[MLD_ROW_PRODUCTS];
         memcpy(over_a, a, sizeof over_a);
         memcpy(over_b, b, sizeof over_b);
-        ROWS[path](&over_a[0], NULL, over_a, b, MLD_L, MLD_ROW_FIRST | MLD_ROW_LAST);
-        ROWS[path](&over_b[0], NULL, a, over_b, MLD_L, MLD_ROW_FIRST | MLD_ROW_LAST);
+        ROWS[path](&over_a[0], NULL, over_a, b, total, MLD_ROW_FIRST | MLD_ROW_LAST);
+        ROWS[path](&over_b[0], NULL, a, over_b, total, MLD_ROW_FIRST | MLD_ROW_LAST);
         compare_polys("written over its first entry", path, &over_a[0], &want);
         compare_polys("written over the vector", path, &over_b[0], &want);
     }
@@ -169,10 +183,10 @@ static void compare_row_aliases(const mld_poly *a, const mld_poly *b) {
 // The largest sums: every entry at sign_a (q - 1) and every coefficient of the vector at
 // sign_b MLD_NTT_MAX.
 static void row_edge_cases(void) {
-    static mld_poly a[MLD_L];
-    static mld_poly b[MLD_L];
+    static mld_poly a[MLD_ROW_PRODUCTS];
+    static mld_poly b[MLD_ROW_PRODUCTS];
     for (int signs = 0; signs < 4; signs++) {
-        for (unsigned k = 0; k < MLD_L; k++) {
+        for (unsigned k = 0; k < MLD_ROW_PRODUCTS; k++) {
             fill(&a[k], (signs & 1) != 0 ? -(MLD_Q - 1) : MLD_Q - 1);
             fill(&b[k], (signs & 2) != 0 ? -MLD_NTT_MAX : MLD_NTT_MAX);
         }
@@ -182,10 +196,10 @@ static void row_edge_cases(void) {
 
 // An entry of A in [0, q), and a vector coefficient in [-MLD_NTT_MAX, MLD_NTT_MAX].
 static void row_random_cases(void) {
-    static mld_poly a[MLD_L];
-    static mld_poly b[MLD_L];
+    static mld_poly a[MLD_ROW_PRODUCTS];
+    static mld_poly b[MLD_ROW_PRODUCTS];
     for (int c = 0; c < CASES / 10; c++) {
-        for (unsigned k = 0; k < MLD_L; k++) {
+        for (unsigned k = 0; k < MLD_ROW_PRODUCTS; k++) {
             for (size_t i = 0; i < MLD_N; i++) {
                 uint64_t draw = rng_next();
                 a[k].coeffs[i] = below(draw, MLD_Q);

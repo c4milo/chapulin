@@ -11,7 +11,8 @@
 // - mld_mul_bounded: every a under q and b within MLD_NTT_MAX give a
 //   result under q.
 // - mld_row_product: the same operands give a product in [-2^50, 2^50).
-// - mld_row_reduce: every sum within MLD_L * 2^50 gives a result under q.
+// - mld_row_reduce: every sum within MLD_ROW_PRODUCTS * 2^50 gives a result
+//   under q.
 // - mld_use_hint_coefficient: every int32_t input and either hint give a
 //   value in 0..15.
 //
@@ -53,7 +54,8 @@ int main(void) {
                      "mld_row_product: in [-2^50, 2^50)");
 
     int64_t sum = nondet_i64();
-    __CPROVER_assume(sum <= ((int64_t)MLD_L << 50) && sum >= -((int64_t)MLD_L << 50));
+    __CPROVER_assume(sum <= ((int64_t)MLD_ROW_PRODUCTS << 50) &&
+                     sum >= -((int64_t)MLD_ROW_PRODUCTS << 50));
     int32_t reduced = mld_row_reduce(sum);
     __CPROVER_assert(reduced < MLD_Q && reduced > -MLD_Q, "mld_row_reduce: under q");
 

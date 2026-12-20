@@ -1,0 +1,14 @@
+invariant: INV-59
+file: src/mldsa_poly.c
+catches: mldsa_test
+reason: mld_poly_negate negates each coefficient with no reduction
+  first, so -NTT(c) stays within MLD_NTT_MAX and not under q, the bound
+  a row's product takes for its operand a, and INT32_MIN's negation
+  passes int32_t (docs/decisions.md 349 as amended). bin/mldsa_test holds
+  each output of the negation to 6291200 at INT32_MIN, at INT32_MAX and
+  at random values.
+
+--- old
+        p->coeffs[i] = -mld_reduce32(p->coeffs[i]);
+--- new
+        p->coeffs[i] = -p->coeffs[i];
