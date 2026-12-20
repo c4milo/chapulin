@@ -28463,6 +28463,23 @@ does nothing more.
       Three `.violation` mutants: the center's bound one too high, the freeze that leaves a
       negative lane, and the product's two calls on arm64. Each was caught under
       `test/aes-runtime-qemu.sh mldsa-vector`.
+    - **Cycles.** Profile run 50655197771 timed this change against 9c04f80f on one N2, with
+      chapulin at the library's -O2. A signature at 0x3067 went from 1,234,862 to 1,203,282
+      cycles under gcc (-2.6%) and from 1,186,070 to 1,149,891 under clang (-3.1%). At 0x30e7
+      it fell by 2.6% under gcc and 2.8% under clang. Key generation fell by 0.6% under both,
+      and verification, which calls neither entry, moved by 0.2% or less. Under gcc perf's
+      samples of the inverse NTTs and the two passes fell from 261,666 cycles of a signature
+      to 228,744, close to the whole gain. Both compilers call one copy of the block layers
+      from the three entries.
+    - **Instructions.** Check run 50655241881 counted the arm64 host object under valgrind. At
+      0x7 a signature fell from 6,569,357 to 6,446,280 instructions (-1.87%) and a key
+      generation from 1,717,997 to 1,704,032 (-0.81%). Under qemu-aarch64, at gcc 16.2's -O2,
+      one `mld_vector_invntt_tomont` went from 2,578 to 2,665 instructions: it calls the block
+      layers four times, and each call loads the constants again. A verification fell by
+      3,840: 696 more in its eight transforms, and 4,536 fewer in `mld_vector_row`, whose code
+      is the same. A key generation at 0x1 rose by 75, in `mld_vector_eta_coefficients`, whose
+      code is the same too. Each of the two functions now starts at another address, so gcc's
+      alignment of a loop head takes another count of NOPs.
 
     Rejected:
 
