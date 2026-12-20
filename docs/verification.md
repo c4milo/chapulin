@@ -1622,9 +1622,11 @@ The entries are grouped by area:
   - every function in `mldsa_poly.c` but a row's sums is free of
     overflow over coefficients from all of int32_t, with the coefficient
     functions in `mldsa_poly.h` replaced by their contracts
-    (`proof/mldsa_stubs.h`). The inverse NTT's sums double each layer and
-    stay inside int32_t after eight. Every twiddle the transforms pass is
-    at most (q - 1) / 2, and both samplers stop at their bounds over
+    (`proof/mldsa_stubs.h`). The inverse NTT's sums double each layer, and
+    the eighth layer's sum and difference, which take the products by
+    41978 and `MLD_ZETA_LAST_SCALED` (decision 351), stay inside int32_t.
+    Every twiddle the transforms pass is at most (q - 1) / 2, and both
+    samplers stop at their bounds over
     every SHAKE stream. The forward NTT writes each coefficient within
     `MLD_NTT_MAX` for every input (`mldsa_ntt`), and one step of the
     sampler of A keeps each coefficient below the count in [0, q)

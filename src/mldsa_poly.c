@@ -38,17 +38,22 @@ void mld_poly_ntt(mld_poly *p) {
     }
 }
 
-// Gentleman-Sande, eight layers, the span doubling from 1 to 256, with
+// Gentleman-Sande, eight layers, the span doubling from 1 to 128, with
 // FIPS 204's negated twiddles. The inputs are under 6291200 after the
-// reduction. A sum doubles its bound each layer, so after eight it is
-// under 256 * 6291200, below 2^31. A difference is multiplied by a twiddle,
-// and so is under q. The last pass multiplies by 41978 = 2^64 / 256 mod q:
-// the 1/256 of eight layers, and 2^32 more than the product's 2^-32 takes.
+// reduction. A sum doubles its bound each layer, so after seven it is
+// under 128 * 6291200, and the last layer's sum and difference are under
+// 256 * 6291200, below 2^31. A difference is multiplied by a twiddle, and
+// so is under q. Every coefficient is then multiplied by 41978 =
+// 2^64 / 256 mod q: the 1/256 of eight layers, and 2^32 more than the
+// product's 2^-32 takes. The last layer does that multiply itself. Its sum
+// takes a product with 41978, and its difference one product with
+// MLD_ZETA_LAST_SCALED in place of two, so each output is congruent to
+// FIPS 204's and under q (docs/decisions.md 351).
 void mld_poly_invntt_tomont(mld_poly *p) {
     int32_t *w = p->coeffs;
     mld_poly_reduce(p);
     unsigned m = MLD_N;
-    for (unsigned len = 1; len < MLD_N; len <<= 1) {
+    for (unsigned len = 1; len < MLD_N / 2; len <<= 1) {
         for (unsigned start = 0; start < MLD_N; start += 2 * len) {
             m--;
             int32_t zeta = -MLD_ZETAS[m];
@@ -59,8 +64,10 @@ void mld_poly_invntt_tomont(mld_poly *p) {
             }
         }
     }
-    for (unsigned j = 0; j < MLD_N; j++) {
-        w[j] = mld_mul_zeta(41978, w[j]);
+    for (unsigned j = 0; j < MLD_N / 2; j++) {
+        int32_t t = w[j];
+        w[j] = mld_mul_zeta(41978, t + w[j + MLD_N / 2]);
+        w[j + MLD_N / 2] = mld_mul_zeta(MLD_ZETA_LAST_SCALED, t - w[j + MLD_N / 2]);
     }
 }
 

@@ -299,18 +299,24 @@ static void inverse_layers_16_32(int32_t *w, unsigned s) {
     store(w + 48, r3);
 }
 
-// mld_poly_invntt_tomont's last multiply, by 41978 = 2^64 / 256 mod q, in
-// each lane. 41978 * q^-1 mod 2^32 is 4286571514, -8395782 as an int32.
-static inline lanes scaled(lanes x) {
+// mld_poly_invntt_tomont's last layer on eight pairs, with the multiply by
+// 41978 = 2^64 / 256 mod q: lo + hi times 41978, and lo - hi times
+// MLD_ZETA_LAST_SCALED, each with its 2^-32 (docs/decisions.md 351).
+// 41978 * q^-1 mod 2^32 is 4286571514, -8395782 as an int32.
+static inline void butterfly_last(lanes *lo, lanes *hi) {
     const lanes factor = _mm256_set1_epi32(41978);
     const lanes factor_qinv = factor_hold(_mm256_set1_epi32(-8395782));
-    return montgomery_known(x, factor, factor_qinv, factor, factor_qinv);
+    const lanes last = _mm256_set1_epi32(MLD_ZETA_LAST_SCALED);
+    const lanes last_qinv = factor_hold(_mm256_set1_epi32(MLD_ZETA_LAST_SCALED_QINV));
+    lanes t = *lo;
+    *lo = montgomery_known(_mm256_add_epi32(t, *hi), factor, factor_qinv, factor, factor_qinv);
+    *hi = montgomery_known(_mm256_sub_epi32(t, *hi), last, last_qinv, last, last_qinv);
 }
 
 // The inverse layers of span 64 and 128, held as in forward_layers_128_64,
 // and the multiply by 41978: span 64 pairs r0 with r1 under twiddle 3 and
-// r2 with r3 under twiddle 2, and span 128 pairs r0 with r2 and r1 with r3
-// under twiddle 1, each negated.
+// r2 with r3 under twiddle 2, each negated, and span 128 pairs r0 with r2
+// and r1 with r3 in butterfly_last.
 static void inverse_layers_64_128(int32_t *w) {
     lanes r0 = load(w);
     lanes r1 = load(w + 64);
@@ -318,12 +324,12 @@ static void inverse_layers_64_128(int32_t *w) {
     lanes r3 = load(w + 192);
     butterfly_inverse(&r0, &r1, negated(twiddle_of(3)));
     butterfly_inverse(&r2, &r3, negated(twiddle_of(2)));
-    butterfly_inverse(&r0, &r2, negated(twiddle_of(1)));
-    butterfly_inverse(&r1, &r3, negated(twiddle_of(1)));
-    store(w, scaled(r0));
-    store(w + 64, scaled(r1));
-    store(w + 128, scaled(r2));
-    store(w + 192, scaled(r3));
+    butterfly_last(&r0, &r2);
+    butterfly_last(&r1, &r3);
+    store(w, r0);
+    store(w + 64, r1);
+    store(w + 128, r2);
+    store(w + 192, r3);
 }
 
 // mld_poly_invntt_tomont: the reduction and the first four layers, then

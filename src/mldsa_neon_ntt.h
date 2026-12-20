@@ -275,9 +275,12 @@ static void inverse_blocks(int32_t *w, size_t first) {
     }
 }
 
-// The inverse layers of span 16 to 128, then the multiply by 41978 =
+// The inverse layers of span 16 to 128 and the multiply by 41978 =
 // 2^64 / 256 mod q. The loop's twiddle indices for those layers run down
-// from 15 to 1.
+// from 15 to 1. The layer of span 128 does the multiply, as the loop's
+// last layer does: lo + hi times 41978, and lo - hi times
+// MLD_ZETA_LAST_SCALED, with no product by twiddle 1 (docs/decisions.md
+// 351).
 static void inverse_strided(int32_t *w) {
     const int32_t *zetas = table(MLD_ZETAS);
     const int32_t *zetas_qinv = table(MLD_ZETAS_QINV);
@@ -287,6 +290,8 @@ static void inverse_strided(int32_t *w) {
                          vld1q_s32(zetas_qinv + 8), vld1q_s32(zetas_qinv + 12)};
     const lanes factor = vdupq_n_s32(41978);
     const lanes factor_q = twisted(factor);
+    const lanes last = vdupq_n_s32(MLD_ZETA_LAST_SCALED);
+    const lanes last_q = vdupq_n_s32(MLD_ZETA_LAST_SCALED_QINV);
     for (size_t o = 0; o < 16; o += 4) {
         lanes v[16];
 #pragma GCC unroll 16
@@ -315,11 +320,13 @@ static void inverse_strided(int32_t *w) {
         }
 #pragma GCC unroll 16
         for (unsigned k = 0; k < 8; k++) {
-            BUTTERFLY_INVERSE_LANE(v[k], v[k + 8], z[0], zq[0], 1);
+            lanes s = v[k];
+            v[k] = multiply_twisted(vaddq_s32(s, v[k + 8]), factor, factor_q);
+            v[k + 8] = multiply_twisted(vsubq_s32(s, v[k + 8]), last, last_q);
         }
 #pragma GCC unroll 16
         for (size_t k = 0; k < 16; k++) {
-            vst1q_s32(w + o + 16 * k, multiply_twisted(v[k], factor, factor_q));
+            vst1q_s32(w + o + 16 * k, v[k]);
         }
     }
 }

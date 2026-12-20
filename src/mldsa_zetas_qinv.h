@@ -65,4 +65,9 @@ static const int32_t MLD_ZETAS_QINV[256] = {
 };
 // clang-format on
 
+// MLD_ZETA_LAST_SCALED times q^-1 mod 2^32, read as int32, for the lanes'
+// product in the inverse NTT's last layer. bin/mldsa_vector_equiv_test
+// computes it again and compares.
+#define MLD_ZETA_LAST_SCALED_QINV 151046689
+
 #endif

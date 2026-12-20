@@ -34,7 +34,7 @@ void mlds_poly_invntt_tomont(mld_poly *p) {
     int32_t *w = p->coeffs;
     mlds_poly_reduce(p);
     unsigned m = MLD_N;
-    for (unsigned len = 1; len < MLD_N; len <<= 1) {
+    for (unsigned len = 1; len < MLD_N / 2; len <<= 1) {
         for (unsigned start = 0; start < MLD_N; start += 2 * len) {
             m--;
             int32_t zeta = -MLD_ZETAS[m];
@@ -45,8 +45,10 @@ void mlds_poly_invntt_tomont(mld_poly *p) {
             }
         }
     }
-    for (unsigned j = 0; j < MLD_N; j++) {
-        w[j] = mlds_mul_zeta(41978, w[j]);
+    for (unsigned j = 0; j < MLD_N / 2; j++) {
+        int32_t t = w[j];
+        w[j] = mlds_mul_zeta(41978, t + w[j + MLD_N / 2]);
+        w[j + MLD_N / 2] = mlds_mul_zeta(MLD_ZETA_LAST_SCALED, t - w[j + MLD_N / 2]);
     }
 }
 

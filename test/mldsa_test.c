@@ -73,6 +73,9 @@ static void test_zetas(void) {
         CHECK(mod_q(MLD_ZETAS[k]) == want);
         CHECK(MLD_ZETAS[k] <= (MLD_Q - 1) / 2 && MLD_ZETAS[k] >= -(MLD_Q - 1) / 2);
     }
+    // MLD_ZETA_LAST_SCALED * 2^32 = 41978 * -zetas[1] mod q, centered.
+    CHECK(mod_q((int64_t)MLD_ZETA_LAST_SCALED * r_mod_q) == mod_q((int64_t)41978 * -MLD_ZETAS[1]));
+    CHECK(MLD_ZETA_LAST_SCALED <= (MLD_Q - 1) / 2 && MLD_ZETA_LAST_SCALED >= -(MLD_Q - 1) / 2);
 }
 
 static int32_t random_int32(void) {

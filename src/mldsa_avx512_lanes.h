@@ -298,15 +298,20 @@ static inline __attribute__((always_inline)) void wide_inverse_layers_1_to_16(in
     wide_store(w + 16, b);
 }
 
-// x 41978 2^-32 mod q, the factor that ends mld_poly_invntt_tomont.
-static inline wide_lanes wide_scaled(wide_lanes x) {
+// mld_poly_invntt_tomont's last layer on 16 pairs, with the multiply by 41978: lo + hi times
+// 41978, and lo - hi times MLD_ZETA_LAST_SCALED, each with its 2^-32 (docs/decisions.md 351).
+static inline void wide_butterfly_last(wide_lanes *lo, wide_lanes *hi) {
     const wide_lanes factor = _mm512_set1_epi32(41978);
     const wide_lanes factor_qinv = wide_factor_hold(_mm512_set1_epi32(-8395782));
-    return wide_montgomery_known(x, factor, factor_qinv, factor, factor_qinv);
+    const wide_lanes last = _mm512_set1_epi32(MLD_ZETA_LAST_SCALED);
+    const wide_lanes last_qinv = wide_factor_hold(_mm512_set1_epi32(MLD_ZETA_LAST_SCALED_QINV));
+    wide_lanes t = *lo;
+    *lo = wide_montgomery_known(_mm512_add_epi32(t, *hi), factor, factor_qinv, factor, factor_qinv);
+    *hi = wide_montgomery_known(_mm512_sub_epi32(t, *hi), last, last_qinv, last, last_qinv);
 }
 
 // The layers of span 32, 64 and 128 on coefficients at, at + 32, ..., at + 224, and the
-// multiply by 41978.
+// multiply by 41978, which wide_butterfly_last does in the layer of span 128.
 static void wide_inverse_layers_32_to_128(int32_t *w) {
     wide_lanes r0 = wide_load(w);
     wide_lanes r1 = wide_load(w + 32);
@@ -324,18 +329,18 @@ static void wide_inverse_layers_32_to_128(int32_t *w) {
     wide_butterfly_inverse(&r1, &r3, wide_negated(wide_twiddle_of(3)));
     wide_butterfly_inverse(&r4, &r6, wide_negated(wide_twiddle_of(2)));
     wide_butterfly_inverse(&r5, &r7, wide_negated(wide_twiddle_of(2)));
-    wide_butterfly_inverse(&r0, &r4, wide_negated(wide_twiddle_of(1)));
-    wide_butterfly_inverse(&r1, &r5, wide_negated(wide_twiddle_of(1)));
-    wide_butterfly_inverse(&r2, &r6, wide_negated(wide_twiddle_of(1)));
-    wide_butterfly_inverse(&r3, &r7, wide_negated(wide_twiddle_of(1)));
-    wide_store(w, wide_scaled(r0));
-    wide_store(w + 32, wide_scaled(r1));
-    wide_store(w + 64, wide_scaled(r2));
-    wide_store(w + 96, wide_scaled(r3));
-    wide_store(w + 128, wide_scaled(r4));
-    wide_store(w + 160, wide_scaled(r5));
-    wide_store(w + 192, wide_scaled(r6));
-    wide_store(w + 224, wide_scaled(r7));
+    wide_butterfly_last(&r0, &r4);
+    wide_butterfly_last(&r1, &r5);
+    wide_butterfly_last(&r2, &r6);
+    wide_butterfly_last(&r3, &r7);
+    wide_store(w, r0);
+    wide_store(w + 32, r1);
+    wide_store(w + 64, r2);
+    wide_store(w + 96, r3);
+    wide_store(w + 128, r4);
+    wide_store(w + 160, r5);
+    wide_store(w + 192, r6);
+    wide_store(w + 224, r7);
 }
 
 void mld_avx512_invntt_tomont(mld_poly *p) {

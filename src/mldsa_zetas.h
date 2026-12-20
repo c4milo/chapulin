@@ -45,4 +45,13 @@ static const int32_t MLD_ZETAS[256] = {
     3937738,  1400424,  -846154,  1976782,
 };
 
+// The twiddle of the inverse NTT's last layer, -MLD_ZETAS[1], times 41978
+// and 2^-32, mod q, reduced to (-q/2, q/2]. One product with it gives a
+// value congruent to a product with -MLD_ZETAS[1] and then with 41978, so
+// the last layer's differences take one product, not two
+// (docs/decisions.md 351). It is under (q - 1) / 2, the bound
+// mld_mul_zeta's contract takes. test/mldsa_test.c computes it again from
+// MLD_ZETAS[1] and compares.
+#define MLD_ZETA_LAST_SCALED 3975713
+
 #endif

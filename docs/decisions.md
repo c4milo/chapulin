@@ -28316,3 +28316,57 @@ does nothing more.
     - **A run past the first leak.** checkct explores both sides of a branch on a secret. The
       rv32im mutant of `mlk_poly_tomsg` reported its leak in 0.08 s and was still running two
       minutes later, with a branch on each of the 256 bits of m'.
+
+351. **ML-DSA-87's inverse NTT multiplies by 41978 in its last layer.** On the Arm Neoverse N2
+     every vector multiply issues on one pipe, V0, and each product takes three: MUL, and
+     SQDMULH twice. The tables of decision 313 as amended took no product away, and a signature
+     gained 0.1% under gcc and 0.7% under clang. Camilo ruled on 2026-12-20 that the reference
+     changes so that the inverse transform takes fewer products.
+
+    - **The fold.** FIPS 204's Algorithm 42 ends with a multiply of each coefficient by
+      256^-1 mod q, which the loops take as a product with 41978 = 2^64 / 256 mod q. The last
+      layer's difference took a product with -zetas[1], then one with 41978. Now it takes one
+      product with `MLD_ZETA_LAST_SCALED`, -zetas[1] times 41978 times 2^-32 mod q, reduced to
+      (-q/2, q/2]. The layer's sum takes the product with 41978, and no pass over the 256
+      coefficients follows. A transform computes 1,152 products in place of 1,280.
+    - **The values.** Each output is congruent mod q to FIPS 204's and under q in absolute
+      value, as before. A coefficient from 128 to 255 can now hold its other representative
+      in (-q, q). For 2,000,007 random differences, 237,235 single products differ by q from
+      the two products. Every caller freezes or centers the output, and UseHint reduces its
+      input first, so every signature and every FIPS 204 vector stay the same.
+    - **Every arm.** `mld_poly_invntt_tomont`, `mlds_poly_invntt_tomont` and the NEON, AVX2 and
+      sixteen-lane arms take the same products, so `bin/mldsa_vector_equiv_test` still requires
+      the same coefficients. The lanes load `MLD_ZETA_LAST_SCALED_QINV`, the constant's product
+      with q^-1. `test/mldsa_test.c` computes the constant again from `MLD_ZETAS[1]`, and
+      `bin/mldsa_vector_equiv_test` computes its product.
+    - **The bounds.** Before the last layer each sum is under 128 times 6291200, so the layer's
+      sum and difference stay under 2^31. `MLD_ZETA_LAST_SCALED` is 3,975,713, under
+      (q - 1) / 2, the bound of `mld_mul_zeta`'s contract. The `mldsa_ntt` and
+      `mldsa_sign_ntt` proofs hold both loops free of overflow on every input, with each twiddle
+      at most (q - 1) / 2. Each verified in about 115 s on a 4-core container.
+    - **The spec.** `Spec.MlDsa.invNtt` computes mod q, with the scale as a pass of its own.
+      The C keeps every value mod q, so the spec and the differential stay as they are.
+    - **What holds it.** Seven `.violation` mutants: the loop's sum without 41978, a constant
+      one too large, the signer's difference with -zetas[1] alone, a product with q^-1 one too
+      large, and each arm's difference taken as hi - lo.
+    - **Instructions.** Under qemu-aarch64, at -O2, one inverse NTT on NEON went from 2,702 to
+      2,578 instructions under gcc 16.2 (-4.6%) and from 2,853 to 2,783 under clang 23 (-2.5%).
+      llvm-mca 23's model of the N2 gives each iteration of the strided pass 122 cycles in place
+      of 144: it held 48 products, and now holds 40.
+
+    Rejected:
+
+    - **The scale in the pointwise products.** A product of the operands with 41978 before
+      the transform would take the scale off every coefficient. Each caller's product, the row
+      sums and the stored NTTs of the key would then carry the factor, and the verifier and the
+      signer would each need another form of the product. The last layer holds the change in
+      the transforms alone.
+    - **A table of the last layer's products.** One constant serves the layer, so the NEON
+      pass loads it with one DUP, and the x86-64 arms broadcast it.
+
+    Not done:
+
+    - **The forward NTT's reduction.** `mld_poly_ntt` reduces each coefficient before its first
+      layer, which costs 64 MLS on V0 for each NEON transform. Where a bound proved at each
+      caller keeps eight layers under 2^31, the reduction could go. It was offered on
+      2026-12-20 beside this change, and not ruled.

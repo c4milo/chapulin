@@ -311,6 +311,12 @@ static void zetas_qinv_cases(void) {
                           MLD_ZETAS_QINV[k]);
         }
     }
+    compared++;
+    if ((uint32_t)MLD_ZETA_LAST_SCALED_QINV != (uint32_t)MLD_ZETA_LAST_SCALED * MLD_QINV) {
+        failures++;
+        (void)fprintf(stderr, "mldsa vector equivalence: MLD_ZETA_LAST_SCALED_QINV is %d\n",
+                      MLD_ZETA_LAST_SCALED_QINV);
+    }
 }
 
 #endif
