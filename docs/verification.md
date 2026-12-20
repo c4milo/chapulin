@@ -8108,8 +8108,8 @@ an intrinsic, so no harness compiles the file, and these hold it
   zmm31 and k1 to k7 back as zero after each (`test/avx512_registers.h`).
   `CH_REQUIRE_AVX512=1` makes a CPU without them a failure. On
   every architecture it computes each entry of `mldsa_zetas_qinv.h`, the
-  table of `MLD_ZETAS[k] q^-1 mod 2^32` that the AVX2 lanes read, from
-  `MLD_ZETAS` and compares.
+  table of `MLD_ZETAS[k] q^-1 mod 2^32` that the AVX2 lanes and the NEON
+  transforms read, from `MLD_ZETAS` and compares.
 - `Spec.MlDsaLanes.reduce_lane_eq` proves that the reduction of a row's
   64-bit sum on AVX2 and AVX-512, a VPMULDQ of its low 32 bits by q^-1, a
   VPMULDQ of that product's low 32 bits by q and a VPSUBD of the high

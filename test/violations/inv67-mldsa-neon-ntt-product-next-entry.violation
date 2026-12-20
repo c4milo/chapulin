@@ -1,0 +1,16 @@
+invariant: INV-67
+file: src/mldsa_neon_ntt.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: the forward block pass loads the products with q^-1 of its span-8
+  factors from the next entry of mldsa_zetas_qinv.h. Each lane then pairs
+  a factor with the product of its neighbour, t is not the low half of
+  a z q^-1, and the butterflies of span 8 leave values the loops do not
+  compute (docs/decisions.md 313 as amended). Only an arm64 compiler reads
+  the line, so the script builds bin/mldsa_vector_equiv_test for arm64
+  and runs it under qemu-aarch64. The lane skips without docker, and this
+  then reports unguarded rather than caught.
+
+--- old
+    lanes zq8 = vld1q_s32(zetas_qinv + 16 + first);
+--- new
+    lanes zq8 = vld1q_s32(zetas_qinv + 17 + first);

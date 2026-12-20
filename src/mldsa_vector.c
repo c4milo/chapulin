@@ -6,6 +6,7 @@
 #if MLD_VECTOR
 
 #include "mldsa_zetas.h"
+#include "mldsa_zetas_qinv.h"
 
 #ifdef __ARM_NEON
 

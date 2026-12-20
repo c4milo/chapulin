@@ -40,6 +40,20 @@ static inline lanes twisted(lanes z) {
     return vmulq_s32(z, vdupq_n_s32((int32_t)MLD_QINV));
 }
 
+// The address of a table of twiddle factors, through an empty asm
+// statement, so the compiler cannot read the entries at compile time. Each
+// pass loads the factors and their products with q^-1, the entries of
+// mldsa_zetas_qinv.h, from the tables. Where the compiler knew a vector of
+// factors, gcc 16.2 wrote each product as MOV, MOVK and DUP inside the
+// strided loop, and multiplied by the duplicate. Lane l of a loaded vector
+// serves the same multiply. The inverse block pass reverses its factors of
+// span 1 and 2, so it multiplies each reversed factor by q^-1 in place of a
+// load and a reversal of the products (docs/decisions.md 313 as amended).
+static inline const int32_t *table(const int32_t *entries) {
+    __asm__("" : "+r"(entries));
+    return entries;
+}
+
 // mld_poly_ntt's butterfly on four pairs: lo + zeta*hi and lo - zeta*hi,
 // with a vector of twiddle factors, and with one lane of it.
 static inline void butterfly(lanes *lo, lanes *hi, lanes z, lanes zq) {
@@ -108,9 +122,12 @@ static inline lanes reversed(lanes v) {
 // The forward layers of span 128 to 16, with the loop's reduction of each
 // coefficient at the start.
 static void forward_strided(int32_t *w) {
-    const lanes z[4] = {vld1q_s32(MLD_ZETAS), vld1q_s32(MLD_ZETAS + 4), vld1q_s32(MLD_ZETAS + 8),
-                        vld1q_s32(MLD_ZETAS + 12)};
-    const lanes zq[4] = {twisted(z[0]), twisted(z[1]), twisted(z[2]), twisted(z[3])};
+    const int32_t *zetas = table(MLD_ZETAS);
+    const int32_t *zetas_qinv = table(MLD_ZETAS_QINV);
+    const lanes z[4] = {vld1q_s32(zetas), vld1q_s32(zetas + 4), vld1q_s32(zetas + 8),
+                        vld1q_s32(zetas + 12)};
+    const lanes zq[4] = {vld1q_s32(zetas_qinv), vld1q_s32(zetas_qinv + 4),
+                         vld1q_s32(zetas_qinv + 8), vld1q_s32(zetas_qinv + 12)};
     for (size_t o = 0; o < 16; o += 4) {
         lanes v[16];
 #pragma GCC unroll 16
@@ -156,8 +173,8 @@ static void forward_strided(int32_t *w) {
     do {                                                                                           \
         BUTTERFLY_LANE((v)[0], (v)[2], (z8), (zq8), (h));                                          \
         BUTTERFLY_LANE((v)[1], (v)[3], (z8), (zq8), (h));                                          \
-        BUTTERFLY_LANE((v)[0], (v)[1], (z4).val[0], (zq4)[0], (h));                                \
-        BUTTERFLY_LANE((v)[2], (v)[3], (z4).val[1], (zq4)[1], (h));                                \
+        BUTTERFLY_LANE((v)[0], (v)[1], (z4).val[0], (zq4).val[0], (h));                            \
+        BUTTERFLY_LANE((v)[2], (v)[3], (z4).val[1], (zq4).val[1], (h));                            \
     } while (0)
 
 // The forward layers of span 8 to 1 on blocks first to first + 3, the
@@ -172,10 +189,12 @@ static void forward_blocks(int32_t *w, size_t first) {
     for (size_t k = 0; k < 16; k++) {
         v[k] = vld1q_s32(w + 4 * k);
     }
-    lanes z8 = vld1q_s32(MLD_ZETAS + 16 + first);
-    lanes zq8 = twisted(z8);
-    int32x4x2_t z4 = vld2q_s32(MLD_ZETAS + 32 + 2 * first);
-    lanes zq4[2] = {twisted(z4.val[0]), twisted(z4.val[1])};
+    const int32_t *zetas = table(MLD_ZETAS);
+    const int32_t *zetas_qinv = table(MLD_ZETAS_QINV);
+    lanes z8 = vld1q_s32(zetas + 16 + first);
+    lanes zq8 = vld1q_s32(zetas_qinv + 16 + first);
+    int32x4x2_t z4 = vld2q_s32(zetas + 32 + 2 * first);
+    int32x4x2_t zq4 = vld2q_s32(zetas_qinv + 32 + 2 * first);
     FORWARD_SPANS_8_4(v, 0, z8, zq8, z4, zq4);
     FORWARD_SPANS_8_4(v + 4, 1, z8, zq8, z4, zq4);
     FORWARD_SPANS_8_4(v + 8, 2, z8, zq8, z4, zq4);
@@ -184,13 +203,14 @@ static void forward_blocks(int32_t *w, size_t first) {
     for (size_t h = 0; h < 4; h++) {
         lanes *b = &v[4 * h];
         transpose(b);
-        lanes z2 = vld1q_s32(MLD_ZETAS + 64 + 4 * (first + h));
-        lanes zq2 = twisted(z2);
+        lanes z2 = vld1q_s32(zetas + 64 + 4 * (first + h));
+        lanes zq2 = vld1q_s32(zetas_qinv + 64 + 4 * (first + h));
         butterfly(&b[0], &b[2], z2, zq2);
         butterfly(&b[1], &b[3], z2, zq2);
-        int32x4x2_t z1 = vld2q_s32(MLD_ZETAS + 128 + 8 * (first + h));
-        butterfly(&b[0], &b[1], z1.val[0], twisted(z1.val[0]));
-        butterfly(&b[2], &b[3], z1.val[1], twisted(z1.val[1]));
+        int32x4x2_t z1 = vld2q_s32(zetas + 128 + 8 * (first + h));
+        int32x4x2_t zq1 = vld2q_s32(zetas_qinv + 128 + 8 * (first + h));
+        butterfly(&b[0], &b[1], z1.val[0], zq1.val[0]);
+        butterfly(&b[2], &b[3], z1.val[1], zq1.val[1]);
         int32x4x4_t out = {
             {b[0], b[1], b[2], b[3]}
         };
@@ -204,8 +224,8 @@ static void forward_blocks(int32_t *w, size_t first) {
 // second half, and 31 - b for span 8. Lane 3 - h of z4 and of z8 holds them.
 #define INVERSE_SPANS_4_8(v, h, z4, zq4, z8, zq8)                                                  \
     do {                                                                                           \
-        BUTTERFLY_INVERSE_LANE((v)[0], (v)[1], (z4).val[1], (zq4)[1], 3 - (h));                    \
-        BUTTERFLY_INVERSE_LANE((v)[2], (v)[3], (z4).val[0], (zq4)[0], 3 - (h));                    \
+        BUTTERFLY_INVERSE_LANE((v)[0], (v)[1], (z4).val[1], (zq4).val[1], 3 - (h));                \
+        BUTTERFLY_INVERSE_LANE((v)[2], (v)[3], (z4).val[0], (zq4).val[0], 3 - (h));                \
         BUTTERFLY_INVERSE_LANE((v)[0], (v)[2], (z8), (zq8), 3 - (h));                              \
         BUTTERFLY_INVERSE_LANE((v)[1], (v)[3], (z8), (zq8), 3 - (h));                              \
     } while (0)
@@ -218,6 +238,8 @@ static void forward_blocks(int32_t *w, size_t first) {
 // for the pairs of span 2. A load reads those in the ascending order, so
 // each such vector is reversed.
 static void inverse_blocks(int32_t *w, size_t first) {
+    const int32_t *zetas = table(MLD_ZETAS);
+    const int32_t *zetas_qinv = table(MLD_ZETAS_QINV);
     lanes v[16];
 #pragma GCC unroll 16
     for (size_t h = 0; h < 4; h++) {
@@ -228,21 +250,21 @@ static void inverse_blocks(int32_t *w, size_t first) {
             b[k] = reduce32(in.val[k]);
         }
         size_t block = first + h;
-        int32x4x2_t z1 = vld2q_s32(MLD_ZETAS + 248 - 8 * block);
+        int32x4x2_t z1 = vld2q_s32(zetas + 248 - 8 * block);
         lanes low = reversed(z1.val[1]);
         lanes high = reversed(z1.val[0]);
         butterfly_inverse(&b[0], &b[1], low, twisted(low));
         butterfly_inverse(&b[2], &b[3], high, twisted(high));
-        lanes z2 = reversed(vld1q_s32(MLD_ZETAS + 124 - 4 * block));
+        lanes z2 = reversed(vld1q_s32(zetas + 124 - 4 * block));
         lanes zq2 = twisted(z2);
         butterfly_inverse(&b[0], &b[2], z2, zq2);
         butterfly_inverse(&b[1], &b[3], z2, zq2);
         transpose(b);
     }
-    int32x4x2_t z4 = vld2q_s32(MLD_ZETAS + 56 - 2 * first);
-    lanes zq4[2] = {twisted(z4.val[0]), twisted(z4.val[1])};
-    lanes z8 = vld1q_s32(MLD_ZETAS + 28 - first);
-    lanes zq8 = twisted(z8);
+    int32x4x2_t z4 = vld2q_s32(zetas + 56 - 2 * first);
+    int32x4x2_t zq4 = vld2q_s32(zetas_qinv + 56 - 2 * first);
+    lanes z8 = vld1q_s32(zetas + 28 - first);
+    lanes zq8 = vld1q_s32(zetas_qinv + 28 - first);
     INVERSE_SPANS_4_8(v, 0, z4, zq4, z8, zq8);
     INVERSE_SPANS_4_8(v + 4, 1, z4, zq4, z8, zq8);
     INVERSE_SPANS_4_8(v + 8, 2, z4, zq4, z8, zq8);
@@ -257,9 +279,12 @@ static void inverse_blocks(int32_t *w, size_t first) {
 // 2^64 / 256 mod q. The loop's twiddle indices for those layers run down
 // from 15 to 1.
 static void inverse_strided(int32_t *w) {
-    const lanes z[4] = {vld1q_s32(MLD_ZETAS), vld1q_s32(MLD_ZETAS + 4), vld1q_s32(MLD_ZETAS + 8),
-                        vld1q_s32(MLD_ZETAS + 12)};
-    const lanes zq[4] = {twisted(z[0]), twisted(z[1]), twisted(z[2]), twisted(z[3])};
+    const int32_t *zetas = table(MLD_ZETAS);
+    const int32_t *zetas_qinv = table(MLD_ZETAS_QINV);
+    const lanes z[4] = {vld1q_s32(zetas), vld1q_s32(zetas + 4), vld1q_s32(zetas + 8),
+                        vld1q_s32(zetas + 12)};
+    const lanes zq[4] = {vld1q_s32(zetas_qinv), vld1q_s32(zetas_qinv + 4),
+                         vld1q_s32(zetas_qinv + 8), vld1q_s32(zetas_qinv + 12)};
     const lanes factor = vdupq_n_s32(41978);
     const lanes factor_q = twisted(factor);
     for (size_t o = 0; o < 16; o += 4) {

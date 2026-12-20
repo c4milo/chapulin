@@ -25750,6 +25750,23 @@ does nothing more.
       then cancels the factor of both terms. So z costs no transform and no multiply more, and
       the round still squeezes y once. The mutant that transformed y in place now keeps y
       untransformed for w, and `bin/mldsa_signer_test` catches it.
+    - **Amended on 2026-12-20.** The NEON passes now load the product of each twiddle factor
+      with q^-1 from `mldsa_zetas_qinv.h`, entry 314's table, beside the factor. The rejection
+      below priced the products at four to eight multiplies a pass, which was true of clang's
+      code alone. gcc 16.2 knew the factors of each strided pass, so it wrote each product as
+      MOV, MOVK and DUP inside the loop, and multiplied by the duplicate. Each pass now reads
+      both tables through an empty asm statement, so no compiler writes a factor as an
+      immediate. The inverse block pass reverses its factors of span 1 and 2, so it keeps its
+      multiply by q^-1 for those: a load and a reversal of the products cost 38 instructions
+      more. The values stay the same, and `bin/mldsa_vector_equiv_test` holds every coefficient
+      to the loops. Two `.violation` mutants read a product from the wrong entry or table.
+    - **Instructions of the amendment.** Under qemu-aarch64, at -O2, one forward NTT went from
+      2,441 to 2,314 instructions under gcc 16.2 (-5.2%) and from 2,470 to 2,381 under clang 23
+      (-3.6%). One inverse NTT went from 2,766 to 2,702 (-2.3%) and from 2,907 to 2,853
+      (-1.9%). llvm-mca 23's model of the N2 gives the forward pass 3.4% fewer cycles and the
+      inverse pass none. The N2 runs every vector multiply on V0 alone, and each strided
+      iteration of the inverse holds 144 of them, 48 products of three. The block pass loads
+      V0 and V1 to within 5% of each other, so a TBL in place of a MUL gains nothing there.
     - **Figures.** Each figure is the median of five runs on GitHub's runners, at 0x3067 on the
       N2 and at 0xc3f or 0xf3f on x86-64. One runner instance can run faster than another, so
       only figures of one run compare.
@@ -25775,7 +25792,9 @@ does nothing more.
       (entry 172).
     - **Read entry 314's `mldsa_zetas_qinv.h` on NEON.** That table of twiddle factors times
       q^-1 landed beside this change. A NEON pass computes its factors in four to eight
-      multiplies, under 1% of a transform, so the passes keep their own products.
+      multiplies, under 1% of a transform, so the passes keep their own products. The
+      amendment of 2026-12-20 reverses this: gcc 16.2 wrote each product as three
+      instructions inside the strided loop, 5.2% of its forward NTT.
     - **Split the inverse NTT's strided pass for Valgrind.** Under `make ct-taint` on arm64,
       Valgrind 3.27.1 aborted in `genSpill_ARM64` on a block of the pass that clang 23 wrote.
       VEX translates up to 50 instructions into one block, and with `--track-origins=yes` a

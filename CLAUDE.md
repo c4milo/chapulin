@@ -338,8 +338,9 @@ Home: github.com/c4milo.
   512-bit registers where the value also holds CH_CPU_AVX512, each entry
   ending with `avx512_wipe_registers` (docs/decisions.md 318), and with
   `mldsa_neon_ntt.h`, the NEON arm's NTT and inverse NTT in two
-  passes of four layers; `mldsa_vector.c` alone includes the three headers
-  (docs/decisions.md 313); `mld_vector_runs(cpu, secret)` in `mldsa_vector.h`
+  passes of four layers, which load each twiddle factor and its product
+  with q^-1 from the two tables; `mldsa_vector.c` alone includes the three
+  headers (docs/decisions.md 313); `mld_vector_runs(cpu, secret)` in `mldsa_vector.h`
   is the one test: on arm64 the verifier in every session and the signer
   under `CH_CPU_CONSTANT_TIME_MULTIPLY`, on x86-64 the verifier under
   `CH_CPU_AVX2` and the signer under both bits; each AVX2 entry ends

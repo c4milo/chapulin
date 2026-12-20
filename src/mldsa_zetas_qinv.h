@@ -1,14 +1,17 @@
 // The twiddle factors of mldsa_zetas.h times q^-1 mod 2^32, which the
-// AVX2 arm of mldsa_vector.c reads beside them (docs/decisions.md 314).
+// AVX2 and the NEON arms of mldsa_vector.c read beside them
+// (docs/decisions.md 313 as amended, and 314).
 //
 // MLD_ZETAS_QINV[k] is the low 32 bits of MLD_ZETAS[k] * 58728449, read as
 // int32. A Montgomery product by a twiddle factor needs t, the low 32 bits
 // of a * zeta * q^-1. One VPMULDQ of a with this entry gives t. Without the
 // entry the arm needs a VPMULLD, which is two micro-operations on an Intel
-// core. Entry 0 is never read and holds 0. bin/mldsa_vector_equiv_test
-// computes each entry again from MLD_ZETAS and compares. No source in src/
-// but mldsa_avx2_lanes.h, which mldsa_vector.c includes, includes this
-// file.
+// core. A NEON pass loads the entries for its factors, one MUL by lane each
+// gives t, and no compiler writes a product as an immediate. Entry 0 holds 0,
+// and lane 0 of the first vector multiplies nothing.
+// bin/mldsa_vector_equiv_test computes each entry again from MLD_ZETAS and
+// compares. No source in src/ but mldsa_vector.c and mldsa_avx2_lanes.h,
+// which mldsa_vector.c includes, includes this file.
 #ifndef CH_MLDSA_ZETAS_QINV_H
 #define CH_MLDSA_ZETAS_QINV_H
 
