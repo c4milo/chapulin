@@ -28259,6 +28259,30 @@ does nothing more.
         `inv59-mldsa-device-row-unreduced` fails the `mldsa` proof, and
         `inv59-mldsa-verifier-adds-c-t1` Wycheproof's cases. `bin/mldsa_test` cannot catch the
         sign: its keys hold t1 = 0.
+      - **Gain.** Profile run 50681058187 measured commit 32b302e, which holds decision 353 and
+        this amendment, against 5218cbb, which holds neither, on the N2, in cycles of an
+        operation:
+
+        | build | keygen | sign | verify |
+        |---|---|---|---|
+        | gcc 16.2, 0x3067 | 389,096 → 387,193 (−0.5%) | 1,203,445 → 1,161,378 (−3.5%) | 301,617 → 288,142 (−4.5%) |
+        | gcc 16.2, 0x30e7 | 373,610 → 371,619 (−0.5%) | 1,173,607 → 1,131,302 (−3.6%) | 301,126 → 287,744 (−4.4%) |
+        | clang 23, 0x3067 | 382,482 → 380,664 (−0.5%) | 1,150,329 → 1,119,695 (−2.7%) | 298,030 → 289,490 (−2.9%) |
+        | clang 23, 0x30e7 | 415,417 → 413,460 (−0.5%) | 1,244,809 → 1,214,374 (−2.4%) | 348,009 → 339,412 (−2.5%) |
+
+        A signature ends with a verification of itself, so it gains a verification's share. On
+        x86-64 under gcc 13.3, `bench/insn-host.sh` counted a verification at 2,888,069 →
+        2,790,499 instructions under 0x1, 957,217 → 914,215 under 0xf and 942,735 → 899,733
+        under 0xc0f.
+      - **Instructions under callgrind.** CI run 50681056200 counted each operation with gcc
+        16.2, against the counts before decision 353. On arm64 a verification fell from
+        1,410,073 to 1,371,277 under every value (−2.8%). A signature fell from 25,914,376 to
+        25,731,364 under 0x1, and from 6,446,280 to 6,327,132 under 0x7, 0x27 and 0x67. A key
+        generation fell from 2,635,504 to 2,630,856 under 0x1, and from 1,704,032 to 1,701,440
+        under the others. On x86-64 a verification fell from 2,750,682 to 2,661,396 under 0x1
+        and 0x7, from 956,438 to 914,752 under 0xf and from 942,115 to 900,429 under 0xc0f. A
+        signature fell from 40,808,634 to 40,367,684, from 5,006,606 to 4,891,704 and from
+        4,952,061 to 4,837,159.
 
     Rejected:
 
@@ -28567,10 +28591,15 @@ does nothing more.
       bound run clean, and every coefficient at 2^23 or at -2^23 - 1 overflows in the last
       layer. `bin/mldsa_vector_equiv_test` runs the inverse on each case in the bound: four
       new edge values, 2^23 - 1, -2^23, 2^23 and -2^23 - 1, and 2,000 random polynomials over
-      the bound. A case outside the bound runs the forward NTT alone. Two `.violation` mutants
-      leave the subtraction's difference unreduced: one fails `bin/mldsa_test`, and one the
-      `mldsa_poly` proof. `inv59-mldsa-invntt-unreduced` removed the line this change removes,
-      and goes.
+      the bound. A case outside the bound runs the forward NTT alone. Decision 349's amendment
+      lists the mutants of the negation and of a device row's reduction.
+      `inv59-mldsa-invntt-unreduced` removed the line this change removes, and goes.
+    - **Cycles.** Profile run 50673832064 measured commit b559dc9, with the subtraction's third
+      reduction, against 5218cbb on the N2. A signature fell from 1,203,279 to 1,173,900
+      cycles under gcc 16.2 and 0x3067 (−2.4%), and from 1,150,429 to 1,129,396 under clang 23
+      (−1.8%). With 0x30e7 it fell 2.6% under gcc and 1.7% under clang. A verification moved
+      within 0.4% under both. Run 50681058187 measured this decision with decision 349's
+      amendment, which gains under both compilers in every operation.
 
     Rejected:
 
