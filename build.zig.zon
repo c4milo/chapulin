@@ -143,6 +143,7 @@
         "src/keccak_neon_round.h",
         "src/keccak_neon_round_steps.h",
         "src/keccak_neon_x3.h",
+        "src/keccak_neon_x4.h",
         "src/keccak_round_constants.h",
         "include/chapulin/keylog.h",
         "src/keysched.c",

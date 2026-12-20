@@ -10,7 +10,9 @@ reason: keccak_neon_shake256 returns without the wipe of its three states, so
   (test/keccak_secret_residue.h, docs/decisions.md 309 and 347).
 
 --- old
+    keccak_neon_shake256_squeeze(&state, cpu, out, blocks, in, n);
     ct_wipe(&state, sizeof state);
     wipe_frame_call();
 --- new
+    keccak_neon_shake256_squeeze(&state, cpu, out, blocks, in, n);
     wipe_frame_call();

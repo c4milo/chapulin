@@ -7,6 +7,6 @@ reason: the ML-DSA-87 sampler stops after four blocks of each stream. Four
   MLD_SAMPLE_BLOCKS.
 
 --- old
-    for (unsigned n = 1; n < MLD_SAMPLE_BLOCKS && sampled < MLD_NEON_ENTRIES; n++) {
+    for (unsigned n = 1; n < MLD_SAMPLE_BLOCKS && sampled < 4; n++) {
 --- new
-    for (unsigned n = 1; n < 4 && sampled < MLD_NEON_ENTRIES; n++) {
+    for (unsigned n = 1; n < 4 && sampled < 4; n++) {

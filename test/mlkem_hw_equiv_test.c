@@ -169,7 +169,7 @@ static void expect_form(const char *what, int at, uint32_t cpu) {
                       "%lu pairs\n",
                       at, what, (unsigned)cpu, got->starts_x3, starts, got->x3, got->starts);
     }
-    keccak_neon_counted = (keccak_neon_calls){0, 0, 0, 0, 0, 0, 0};
+    keccak_neon_counted = (keccak_neon_calls){0};
 }
 #else
 static void expect_form(const char *what, int at, uint32_t cpu) {
@@ -224,7 +224,7 @@ static void one_case(int at) {
     rng_bytes(z, sizeof z);
     rng_bytes(m, sizeof m);
     sha3_route_counted = (sha3_route_calls){0, 0};
-    keccak_neon_counted = (keccak_neon_calls){0, 0, 0, 0, 0, 0, 0};
+    keccak_neon_counted = (keccak_neon_calls){0};
     for (size_t v = 0; v < value_count; v++) {
         run_value(at, values[v], widemul, tampered, d, z, m, &out[v]);
     }
