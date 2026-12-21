@@ -1,0 +1,14 @@
+invariant: INV-67
+file: src/mldsa_zetas_remainder.h
+catches: mldsa_vector_equiv_test
+reason: one entry of MLD_ZETAS_REMAINDER, which the AVX2 and the AVX-512
+  lanes read for twiddle 1, is one higher, so the first layer of every
+  transform on those lanes is wrong (docs/decisions.md 360).
+  bin/mldsa_vector_equiv_test computes each entry again from the tables
+  of mldsa_zetas.h and compares, on every architecture, since the check
+  reads the tables alone.
+
+--- old
+    0,        -8354570, -2608894,
+--- new
+    0,        -8354569, -2608894,

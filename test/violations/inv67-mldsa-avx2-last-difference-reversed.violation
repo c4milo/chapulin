@@ -3,11 +3,11 @@ file: src/mldsa_vector.c
 catches: test/docker-aes-runtime-qemu.sh mldsa-vector
 reason: the AVX2 inverse NTT's last layer takes hi - lo where the loop
   takes lo - hi, so coefficients 128 to 255 hold the negations of the
-  loop's values (docs/decisions.md 351). Only an x86-64 compiler reads the
-  line, so the script builds bin/mldsa_vector_equiv_test for x86-64 and
-  runs it under qemu-x86_64, whose max model has AVX2.
+  loop's values (docs/decisions.md 351). Only an x86-64 compiler reads
+  the line, so the script builds bin/mldsa_vector_equiv_test for x86-64
+  and runs it under qemu-x86_64, whose max model has AVX2.
 
 --- old
-    *hi = montgomery_known(_mm256_sub_epi32(t, *hi), last, last_qinv, last, last_qinv);
+    lanes difference = _mm256_sub_epi32(*lo, *hi);
 --- new
-    *hi = montgomery_known(_mm256_sub_epi32(*hi, t), last, last_qinv, last, last_qinv);
+    lanes difference = _mm256_sub_epi32(*hi, *lo);

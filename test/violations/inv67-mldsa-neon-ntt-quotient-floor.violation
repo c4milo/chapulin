@@ -1,0 +1,17 @@
+invariant: INV-67
+file: src/mldsa_neon_ntt.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: multiply takes SQDMULH in place of SQRDMULH, so its quotient
+  rounds down where the loop's rounds to the nearest integer. Each value
+  stays congruent mod q, so every signature and every verdict holds, but
+  the lanes no longer hold the loops' values (docs/decisions.md 360).
+  bin/mldsa_vector_equiv_test compares them coefficient for coefficient.
+  Only an arm64 compiler reads the line, so the script builds
+  bin/mldsa_vector_equiv_test for arm64 and runs it under qemu-aarch64.
+  The lane skips without docker, and this then reports unguarded rather
+  than caught.
+
+--- old
+    return vmlsq_s32(vmulq_s32(a, z), vqrdmulhq_s32(a, zh), vdupq_n_s32(MLD_Q));
+--- new
+    return vmlsq_s32(vmulq_s32(a, z), vqdmulhq_s32(a, zh), vdupq_n_s32(MLD_Q));

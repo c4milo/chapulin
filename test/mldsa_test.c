@@ -1,7 +1,8 @@
 // ML-DSA-87 verification against answers this file computes from FIPS 204
 // itself (docs/decisions.md 154):
 //
-// - The zetas, from zeta = 1753.
+// - The zetas, from zeta = 1753, and Barrett's product with each one, in
+//   test/mldsa_twiddle_cases.h.
 // - The coefficient arithmetic: each result is congruent to its FIPS 204
 //   value mod q and inside the bound mldsa_poly.h states.
 // - The NTT: NTT^-1(NTT(a) o NTT(b)) is the product of a and b mod
@@ -49,34 +50,7 @@ static int64_t mod_q(int64_t a) {
     return r < 0 ? r + MLD_Q : r;
 }
 
-static int64_t power_mod_q(int64_t base, unsigned e) {
-    int64_t r = 1;
-    for (unsigned i = 0; i < e; i++) {
-        r = r * base % MLD_Q;
-    }
-    return r;
-}
-
-static unsigned bit_reverse8(unsigned k) {
-    unsigned r = 0;
-    for (unsigned b = 0; b < 8; b++) {
-        r |= ((k >> b) & 1U) << (7 - b);
-    }
-    return r;
-}
-
-// zetas[k] = 1753^bitreverse8(k) * 2^32 mod q, centered, for k = 1..255.
-static void test_zetas(void) {
-    const int64_t r_mod_q = (int64_t)(((uint64_t)1 << 32) % MLD_Q);
-    for (unsigned k = 1; k < 256; k++) {
-        int64_t want = power_mod_q(1753, bit_reverse8(k)) * r_mod_q % MLD_Q;
-        CHECK(mod_q(MLD_ZETAS[k]) == want);
-        CHECK(MLD_ZETAS[k] <= (MLD_Q - 1) / 2 && MLD_ZETAS[k] >= -(MLD_Q - 1) / 2);
-    }
-    // MLD_ZETA_LAST_SCALED * 2^32 = 41978 * -zetas[1] mod q, centered.
-    CHECK(mod_q((int64_t)MLD_ZETA_LAST_SCALED * r_mod_q) == mod_q((int64_t)41978 * -MLD_ZETAS[1]));
-    CHECK(MLD_ZETA_LAST_SCALED <= (MLD_Q - 1) / 2 && MLD_ZETA_LAST_SCALED >= -(MLD_Q - 1) / 2);
-}
+#include "mldsa_twiddle_cases.h"
 
 static int32_t random_int32(void) {
     return (int32_t)(uint32_t)next_random();
@@ -92,10 +66,8 @@ static void test_coefficients(void) {
         int32_t b = random_int32();
         int32_t r = mld_reduce32(a);
         CHECK(mod_q(r) == mod_q(a) && r <= 6291200 && r >= -6291200);
-        int32_t zeta = MLD_ZETAS[1 + n % 255];
-        int32_t product = mld_mul_zeta(zeta, a);
-        CHECK(product < MLD_Q && product > -MLD_Q);
-        CHECK(mod_q((int64_t)product * TEST_R_MOD_Q) == mod_q((int64_t)zeta * a));
+        unsigned m = 1 + n % 255;
+        check_barrett(a, MLD_ZETAS[m], MLD_ZETAS_TWISTED[m]);
         int32_t reduced = mld_mul_reduced(a, b);
         CHECK(reduced < MLD_Q && reduced > -MLD_Q);
         CHECK(mod_q((int64_t)reduced * TEST_R_MOD_Q) == mod_q(mod_q(a) * mod_q(b)));
@@ -473,6 +445,8 @@ static void test_signatures(void) {
 
 int main(void) {
     test_zetas();
+    test_twisted_tables();
+    test_barrett_edges();
     test_coefficients();
     test_ntt();
     test_inverse_bound();

@@ -1,0 +1,14 @@
+invariant: INV-67
+file: src/mldsa_zetas_halved.h
+catches: mldsa_vector_equiv_test
+reason: one entry of MLD_ZETAS_HALVED, which the NEON lanes read for
+  twiddle 1, is one higher, so the lanes' quotient under that twiddle is
+  not always the loop's (docs/decisions.md 360).
+  bin/mldsa_vector_equiv_test compares each entry with the half of
+  MLD_ZETAS_TWISTED's, on every architecture, since the check reads the
+  tables alone.
+
+--- old
+    0,           -915382907, 964937599,
+--- new
+    0,           -915382906, 964937599,

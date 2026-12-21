@@ -1,0 +1,14 @@
+invariant: INV-62
+file: src/mldsa_sign_poly.h
+catches: mldsa_vector_equiv_test
+reason: mlds_barrett_mul rounds its quotient down, not to the nearest
+  integer. The result stays congruent to a zeta, so every signature
+  holds, but it passes q, the bound the stubs of the CBMC harnesses
+  state (docs/decisions.md 360). bin/mldsa_vector_equiv_test compares
+  the signer's transforms with the verifier's, coefficient for
+  coefficient.
+
+--- old
+(ct_widemul_s(a, zeta_twisted) + ((int64_t)1 << 31)) >> 32
+--- new
+ct_widemul_s(a, zeta_twisted) >> 32

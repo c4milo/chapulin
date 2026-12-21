@@ -5,8 +5,14 @@
 // - mld_reduce32: every int32_t input gives a result within 6291200, so
 //   under 2^23 in absolute value, that differs from the input by a
 //   multiple of q.
-// - mld_mul_zeta: every twiddle within (q - 1) / 2 and every int32_t
-//   operand give a result under q.
+// - mld_barrett_mul: every int32_t operand, every twiddle within (q - 1) / 2
+//   and every int32_t twisted value give no undefined behavior, and a
+//   quotient that int32_t holds. This formula does not prove the stub's
+//   bound, a result under q: the solver gave no answer in 40 minutes.
+//   spec/lean/Spec/MlDsaBarrett.lean proves it on a model of the function,
+//   and bin/mldsa_test holds the function to that model on 200,000 random
+//   operands and on the edge operands of each twiddle (docs/decisions.md
+//   360).
 // - mld_mul_reduced: every pair of int32_t operands gives a result under q.
 // - mld_mul_bounded: every a under q and b within MLD_NTT_MAX give a
 //   result under q.
@@ -26,17 +32,23 @@
 
 int32_t nondet_i32(void);
 
+static void barrett_product(void) {
+    int32_t a = nondet_i32();
+    int32_t zeta = nondet_i32();
+    __CPROVER_assume(zeta <= (MLD_Q - 1) / 2 && zeta >= -(MLD_Q - 1) / 2);
+    int32_t zeta_twisted = nondet_i32();
+    (void)mld_barrett_mul(a, zeta, zeta_twisted);
+    int64_t t = ((int64_t)a * zeta_twisted + ((int64_t)1 << 31)) >> 32;
+    __CPROVER_assert(t <= INT32_MAX && t >= INT32_MIN, "mld_barrett_mul: int32_t holds t");
+}
+
 int main(void) {
     int32_t a = nondet_i32();
     int32_t r = mld_reduce32(a);
     __CPROVER_assert(r <= 6291200 && r >= -6291200, "mld_reduce32: within 6291200");
     __CPROVER_assert(((int64_t)a - r) % MLD_Q == 0, "mld_reduce32: congruent mod q");
 
-    int32_t zeta = nondet_i32();
-    __CPROVER_assume(zeta <= (MLD_Q - 1) / 2 && zeta >= -(MLD_Q - 1) / 2);
-    int32_t operand = nondet_i32();
-    int32_t twiddled = mld_mul_zeta(zeta, operand);
-    __CPROVER_assert(twiddled < MLD_Q && twiddled > -MLD_Q, "mld_mul_zeta: under q");
+    barrett_product();
 
     int32_t x = nondet_i32();
     int32_t y = nondet_i32();

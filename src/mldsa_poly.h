@@ -73,12 +73,18 @@ static inline int32_t mld_montgomery_reduce(int64_t a) {
     return (int32_t)((a - (int64_t)t * MLD_Q) >> 32);
 }
 
-// zeta * a * 2^-32 mod q. For |zeta| <= (q - 1) / 2, the bound every entry
-// of MLD_ZETAS and the inverse transform's scale meet, the product is under
-// 2^31 * q / 2, so the result is under q in absolute value for every
-// int32_t a.
-static inline int32_t mld_mul_zeta(int32_t zeta, int32_t a) {
-    return mld_montgomery_reduce((int64_t)zeta * a);
+// a * zeta mod q by Barrett's method, for a twiddle factor zeta and its twisted value
+// zeta_twisted, the even integer nearest zeta * 2^32 / q: a * zeta - t * q, with t =
+// round(a * zeta_twisted / 2^32), rounded half up as NEON's SQRDMULH rounds. For |zeta| <=
+// (q - 1) / 2, the bound every entry of MLD_ZETAS and the inverse transform's factors meet, and
+// every int32_t a, the result is congruent to a * zeta and under q in absolute value:
+// zeta_twisted * q is within q of zeta * 2^32, so a * zeta_twisted / 2^32 is within 1/2 of
+// a * zeta / q, and t within 1 of it. spec/lean/Spec/MlDsaBarrett.lean proves both. So a * zeta
+// and t * q need their low 32 bits alone, and t is the high half of a sum, which a 32-bit core
+// takes with no shift (docs/decisions.md 360).
+static inline int32_t mld_barrett_mul(int32_t a, int32_t zeta, int32_t zeta_twisted) {
+    int32_t t = (int32_t)(((int64_t)a * zeta_twisted + ((int64_t)1 << 31)) >> 32);
+    return (int32_t)((uint32_t)a * (uint32_t)zeta - (uint32_t)t * (uint32_t)MLD_Q);
 }
 
 // a * b * 2^-32 mod q, under q in absolute value, for every int32_t a and

@@ -16,11 +16,10 @@
 //     before the pass stores.
 //
 // The inverse runs the same passes in the other order: the second pass with wide_deinterleave
-// at its start, then the first pass with the multiply by 41978 at its end. It reduces no input
-// first, as mld_poly_invntt_tomont reduces none (docs/decisions.md 154 as amended).
-// Each layer's twiddle factors are loaded in the order of the lanes it pairs: broadcast for a
-// span of 16 or more, and permuted by a constant index from MLD_ZETAS and MLD_ZETAS_QINV for a
-// span of 8 to 1.
+// at its start, then the first pass with the multiply by MLD_INVNTT_FACTOR at its end. It
+// reduces no input first, as the loop reduces none (docs/decisions.md 154 as amended). Each
+// layer's twiddle factors are loaded in the order of the lanes it pairs: broadcast for a span of
+// 16 or more, and permuted by a constant index from the two tables for a span of 8 to 1.
 #ifndef CH_MLDSA_AVX512_LANES_H
 #define CH_MLDSA_AVX512_LANES_H
 
@@ -32,7 +31,7 @@
 
 #include "avx512_wipe.h"
 #include "mldsa_zetas.h"
-#include "mldsa_zetas_qinv.h"
+#include "mldsa_zetas_remainder.h"
 
 // Every function from here to the pop below carries the target attribute that turns AVX-512F
 // on, and no function outside it does, as in keccak_avx512.c. So the rest of the object runs on
@@ -64,8 +63,9 @@ static inline wide_lanes wide_odd_lanes(wide_lanes v) {
 // 32 bits of b q^-1, with b_odd and bq_odd the values of b and bq for the odd lanes in the even
 // ones (docs/decisions.md 314).
 static inline wide_lanes wide_montgomery_known(wide_lanes a, wide_lanes b, wide_lanes bq,
-                                               wide_lanes b_odd, wide_lanes bq_odd) {
-    const wide_lanes q = _mm512_set1_epi32(MLD_Q);
+                                               wide_lanes b_odd, wide_lanes bq_odd,
+                                               int32_t modulus) {
+    const wide_lanes q = _mm512_set1_epi32(modulus);
     wide_lanes a_odd = wide_odd_lanes(a);
     wide_lanes tq_even = _mm512_mul_epi32(_mm512_mul_epi32(a, bq), q);
     wide_lanes tq_odd = _mm512_mul_epi32(_mm512_mul_epi32(a_odd, bq_odd), q);
@@ -76,7 +76,7 @@ static inline wide_lanes wide_montgomery_known(wide_lanes a, wide_lanes b, wide_
 
 static inline wide_lanes wide_montgomery_multiply(wide_lanes a, wide_lanes b) {
     wide_lanes bq = _mm512_mullo_epi32(b, _mm512_set1_epi32((int32_t)MLD_QINV));
-    return wide_montgomery_known(a, b, bq, wide_odd_lanes(b), wide_odd_lanes(bq));
+    return wide_montgomery_known(a, b, bq, wide_odd_lanes(b), wide_odd_lanes(bq), MLD_Q);
 }
 
 // mld_reduce32 on each lane: a - round(a / 2^23) q. Under gcc the empty statement keeps q in a
@@ -93,14 +93,16 @@ static inline wide_lanes wide_reduce32(wide_lanes a) {
 }
 
 typedef struct {
-    wide_lanes zeta;
-    wide_lanes zeta_qinv;
-    wide_lanes odd;
-    wide_lanes odd_qinv;
+    wide_lanes remainder, twisted, odd_remainder, odd_twisted;
 } wide_twiddle;
 
-// mldsa_avx2_lanes.h's factor_hold: clang 23 otherwise changes the VPMULDQ of a and a known bq
-// into VPMULUDQ and a blend (docs/decisions.md 314). The empty statement emits nothing.
+// mldsa_avx2_lanes.h's barrett_known on 16 lanes (docs/decisions.md 360).
+static inline wide_lanes wide_barrett_known(wide_lanes a, wide_twiddle z) {
+    return wide_montgomery_known(a, z.remainder, z.twisted, z.odd_remainder, z.odd_twisted, -MLD_Q);
+}
+
+// mldsa_avx2_lanes.h's factor_hold: clang 23 otherwise changes the VPMULDQ of a and a known
+// factor into VPMULUDQ and a blend (docs/decisions.md 314). The empty statement emits nothing.
 static inline wide_lanes wide_factor_hold(wide_lanes v) {
 #ifdef __clang__
     __asm__("" : "+v"(v));
@@ -108,43 +110,48 @@ static inline wide_lanes wide_factor_hold(wide_lanes v) {
     return v;
 }
 
+static inline wide_twiddle wide_twiddle_all(int32_t remainder, int32_t twisted) {
+    wide_lanes every = _mm512_set1_epi32(remainder);
+    wide_lanes held = wide_factor_hold(_mm512_set1_epi32(twisted));
+    return (wide_twiddle){every, held, every, held};
+}
+
 static inline wide_twiddle wide_twiddle_of(unsigned m) {
-    wide_lanes zeta = _mm512_set1_epi32(MLD_ZETAS[m]);
-    wide_lanes zeta_qinv = wide_factor_hold(_mm512_set1_epi32(MLD_ZETAS_QINV[m]));
-    return (wide_twiddle){zeta, zeta_qinv, zeta, zeta_qinv};
+    return wide_twiddle_all(MLD_ZETAS_REMAINDER[m], MLD_ZETAS_TWISTED[m]);
 }
 
 static inline wide_twiddle wide_negated(wide_twiddle z) {
     const wide_lanes zero = _mm512_setzero_si512();
-    return (wide_twiddle){_mm512_sub_epi32(zero, z.zeta), _mm512_sub_epi32(zero, z.zeta_qinv),
-                          _mm512_sub_epi32(zero, z.odd), _mm512_sub_epi32(zero, z.odd_qinv)};
+    return (wide_twiddle){_mm512_sub_epi32(zero, z.remainder), _mm512_sub_epi32(zero, z.twisted),
+                          _mm512_sub_epi32(zero, z.odd_remainder),
+                          _mm512_sub_epi32(zero, z.odd_twisted)};
+}
+
+// A factor of its own in each lane.
+static inline wide_twiddle wide_twiddle_each(wide_lanes remainder, wide_lanes twisted) {
+    wide_lanes held = wide_factor_hold(twisted);
+    return (wide_twiddle){remainder, held, wide_odd_lanes(remainder), wide_odd_lanes(held)};
 }
 
 // Lane l takes entry at + order[l] of each table. Lanes 2k and 2k + 1 take the same entry, so
 // the odd lanes' values are the even lanes'.
 static inline wide_twiddle wide_twiddle_pairs(unsigned at, wide_lanes order) {
-    wide_lanes zeta = _mm512_permutexvar_epi32(order, wide_load(&MLD_ZETAS[at]));
-    wide_lanes zeta_qinv =
-        wide_factor_hold(_mm512_permutexvar_epi32(order, wide_load(&MLD_ZETAS_QINV[at])));
-    return (wide_twiddle){zeta, zeta_qinv, zeta, zeta_qinv};
-}
-
-// A factor of its own in each lane.
-static inline wide_twiddle wide_twiddle_each(wide_lanes zeta, wide_lanes zeta_qinv) {
-    wide_lanes held = wide_factor_hold(zeta_qinv);
-    return (wide_twiddle){zeta, held, wide_odd_lanes(zeta), wide_odd_lanes(held)};
+    wide_lanes remainder = _mm512_permutexvar_epi32(order, wide_load(&MLD_ZETAS_REMAINDER[at]));
+    wide_lanes twisted =
+        wide_factor_hold(_mm512_permutexvar_epi32(order, wide_load(&MLD_ZETAS_TWISTED[at])));
+    return (wide_twiddle){remainder, twisted, remainder, twisted};
 }
 
 static inline void wide_butterfly(wide_lanes *lo, wide_lanes *hi, wide_twiddle z) {
-    wide_lanes t = wide_montgomery_known(*hi, z.zeta, z.zeta_qinv, z.odd, z.odd_qinv);
+    wide_lanes t = wide_barrett_known(*hi, z);
     *hi = _mm512_sub_epi32(*lo, t);
     *lo = _mm512_add_epi32(*lo, t);
 }
 
 static inline void wide_butterfly_inverse(wide_lanes *lo, wide_lanes *hi, wide_twiddle z) {
-    wide_lanes t = *lo;
-    *lo = _mm512_add_epi32(t, *hi);
-    *hi = wide_montgomery_known(_mm512_sub_epi32(t, *hi), z.zeta, z.zeta_qinv, z.odd, z.odd_qinv);
+    wide_lanes difference = _mm512_sub_epi32(*lo, *hi);
+    *lo = _mm512_add_epi32(*lo, *hi);
+    *hi = wide_barrett_known(difference, wide_negated(z));
 }
 
 // a = (a's low half, b's low half) and b = (a's high half, b's high half), in 256-bit halves.
@@ -252,8 +259,8 @@ static inline __attribute__((always_inline)) void wide_forward_layers_16_to_1(in
     wide_butterfly(&a, &b, wide_twiddle_pairs(64 + 8 * k, wide_order_of(0, 1, 2, 3, 4, 5, 6, 7)));
     wide_exchange_words(&a, &b);
     wide_butterfly(&a, &b,
-                   wide_twiddle_each(wide_load(&MLD_ZETAS[128 + 16 * k]),
-                                     wide_load(&MLD_ZETAS_QINV[128 + 16 * k])));
+                   wide_twiddle_each(wide_load(&MLD_ZETAS_REMAINDER[128 + 16 * k]),
+                                     wide_load(&MLD_ZETAS_TWISTED[128 + 16 * k])));
     wide_interleave(&a, &b);
     wide_store(w, a);
     wide_store(w + 16, b);
@@ -277,42 +284,39 @@ static inline __attribute__((always_inline)) void wide_inverse_layers_1_to_16(in
     wide_lanes a = wide_load(w);
     wide_lanes b = wide_load(w + 16);
     wide_deinterleave(&a, &b);
-    wide_lanes zeta = _mm512_permutexvar_epi32(reverse, wide_load(&MLD_ZETAS[240 - 16 * k]));
-    wide_lanes zeta_qinv =
-        _mm512_permutexvar_epi32(reverse, wide_load(&MLD_ZETAS_QINV[240 - 16 * k]));
-    wide_butterfly_inverse(&a, &b, wide_negated(wide_twiddle_each(zeta, zeta_qinv)));
+    wide_lanes remainder =
+        _mm512_permutexvar_epi32(reverse, wide_load(&MLD_ZETAS_REMAINDER[240 - 16 * k]));
+    wide_lanes twisted =
+        _mm512_permutexvar_epi32(reverse, wide_load(&MLD_ZETAS_TWISTED[240 - 16 * k]));
+    wide_butterfly_inverse(&a, &b, wide_twiddle_each(remainder, twisted));
     wide_exchange_words(&a, &b);
-    wide_butterfly_inverse(
-        &a, &b,
-        wide_negated(wide_twiddle_pairs(120 - 8 * k, wide_order_of(7, 6, 5, 4, 3, 2, 1, 0))));
+    wide_butterfly_inverse(&a, &b,
+                           wide_twiddle_pairs(120 - 8 * k, wide_order_of(7, 6, 5, 4, 3, 2, 1, 0)));
     wide_exchange_pairs(&a, &b);
-    wide_butterfly_inverse(
-        &a, &b,
-        wide_negated(wide_twiddle_pairs(60 - 4 * k, wide_order_of(3, 3, 2, 2, 1, 1, 0, 0))));
+    wide_butterfly_inverse(&a, &b,
+                           wide_twiddle_pairs(60 - 4 * k, wide_order_of(3, 3, 2, 2, 1, 1, 0, 0)));
     wide_exchange_quarters(&a, &b);
-    wide_butterfly_inverse(
-        &a, &b,
-        wide_negated(wide_twiddle_pairs(30 - 2 * k, wide_order_of(1, 1, 1, 1, 0, 0, 0, 0))));
+    wide_butterfly_inverse(&a, &b,
+                           wide_twiddle_pairs(30 - 2 * k, wide_order_of(1, 1, 1, 1, 0, 0, 0, 0)));
     wide_exchange_halves(&a, &b);
-    wide_butterfly_inverse(&a, &b, wide_negated(wide_twiddle_of(15 - k)));
+    wide_butterfly_inverse(&a, &b, wide_twiddle_of(15 - k));
     wide_store(w, a);
     wide_store(w + 16, b);
 }
 
-// mld_poly_invntt_tomont's last layer on 16 pairs, with the multiply by 41978: lo + hi times
-// 41978, and lo - hi times MLD_ZETA_LAST_SCALED, each with its 2^-32 (docs/decisions.md 351).
+// mld_poly_invntt_tomont's last layer on 16 pairs: lo + hi times MLD_INVNTT_FACTOR, and lo - hi
+// times MLD_ZETA_LAST_SCALED (docs/decisions.md 351).
 static inline void wide_butterfly_last(wide_lanes *lo, wide_lanes *hi) {
-    const wide_lanes factor = _mm512_set1_epi32(41978);
-    const wide_lanes factor_qinv = wide_factor_hold(_mm512_set1_epi32(-8395782));
-    const wide_lanes last = _mm512_set1_epi32(MLD_ZETA_LAST_SCALED);
-    const wide_lanes last_qinv = wide_factor_hold(_mm512_set1_epi32(MLD_ZETA_LAST_SCALED_QINV));
-    wide_lanes t = *lo;
-    *lo = wide_montgomery_known(_mm512_add_epi32(t, *hi), factor, factor_qinv, factor, factor_qinv);
-    *hi = wide_montgomery_known(_mm512_sub_epi32(t, *hi), last, last_qinv, last, last_qinv);
+    wide_lanes sum = _mm512_add_epi32(*lo, *hi);
+    wide_lanes difference = _mm512_sub_epi32(*lo, *hi);
+    *lo = wide_barrett_known(
+        sum, wide_twiddle_all(MLD_INVNTT_FACTOR_REMAINDER, MLD_INVNTT_FACTOR_TWISTED));
+    *hi = wide_barrett_known(
+        difference, wide_twiddle_all(MLD_ZETA_LAST_SCALED_REMAINDER, MLD_ZETA_LAST_SCALED_TWISTED));
 }
 
 // The layers of span 32, 64 and 128 on coefficients at, at + 32, ..., at + 224, and the
-// multiply by 41978, which wide_butterfly_last does in the layer of span 128.
+// multiply by MLD_INVNTT_FACTOR, which wide_butterfly_last does in the layer of span 128.
 static void wide_inverse_layers_32_to_128(int32_t *w) {
     wide_lanes r0 = wide_load(w);
     wide_lanes r1 = wide_load(w + 32);
@@ -322,14 +326,14 @@ static void wide_inverse_layers_32_to_128(int32_t *w) {
     wide_lanes r5 = wide_load(w + 160);
     wide_lanes r6 = wide_load(w + 192);
     wide_lanes r7 = wide_load(w + 224);
-    wide_butterfly_inverse(&r0, &r1, wide_negated(wide_twiddle_of(7)));
-    wide_butterfly_inverse(&r2, &r3, wide_negated(wide_twiddle_of(6)));
-    wide_butterfly_inverse(&r4, &r5, wide_negated(wide_twiddle_of(5)));
-    wide_butterfly_inverse(&r6, &r7, wide_negated(wide_twiddle_of(4)));
-    wide_butterfly_inverse(&r0, &r2, wide_negated(wide_twiddle_of(3)));
-    wide_butterfly_inverse(&r1, &r3, wide_negated(wide_twiddle_of(3)));
-    wide_butterfly_inverse(&r4, &r6, wide_negated(wide_twiddle_of(2)));
-    wide_butterfly_inverse(&r5, &r7, wide_negated(wide_twiddle_of(2)));
+    wide_butterfly_inverse(&r0, &r1, wide_twiddle_of(7));
+    wide_butterfly_inverse(&r2, &r3, wide_twiddle_of(6));
+    wide_butterfly_inverse(&r4, &r5, wide_twiddle_of(5));
+    wide_butterfly_inverse(&r6, &r7, wide_twiddle_of(4));
+    wide_butterfly_inverse(&r0, &r2, wide_twiddle_of(3));
+    wide_butterfly_inverse(&r1, &r3, wide_twiddle_of(3));
+    wide_butterfly_inverse(&r4, &r6, wide_twiddle_of(2));
+    wide_butterfly_inverse(&r5, &r7, wide_twiddle_of(2));
     wide_butterfly_last(&r0, &r4);
     wide_butterfly_last(&r1, &r5);
     wide_butterfly_last(&r2, &r6);

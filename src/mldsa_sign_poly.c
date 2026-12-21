@@ -1,6 +1,6 @@
 // The constant-time ring arithmetic of ML-DSA-87 signing. Contract in
 // mldsa_sign_poly.h. The transforms are mldsa_poly.c's, layer for layer and
-// twiddle for twiddle, with each product on mlds_mul_zeta: the same values
+// twiddle for twiddle, with each product on mlds_barrett_mul: the same values
 // and the same bounds, so mldsa_poly.c's comments hold here. Each loop's
 // count is a constant, and no coefficient decides a branch or an index.
 #include "mldsa_sign_poly.h"
@@ -21,8 +21,9 @@ void mlds_poly_ntt(mld_poly *p) {
         for (unsigned start = 0; start < MLD_N; start += 2 * len) {
             m++;
             int32_t zeta = MLD_ZETAS[m];
+            int32_t zeta_twisted = MLD_ZETAS_TWISTED[m];
             for (unsigned j = start; j < start + len; j++) {
-                int32_t t = mlds_mul_zeta(zeta, w[j + len]);
+                int32_t t = mlds_barrett_mul(w[j + len], zeta, zeta_twisted);
                 w[j + len] = w[j] - t;
                 w[j] = w[j] + t;
             }
@@ -37,17 +38,19 @@ void mlds_poly_invntt_tomont(mld_poly *p) {
         for (unsigned start = 0; start < MLD_N; start += 2 * len) {
             m--;
             int32_t zeta = -MLD_ZETAS[m];
+            int32_t zeta_twisted = -MLD_ZETAS_TWISTED[m];
             for (unsigned j = start; j < start + len; j++) {
                 int32_t t = w[j];
                 w[j] = t + w[j + len];
-                w[j + len] = mlds_mul_zeta(zeta, t - w[j + len]);
+                w[j + len] = mlds_barrett_mul(t - w[j + len], zeta, zeta_twisted);
             }
         }
     }
     for (unsigned j = 0; j < MLD_N / 2; j++) {
         int32_t t = w[j];
-        w[j] = mlds_mul_zeta(41978, t + w[j + MLD_N / 2]);
-        w[j + MLD_N / 2] = mlds_mul_zeta(MLD_ZETA_LAST_SCALED, t - w[j + MLD_N / 2]);
+        w[j] = mlds_barrett_mul(t + w[j + MLD_N / 2], MLD_INVNTT_FACTOR, MLD_INVNTT_FACTOR_TWISTED);
+        w[j + MLD_N / 2] = mlds_barrett_mul(t - w[j + MLD_N / 2], MLD_ZETA_LAST_SCALED,
+                                            MLD_ZETA_LAST_SCALED_TWISTED);
     }
 }
 

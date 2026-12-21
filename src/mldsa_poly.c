@@ -1,8 +1,9 @@
 // The polynomial layer of ML-DSA-87 verification: the NTT and its
 // inverse, the products in the NTT domain, the unpacking of t1 and z, the
 // hints, and the two samplers (FIPS 204 sections 7.1 to 7.6). The zetas in
-// mldsa_zetas.h are FIPS 204's twiddle factors in the Montgomery domain,
-// so a product with one leaves no 2^-32 factor. Every input is public.
+// mldsa_zetas.h are FIPS 204's twiddle factors, and each product with one is
+// Barrett's, mld_barrett_mul, which leaves no 2^-32 factor. Every input is
+// public.
 #include "mldsa_poly.h"
 
 #include "mldsa_zetas.h"
@@ -29,8 +30,9 @@ void mld_poly_ntt(mld_poly *p) {
         for (unsigned start = 0; start < MLD_N; start += 2 * len) {
             m++;
             int32_t zeta = MLD_ZETAS[m];
+            int32_t zeta_twisted = MLD_ZETAS_TWISTED[m];
             for (unsigned j = start; j < start + len; j++) {
-                int32_t t = mld_mul_zeta(zeta, w[j + len]);
+                int32_t t = mld_barrett_mul(w[j + len], zeta, zeta_twisted);
                 w[j + len] = w[j] - t;
                 w[j] = w[j] + t;
             }
@@ -44,12 +46,13 @@ void mld_poly_ntt(mld_poly *p) {
 // as amended). A sum doubles its bound each layer, so after seven it lies
 // in [-2^30, 2^30 - 128], and the last layer's sum and difference lie in
 // [-2^31, 2^31 - 128]. A difference is multiplied by a twiddle, and so is
-// under q. Every coefficient is then multiplied by 41978 =
-// 2^64 / 256 mod q: the 1/256 of eight layers, and 2^32 more than the
-// product's 2^-32 takes. The last layer does that multiply itself. Its sum
-// takes a product with 41978, and its difference one product with
-// MLD_ZETA_LAST_SCALED in place of two, so each output is congruent to
-// FIPS 204's and under q (docs/decisions.md 351).
+// under q. Every coefficient is then multiplied by MLD_INVNTT_FACTOR =
+// 2^32 / 256 mod q: the 1/256 of eight layers, and the 2^32 that the
+// pointwise product's 2^-32 takes away. The last layer does that multiply
+// itself. Its sum takes a product with MLD_INVNTT_FACTOR, and its
+// difference one product with MLD_ZETA_LAST_SCALED in place of two, so each
+// output is congruent to FIPS 204's and under q (docs/decisions.md 351 and
+// 360).
 void mld_poly_invntt_tomont(mld_poly *p) {
     int32_t *w = p->coeffs;
     unsigned m = MLD_N;
@@ -57,17 +60,19 @@ void mld_poly_invntt_tomont(mld_poly *p) {
         for (unsigned start = 0; start < MLD_N; start += 2 * len) {
             m--;
             int32_t zeta = -MLD_ZETAS[m];
+            int32_t zeta_twisted = -MLD_ZETAS_TWISTED[m];
             for (unsigned j = start; j < start + len; j++) {
                 int32_t t = w[j];
                 w[j] = t + w[j + len];
-                w[j + len] = mld_mul_zeta(zeta, t - w[j + len]);
+                w[j + len] = mld_barrett_mul(t - w[j + len], zeta, zeta_twisted);
             }
         }
     }
     for (unsigned j = 0; j < MLD_N / 2; j++) {
         int32_t t = w[j];
-        w[j] = mld_mul_zeta(41978, t + w[j + MLD_N / 2]);
-        w[j + MLD_N / 2] = mld_mul_zeta(MLD_ZETA_LAST_SCALED, t - w[j + MLD_N / 2]);
+        w[j] = mld_barrett_mul(t + w[j + MLD_N / 2], MLD_INVNTT_FACTOR, MLD_INVNTT_FACTOR_TWISTED);
+        w[j + MLD_N / 2] = mld_barrett_mul(t - w[j + MLD_N / 2], MLD_ZETA_LAST_SCALED,
+                                           MLD_ZETA_LAST_SCALED_TWISTED);
     }
 }
 

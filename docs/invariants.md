@@ -1754,8 +1754,14 @@ last `ROLE=server` stub, as the entry said it would.
   session's value, which `mlds_round` and `mlds_keygen_state` hold, and
   `mlds_lanes_run` calls `mld_vector_runs` for secret operands. Each lane
   computes the scalar Montgomery product and reduction exactly, by the
-  identities decisions 172 and 174 state, and each step reads the
-  twiddle factors the loops read from the one table in `mldsa_zetas.h`.
+  identities decisions 172 and 174 state. Each lane computes the loops'
+  Barrett product by a twiddle factor exactly too: on NEON by MUL,
+  SQRDMULH and MLS, and on AVX2 and AVX-512 as a Montgomery product for
+  the modulus -q. `Spec.MlDsaBarrett`'s `neon_lane_eq` and
+  `vpmuldq_lane_eq` prove both (decision 360). The NEON lanes read the
+  factors from `mldsa_zetas.h` and the halves of their twisted values from
+  `mldsa_zetas_halved.h`. The x86-64 lanes read the remainders from
+  `mldsa_zetas_remainder.h` and the twisted values from `mldsa_zetas.h`.
   A row's sums are 64 bits wide in the lanes, and one reduction gives
   `mld_row_reduce`'s value: on NEON by SMLAL, UZP1, MUL, MLSL and UZP2,
   and on AVX2 and AVX-512 by the steps `Spec.MlDsaLanes.reduce_lane_eq`
@@ -1773,7 +1779,9 @@ last `ROLE=server` stub, as the entry said it would.
   from all of int32, and the row sums over each count from 1 to 8 under
   each flag, at the bounds of their operands (`test/mldsa_row_cases.h`).
   It runs every value in [0, q) through w1, through UseHint with a hint at
-  each position, and through the low check's verdict (decision 356).
+  each position, and through the low check's verdict (decision 356). It
+  computes each entry of the halved and the remainder tables again from
+  the tables of `mldsa_zetas.h`, on every architecture (decision 360).
   On x86-64 it reads ymm0 to ymm15 back as zero after each entry. `bin/mldsa_runtime_test` counts the calls into the
   lanes under every value the defined bits make, against bits it states
   itself. `make check` runs both on the host's instruction set and `make
@@ -1813,9 +1821,22 @@ last `ROLE=server` stub, as the entry said it would.
   rounding, either half of the case r - r0 = q - 1, and its bound. The
   sweep over [0, q) in `bin/mldsa_vector_equiv_test` catches each, and it
   alone catches the r0 half, which changes one value. The
-  qemu lane's `mldsa-vector` part runs the thirteen.
+  qemu lane's `mldsa-vector` part runs the thirteen. A PR may round the
+  NEON lanes' Barrett quotient down
+  (`inv67-mldsa-neon-ntt-quotient-floor`), or take the x86-64 lanes'
+  product for the modulus q, which differs where the loops' quotient is a
+  tie (`inv67-mldsa-avx2-barrett-tie-rounds-down`). It may read a twisted
+  value beside the wrong factor
+  (`inv67-mldsa-avx2-twiddle-reads-next-twisted`,
+  `inv67-mldsa-neon-ntt-product-next-entry`,
+  `inv67-mldsa-neon-ntt-product-from-factor-table`), or write a wrong entry
+  in a table (`inv67-mldsa-zetas-halved-entry-wrong`,
+  `inv67-mldsa-zetas-remainder-entry-wrong`,
+  `inv67-mldsa-zeta-last-scaled-remainder-wrong`).
+  `bin/mldsa_vector_equiv_test` catches each, the last three on every host
+  and the others through the qemu lane.
 - See [decisions: Engineering](decisions.md#engineering), entries 172,
-  174, 355 and 356.
+  174, 355, 356 and 360.
 
 ### INV-68 — the x86-64 RSA signer's multiplication gives rsa_mont64.c's words, and runs only under its two bits
 
@@ -3701,7 +3722,10 @@ last `ROLE=server` stub, as the entry said it would.
   which the bounds of a row and of the inverse NTT need; adds NTT(c) o
   NTT(t1[i] * 2^d) where FIPS 204 subtracts it; lets a row's end pass
   omega; keeps a row's last product alone; subtracts a device row's
-  products; or starts a host row's sum from the sums of the row before.
+  products; starts a host row's sum from the sums of the row before; or
+  rounds the quotient of `mld_barrett_mul` down, or writes a twisted value
+  2 off, which leave each value congruent and break its bound (decision
+  360).
   `inv59-mldsa-hint-order-unchecked`, `inv59-mldsa-norm-bound-admits-edge`
   and `inv59-mldsa-decompose-rounding` fail `bin/mldsa_test`.
   `inv59-mldsa-context-length-unchecked` and
@@ -3717,6 +3741,12 @@ last `ROLE=server` stub, as the entry said it would.
   Wycheproof's cases, and `inv59-mldsa-verifier-row-starts-from-kept-sum`
   fails `bin/mldsa_runtime_test`. `bin/mldsa_test` signs with z = 0, so
   A z is 0, and no case of its own sees a row's sum.
+  `inv59-mldsa-barrett-quotient-floor` and
+  `inv59-mldsa-twisted-entry-wrong` fail `bin/mldsa_test`, which holds the
+  product to the model of `spec/lean/Spec/MlDsaBarrett.lean` and each
+  twisted value to its rule. `inv62-mldsa-sign-barrett-quotient-floor` does
+  the same to the signer's product, and `bin/mldsa_vector_equiv_test`
+  catches it.
 
 ### INV-57 — a PROFILE=cnsa2 client offers one suite, one group and one authentication
 

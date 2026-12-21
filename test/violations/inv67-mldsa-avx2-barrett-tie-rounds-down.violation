@@ -1,0 +1,19 @@
+invariant: INV-67
+file: src/mldsa_avx2_lanes.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: barrett_known takes the Montgomery product for the modulus q,
+  with the negated twisted value, in place of the modulus -q. The two
+  agree but where the loop's quotient rounds a tie. There the low half
+  of the first product is -2^31, whose negation is not an int32, and the
+  lane's value differs from the loop's by q (docs/decisions.md 360). No
+  random case meets a tie. The case of 2^22 in every coefficient does:
+  the last inverse layer then sums 2^30. Only an x86-64 compiler reads
+  the line, so the script builds bin/mldsa_vector_equiv_test for x86-64
+  and runs it under qemu-x86_64, whose max model has AVX2.
+
+--- old
+    return montgomery_known(a, z.remainder, z.twisted, z.odd_remainder, z.odd_twisted, -MLD_Q);
+--- new
+    const lanes zero = _mm256_setzero_si256();
+    return montgomery_known(a, z.remainder, _mm256_sub_epi32(zero, z.twisted), z.odd_remainder,
+                            _mm256_sub_epi32(zero, z.odd_twisted), MLD_Q);

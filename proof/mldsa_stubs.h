@@ -2,7 +2,9 @@
 // that prove the loops over them: mldsa_ntt and mldsa_poly. Each stub
 // asserts what its function requires and returns any value its function's
 // bound allows. proof/mldsa_coefficient_harness.c proves each function
-// meets that bound on every input.
+// meets that bound on every input, but for mld_barrett_mul's, which
+// spec/lean/Spec/MlDsaBarrett.lean proves for the operands the stub
+// requires.
 //
 // The includer includes harness.h and mldsa_poly.h first, then this
 // header, then mldsa_poly.c. The defines below rename the calls in
@@ -32,10 +34,17 @@ static int32_t stub_reduce32(int32_t a) {
     return nondet_coefficient();
 }
 
-static int32_t stub_mul_zeta(int32_t zeta, int32_t a) {
+// Twisted of spec/lean/Spec/MlDsaBarrett.lean: the twiddle within
+// (q - 1) / 2, and the value beside it the even integer nearest
+// zeta 2^32 / q (docs/decisions.md 360).
+static int32_t stub_barrett_mul(int32_t a, int32_t zeta, int32_t zeta_twisted) {
     (void)a;
     __CPROVER_assert(zeta <= (MLD_Q - 1) / 2 && zeta >= -(MLD_Q - 1) / 2,
-                     "mld_mul_zeta: the twiddle is at most (q - 1) / 2");
+                     "mld_barrett_mul: the twiddle is at most (q - 1) / 2");
+    int64_t gap = (int64_t)zeta * ((int64_t)1 << 32) - (int64_t)zeta_twisted * MLD_Q;
+    __CPROVER_assert(
+        zeta_twisted % 2 == 0 && gap < MLD_Q && gap > -MLD_Q,
+        "mld_barrett_mul: the twisted value is the even integer nearest zeta 2^32 / q");
     return nondet_coefficient();
 }
 
@@ -78,7 +87,7 @@ static uint32_t stub_use_hint_coefficient(int32_t w, uint32_t hint) {
 }
 
 #define mld_reduce32 stub_reduce32
-#define mld_mul_zeta stub_mul_zeta
+#define mld_barrett_mul stub_barrett_mul
 #define mld_mul_reduced stub_mul_reduced
 #define mld_mul_bounded stub_mul_bounded
 #define mld_row_product stub_row_product

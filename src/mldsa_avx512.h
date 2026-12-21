@@ -31,7 +31,7 @@
 void mld_avx512_ntt(mld_poly *p);
 
 // mld_poly_invntt_tomont's transform of p, with its bound on each input and the multiply by
-// 41978 at its end.
+// MLD_INVNTT_FACTOR at its end.
 void mld_avx512_invntt_tomont(mld_poly *p);
 
 // mld_poly_pointwise's product of a and b into r. r may be a or b.

@@ -3,12 +3,12 @@ file: src/mldsa_neon_ntt.h
 catches: test/docker-aes-runtime-qemu.sh mldsa-vector
 reason: the NEON inverse NTT's last layer takes hi - lo where the loop
   takes lo - hi, so coefficients 128 to 255 hold the negations of the
-  loop's values (docs/decisions.md 351). Only an arm64 compiler reads the
-  line, so the script builds bin/mldsa_vector_equiv_test for arm64 and
-  runs it under qemu-aarch64. The lane skips without docker, and this
-  then reports unguarded rather than caught.
+  loop's values (docs/decisions.md 351). Only an arm64 compiler reads
+  the line, so the script builds bin/mldsa_vector_equiv_test for arm64
+  and runs it under qemu-aarch64. The lane skips without docker, and
+  this then reports unguarded rather than caught.
 
 --- old
-            v[k + 8] = multiply_twisted(vsubq_s32(s, v[k + 8]), last, last_q);
+            v[k + 8] = multiply(vsubq_s32(s, v[k + 8]), last, last_h);
 --- new
-            v[k + 8] = multiply_twisted(vsubq_s32(v[k + 8], s), last, last_q);
+            v[k + 8] = multiply(vsubq_s32(v[k + 8], s), last, last_h);

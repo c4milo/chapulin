@@ -32,10 +32,16 @@ static int32_t stub_sign_reduce32(int32_t a) {
     return nondet_sign_coefficient();
 }
 
-static int32_t stub_sign_mul_zeta(int32_t zeta, int32_t a) {
+// Twisted of spec/lean/Spec/MlDsaBarrett.lean, as proof/mldsa_stubs.h's
+// stub_barrett_mul requires it (docs/decisions.md 360).
+static int32_t stub_sign_barrett_mul(int32_t a, int32_t zeta, int32_t zeta_twisted) {
     (void)a;
     __CPROVER_assert(zeta <= (MLD_Q - 1) / 2 && zeta >= -(MLD_Q - 1) / 2,
-                     "mlds_mul_zeta: the twiddle is at most (q - 1) / 2");
+                     "mlds_barrett_mul: the twiddle is at most (q - 1) / 2");
+    int64_t gap = (int64_t)zeta * ((int64_t)1 << 32) - (int64_t)zeta_twisted * MLD_Q;
+    __CPROVER_assert(
+        zeta_twisted % 2 == 0 && gap < MLD_Q && gap > -MLD_Q,
+        "mlds_barrett_mul: the twisted value is the even integer nearest zeta 2^32 / q");
     return nondet_sign_coefficient();
 }
 
@@ -80,7 +86,7 @@ static int32_t stub_sign_center(int32_t a) {
 }
 
 #define mlds_reduce32 stub_sign_reduce32
-#define mlds_mul_zeta stub_sign_mul_zeta
+#define mlds_barrett_mul stub_sign_barrett_mul
 #define mlds_mul_reduced stub_sign_mul_reduced
 #define mlds_mul_plus stub_sign_mul_plus
 #define mlds_row_product stub_sign_row_product

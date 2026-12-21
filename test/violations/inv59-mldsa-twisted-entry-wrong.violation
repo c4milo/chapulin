@@ -1,0 +1,14 @@
+invariant: INV-59
+file: src/mldsa_zetas.h
+catches: mldsa_test
+reason: the twisted value of twiddle 1 is the next even integer, so its
+  product with q is not within q of zeta 2^32 (docs/decisions.md 360).
+  Every product stays congruent to a zeta, so the ring products and the
+  signatures hold. A product of a large operand passes q, the bound the
+  NTT's sums take. bin/mldsa_test checks each entry of the table against
+  the rule.
+
+--- old
+    0,           -1830765814, 1929875198,
+--- new
+    0,           -1830765812, 1929875198,

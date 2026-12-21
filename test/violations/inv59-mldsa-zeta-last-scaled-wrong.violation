@@ -1,13 +1,13 @@
 invariant: INV-59
 file: src/mldsa_zetas.h
 catches: mldsa_test
-reason: MLD_ZETA_LAST_SCALED is one more than 41978 times -zetas[1] times
-  2^-32 mod q, so the last layer's differences take a wrong product
+reason: MLD_ZETA_LAST_SCALED is one more than MLD_INVNTT_FACTOR times
+  -zetas[1] mod q, so the last layer's differences take a wrong product
   (docs/decisions.md 351). bin/mldsa_test computes the constant again
   from MLD_ZETAS[1] and compares, and its product of polynomials through
   both transforms misses the ring product.
 
 --- old
-#define MLD_ZETA_LAST_SCALED 3975713
+#define MLD_ZETA_LAST_SCALED (-294725)
 --- new
-#define MLD_ZETA_LAST_SCALED 3975714
+#define MLD_ZETA_LAST_SCALED (-294724)

@@ -7,8 +7,8 @@ The Montgomery product of `mldsa_avx2_lanes.h`, the AVX2 lanes of
 `mld_montgomery_reduce` in `mldsa_poly.h` takes the 64-bit product `a b`,
 computes `t`, the `int32_t` value of the low 32 bits of `a b q^-1`, and
 returns `(a b - t q) >> 32` as an `int32_t`. The lanes compute it in another
-order. `bq`, the low 32 bits of `b q^-1`, is either an entry of
-`MLD_ZETAS_QINV` or one VPMULLD. VPMULDQ multiplies `a` by `bq`, and a second
+order. One VPMULLD gives `bq`, the low 32 bits of `b q^-1`. VPMULDQ multiplies
+`a` by `bq`, and a second
 VPMULDQ multiplies the low 32 bits of that product by `q`. VPMULDQ also
 multiplies `a` by `b`. The lanes then keep the high 32 bits of each product,
 and VPSUBD writes their difference.

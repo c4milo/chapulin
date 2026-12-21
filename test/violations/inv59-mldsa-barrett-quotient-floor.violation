@@ -1,0 +1,14 @@
+invariant: INV-59
+file: src/mldsa_poly.h
+catches: mldsa_test
+reason: mld_barrett_mul rounds its quotient down, not to the nearest
+  integer. The result stays congruent to a zeta, so the ring products
+  and the signatures hold, but it passes q, the bound the stubs of the
+  CBMC harnesses state (docs/decisions.md 360). bin/mldsa_test holds the
+  function to the model that spec/lean/Spec/MlDsaBarrett.lean proves the
+  bound of.
+
+--- old
+((int64_t)a * zeta_twisted + ((int64_t)1 << 31)) >> 32
+--- new
+((int64_t)a * zeta_twisted) >> 32

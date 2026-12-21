@@ -1,7 +1,8 @@
 // The lane arithmetic of mldsa_vector.c's AVX2 arm (docs/decisions.md 174
-// and 314): the Montgomery product, the reduction, the twiddle factors of
-// a butterfly, the two butterflies and the three exchanges that pair the
-// coefficients of the last layers inside a register. mldsa_vector.c alone
+// and 314): the Montgomery product, Barrett's product by a twiddle factor,
+// the reduction, the twiddle factors of a butterfly, the two butterflies
+// and the three exchanges that pair the coefficients of the last layers
+// inside a register. mldsa_vector.c alone
 // includes this file, in an x86-64 host object, after the pragma that
 // turns AVX2 on, so every function here carries the target attribute.
 //
@@ -17,7 +18,7 @@
 
 #include "mldsa_poly.h"
 #include "mldsa_zetas.h"
-#include "mldsa_zetas_qinv.h"
+#include "mldsa_zetas_remainder.h"
 
 // Everything below up to its #endif exists only in a host object on
 // x86-64, the one object that compiles mldsa_vector.c's AVX2 arm.
@@ -65,8 +66,12 @@ static inline lanes even_lanes(lanes v) {
 // VPSUBD gives it exactly in the high half of each 64-bit lane. The blend
 // puts the even lanes' results, moved down, beside the odd lanes' results,
 // which are in place. Spec.MlDsaLanes.lane_eq proves the identity.
-static inline lanes montgomery_known(lanes a, lanes b, lanes bq, lanes b_odd, lanes bq_odd) {
-    const lanes q = _mm256_set1_epi32(MLD_Q);
+//
+// q is MLD_Q here. barrett_known passes -MLD_Q, and so the inverse of -q in
+// bq.
+static inline lanes montgomery_known(lanes a, lanes b, lanes bq, lanes b_odd, lanes bq_odd,
+                                     int32_t modulus) {
+    const lanes q = _mm256_set1_epi32(modulus);
     lanes a_odd = odd_lanes(a);
     lanes tq_even = _mm256_mul_epi32(_mm256_mul_epi32(a, bq), q);
     lanes tq_odd = _mm256_mul_epi32(_mm256_mul_epi32(a_odd, bq_odd), q);
@@ -79,7 +84,7 @@ static inline lanes montgomery_known(lanes a, lanes b, lanes bq, lanes b_odd, la
 // VPMULLD gives b * q^-1 mod 2^32 for all eight lanes.
 static inline lanes montgomery_multiply(lanes a, lanes b) {
     lanes bq = _mm256_mullo_epi32(b, _mm256_set1_epi32((int32_t)MLD_QINV));
-    return montgomery_known(a, b, bq, odd_lanes(b), odd_lanes(bq));
+    return montgomery_known(a, b, bq, odd_lanes(b), odd_lanes(bq), MLD_Q);
 }
 
 // mld_reduce32(a) in each lane, as the NEON arm computes it: t is a >> 23
@@ -155,22 +160,37 @@ static inline uint32_t lanes_sum(lanes v) {
     return (uint32_t)_mm_cvtsi128_si32(x);
 }
 
-// The factor of a butterfly in each lane, as montgomery_known takes it:
-// the factor, its multiple of q^-1 mod 2^32, and odd_lanes of each. In
-// every twiddle but those of the layer of span 1, lanes 2i and 2i + 1 hold
-// the same factor, so the odd fields are the factor itself.
+// The factor of a butterfly in each lane, as barrett_known takes it: its
+// remainder and its twisted value, and odd_lanes of each. In every
+// twiddle but those of the layer of span 1, lanes 2i and 2i + 1 hold the
+// same factor, so the odd fields are the first two.
 typedef struct {
-    lanes zeta;
-    lanes zeta_qinv;
-    lanes odd;
-    lanes odd_qinv;
+    lanes remainder;
+    lanes twisted;
+    lanes odd_remainder;
+    lanes odd_twisted;
 } twiddle;
 
+// mld_barrett_mul(a, zeta, twisted) in each lane, for every int32 a and a
+// twiddle factor zeta with its twisted value (docs/decisions.md 360). z
+// holds twisted and the remainder, zeta 2^32 - twisted q.
+//
+// The C computes a zeta - t q with t = floor((a twisted + 2^31) / 2^32). So
+// 2^32 (a zeta - t q) = a remainder + c q, for c the low 32 bits of
+// a twisted, read as int32. That is a Montgomery product by the remainder
+// for the modulus -q: twisted is remainder * (-q)^-1 mod 2^32. The modulus
+// is -q, not q with -twisted: c is -2^31 where the C's quotient rounds a
+// tie, and its negation is not an int32. Spec.MlDsaBarrett.vpmuldq_lane_eq
+// proves the identity.
+static inline lanes barrett_known(lanes a, twiddle z) {
+    return montgomery_known(a, z.remainder, z.twisted, z.odd_remainder, z.odd_twisted, -MLD_Q);
+}
+
 // v, through an empty asm statement under clang, which emits no
-// instruction. Where clang 23 knows the value of bq in montgomery_known,
-// it turns the VPMULDQ of a with bq into VPMULUDQ and adds a VPBLENDD that
-// writes zero to the high half of each product, which the next VPMULDQ
-// does not read: two instructions more in each product. After the
+// instruction. Where clang 23 knows the value of bq in montgomery_known, it
+// turns the VPMULDQ of a with bq into VPMULUDQ and adds a VPBLENDD that
+// writes zero to the high half of each product, which the next
+// VPMULDQ does not read: two instructions more in each product. After the
 // statement clang no longer knows the value. gcc adds no such instruction,
 // so it compiles none (docs/decisions.md 314).
 static inline lanes factor_hold(lanes v) {
@@ -180,52 +200,58 @@ static inline lanes factor_hold(lanes v) {
     return v;
 }
 
-// MLD_ZETAS[m] in every lane. m is the loop's index, which is public.
-static inline twiddle twiddle_of(unsigned m) {
-    lanes zeta = _mm256_set1_epi32(MLD_ZETAS[m]);
-    lanes zeta_qinv = factor_hold(_mm256_set1_epi32(MLD_ZETAS_QINV[m]));
-    return (twiddle){zeta, zeta_qinv, zeta, zeta_qinv};
+// One factor in every lane, from its remainder and its twisted value.
+static inline twiddle twiddle_all(int32_t remainder, int32_t twisted) {
+    lanes every = _mm256_set1_epi32(remainder);
+    lanes held = factor_hold(_mm256_set1_epi32(twisted));
+    return (twiddle){every, held, every, held};
 }
 
-// -z in every lane of z, as the inverse loop negates each twiddle factor.
-// The multiple of q^-1 of -zeta is the negation of zeta's modulo 2^32,
-// which VPSUBD from zero writes.
+// Entry m of MLD_ZETAS_REMAINDER and of MLD_ZETAS_TWISTED in every lane. m
+// is the loop's index, which is public.
+static inline twiddle twiddle_of(unsigned m) {
+    return twiddle_all(MLD_ZETAS_REMAINDER[m], MLD_ZETAS_TWISTED[m]);
+}
+
+// -z in every lane of z, as the inverse loop negates each twiddle factor
+// and its twisted value. Both fields are linear in the two, so VPSUBD from
+// zero writes them.
 static inline twiddle negated(twiddle z) {
     const lanes zero = _mm256_setzero_si256();
-    return (twiddle){_mm256_sub_epi32(zero, z.zeta), _mm256_sub_epi32(zero, z.zeta_qinv),
-                     _mm256_sub_epi32(zero, z.odd), _mm256_sub_epi32(zero, z.odd_qinv)};
+    return (twiddle){_mm256_sub_epi32(zero, z.remainder), _mm256_sub_epi32(zero, z.twisted),
+                     _mm256_sub_epi32(zero, z.odd_remainder),
+                     _mm256_sub_epi32(zero, z.odd_twisted)};
 }
 
-// Lane i takes MLD_ZETAS[at + order[i]] and its multiple of q^-1. VPERMD
-// moves the eight entries from at of each table. at and order are the
-// loops' indices, which are public, and at + 7 is at most 255. Each order
-// below gives lanes 2i and 2i + 1 the same entry, or else odd_lanes of
-// both fields follows (twiddle_each).
+// Lane i takes entry at + order[i] of each table. VPERMD moves the eight
+// entries from at of each table. at and order are the loops' indices,
+// which are public, and at + 7 is at most 255. Each order below gives
+// lanes 2i and 2i + 1 the same entry.
 static inline twiddle twiddle_pairs(unsigned at, lanes order) {
-    lanes zeta = _mm256_permutevar8x32_epi32(load(&MLD_ZETAS[at]), order);
-    lanes zeta_qinv = factor_hold(_mm256_permutevar8x32_epi32(load(&MLD_ZETAS_QINV[at]), order));
-    return (twiddle){zeta, zeta_qinv, zeta, zeta_qinv};
+    lanes remainder = _mm256_permutevar8x32_epi32(load(&MLD_ZETAS_REMAINDER[at]), order);
+    lanes twisted = factor_hold(_mm256_permutevar8x32_epi32(load(&MLD_ZETAS_TWISTED[at]), order));
+    return (twiddle){remainder, twisted, remainder, twisted};
 }
 
 // A twiddle whose eight lanes hold eight factors.
-static inline twiddle twiddle_each(lanes zeta, lanes zeta_qinv) {
-    lanes held = factor_hold(zeta_qinv);
-    return (twiddle){zeta, held, odd_lanes(zeta), odd_lanes(held)};
+static inline twiddle twiddle_each(lanes remainder, lanes twisted) {
+    lanes held = factor_hold(twisted);
+    return (twiddle){remainder, held, odd_lanes(remainder), odd_lanes(held)};
 }
 
 // mld_poly_ntt's butterfly on eight pairs: lo + zeta*hi and lo - zeta*hi.
 static inline void butterfly(lanes *lo, lanes *hi, twiddle z) {
-    lanes t = montgomery_known(*hi, z.zeta, z.zeta_qinv, z.odd, z.odd_qinv);
+    lanes t = barrett_known(*hi, z);
     *hi = _mm256_sub_epi32(*lo, t);
     *lo = _mm256_add_epi32(*lo, t);
 }
 
-// mld_poly_invntt_tomont's butterfly on eight pairs: lo + hi, and
-// zeta*(lo - hi).
+// mld_poly_invntt_tomont's butterfly on eight pairs, which negates the
+// twiddle factor as the loop does: lo + hi, and -zeta*(lo - hi).
 static inline void butterfly_inverse(lanes *lo, lanes *hi, twiddle z) {
-    lanes t = *lo;
-    *lo = _mm256_add_epi32(t, *hi);
-    *hi = montgomery_known(_mm256_sub_epi32(t, *hi), z.zeta, z.zeta_qinv, z.odd, z.odd_qinv);
+    lanes difference = _mm256_sub_epi32(*lo, *hi);
+    *lo = _mm256_add_epi32(*lo, *hi);
+    *hi = barrett_known(difference, negated(z));
 }
 
 // The layers of span 4, 2 and 1, and the first three of the inverse, pair

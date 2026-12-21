@@ -1,12 +1,11 @@
 #include "mldsa_vector.h"
 
 // The whole file compiles only in a host object (mldsa_vector.h): the NEON
-// arm for arm64 and the AVX2 arm for x86-64. Each arm reads the twiddle
-// factors from the one table in mldsa_zetas.h.
+// arm for arm64 and the AVX2 arm for x86-64. Each arm reads mldsa_zetas.h's
+// tables, beside one table of its own (docs/decisions.md 360).
 #if MLD_VECTOR
 
 #include "mldsa_zetas.h"
-#include "mldsa_zetas_qinv.h"
 
 #ifdef __ARM_NEON
 
@@ -28,8 +27,7 @@ typedef int32x4_t lanes;
 // under 2^30 + q in absolute value, so it fits in 32 bits. SQDMULH
 // saturates only when both operands are INT32_MIN. q is not, and each
 // caller passes a reduced coefficient for b, under 6291200 in absolute
-// value. mldsa_neon_ntt.h's transforms multiply by twiddle factors in the
-// same way.
+// value.
 static inline lanes montgomery_multiply(lanes a, lanes b) {
     lanes t = vmulq_s32(vmulq_s32(a, b), vdupq_n_s32((int32_t)MLD_QINV));
     lanes high = vqdmulhq_s32(a, b);
@@ -216,7 +214,8 @@ static void forward_layers_8_to_1(int32_t *w, unsigned k) {
     butterfly(&a, &b, twiddle_pairs(64 + 4 * k, _mm256_setr_epi32(0, 0, 1, 1, 2, 2, 3, 3)));
     exchange_words(&a, &b);
     butterfly(&a, &b,
-              twiddle_each(load(&MLD_ZETAS[128 + 8 * k]), load(&MLD_ZETAS_QINV[128 + 8 * k])));
+              twiddle_each(load(&MLD_ZETAS_REMAINDER[128 + 8 * k]),
+                           load(&MLD_ZETAS_TWISTED[128 + 8 * k])));
     exchange_words(&a, &b);
     exchange_pairs(&a, &b);
     exchange_halves(&a, &b);
@@ -259,17 +258,16 @@ static void inverse_layers_1_to_8(int32_t *w, unsigned k) {
     exchange_halves(&a, &b);
     exchange_pairs(&a, &b);
     exchange_words(&a, &b);
-    lanes zeta = _mm256_permutevar8x32_epi32(load(&MLD_ZETAS[248 - 8 * k]), reverse);
-    lanes zeta_qinv = _mm256_permutevar8x32_epi32(load(&MLD_ZETAS_QINV[248 - 8 * k]), reverse);
-    butterfly_inverse(&a, &b, negated(twiddle_each(zeta, zeta_qinv)));
+    lanes remainder = _mm256_permutevar8x32_epi32(load(&MLD_ZETAS_REMAINDER[248 - 8 * k]), reverse);
+    lanes twisted = _mm256_permutevar8x32_epi32(load(&MLD_ZETAS_TWISTED[248 - 8 * k]), reverse);
+    butterfly_inverse(&a, &b, twiddle_each(remainder, twisted));
     exchange_words(&a, &b);
-    butterfly_inverse(
-        &a, &b, negated(twiddle_pairs(120 - 4 * k, _mm256_setr_epi32(7, 7, 6, 6, 5, 5, 4, 4))));
+    butterfly_inverse(&a, &b,
+                      twiddle_pairs(120 - 4 * k, _mm256_setr_epi32(7, 7, 6, 6, 5, 5, 4, 4)));
     exchange_pairs(&a, &b);
-    butterfly_inverse(
-        &a, &b, negated(twiddle_pairs(56 - 2 * k, _mm256_setr_epi32(7, 7, 7, 7, 6, 6, 6, 6))));
+    butterfly_inverse(&a, &b, twiddle_pairs(56 - 2 * k, _mm256_setr_epi32(7, 7, 7, 7, 6, 6, 6, 6)));
     exchange_halves(&a, &b);
-    butterfly_inverse(&a, &b, negated(twiddle_of(31 - k)));
+    butterfly_inverse(&a, &b, twiddle_of(31 - k));
     store(w, a);
     store(w + 8, b);
 }
@@ -283,10 +281,10 @@ static void inverse_layers_16_32(int32_t *w, unsigned s) {
     lanes r1 = load(w + 16);
     lanes r2 = load(w + 32);
     lanes r3 = load(w + 48);
-    butterfly_inverse(&r0, &r1, negated(twiddle_of(15 - 2 * s)));
-    butterfly_inverse(&r2, &r3, negated(twiddle_of(14 - 2 * s)));
-    butterfly_inverse(&r0, &r2, negated(twiddle_of(7 - s)));
-    butterfly_inverse(&r1, &r3, negated(twiddle_of(7 - s)));
+    butterfly_inverse(&r0, &r1, twiddle_of(15 - 2 * s));
+    butterfly_inverse(&r2, &r3, twiddle_of(14 - 2 * s));
+    butterfly_inverse(&r0, &r2, twiddle_of(7 - s));
+    butterfly_inverse(&r1, &r3, twiddle_of(7 - s));
     store(w, r0);
     store(w + 16, r1);
     store(w + 32, r2);
@@ -294,30 +292,27 @@ static void inverse_layers_16_32(int32_t *w, unsigned s) {
 }
 
 // mld_poly_invntt_tomont's last layer on eight pairs, with the multiply by
-// 41978 = 2^64 / 256 mod q: lo + hi times 41978, and lo - hi times
-// MLD_ZETA_LAST_SCALED, each with its 2^-32 (docs/decisions.md 351).
-// 41978 * q^-1 mod 2^32 is 4286571514, -8395782 as an int32.
+// MLD_INVNTT_FACTOR = 2^32 / 256 mod q: lo + hi times MLD_INVNTT_FACTOR, and
+// lo - hi times MLD_ZETA_LAST_SCALED (docs/decisions.md 351 and 360).
 static inline void butterfly_last(lanes *lo, lanes *hi) {
-    const lanes factor = _mm256_set1_epi32(41978);
-    const lanes factor_qinv = factor_hold(_mm256_set1_epi32(-8395782));
-    const lanes last = _mm256_set1_epi32(MLD_ZETA_LAST_SCALED);
-    const lanes last_qinv = factor_hold(_mm256_set1_epi32(MLD_ZETA_LAST_SCALED_QINV));
-    lanes t = *lo;
-    *lo = montgomery_known(_mm256_add_epi32(t, *hi), factor, factor_qinv, factor, factor_qinv);
-    *hi = montgomery_known(_mm256_sub_epi32(t, *hi), last, last_qinv, last, last_qinv);
+    lanes sum = _mm256_add_epi32(*lo, *hi);
+    lanes difference = _mm256_sub_epi32(*lo, *hi);
+    *lo = barrett_known(sum, twiddle_all(MLD_INVNTT_FACTOR_REMAINDER, MLD_INVNTT_FACTOR_TWISTED));
+    *hi = barrett_known(difference,
+                        twiddle_all(MLD_ZETA_LAST_SCALED_REMAINDER, MLD_ZETA_LAST_SCALED_TWISTED));
 }
 
 // The inverse layers of span 64 and 128, held as in forward_layers_128_64,
-// and the multiply by 41978: span 64 pairs r0 with r1 under twiddle 3 and
-// r2 with r3 under twiddle 2, each negated, and span 128 pairs r0 with r2
-// and r1 with r3 in butterfly_last.
+// and the multiply by MLD_INVNTT_FACTOR: span 64 pairs r0 with r1 under
+// twiddle 3 and r2 with r3 under twiddle 2, each negated, and span 128
+// pairs r0 with r2 and r1 with r3 in butterfly_last.
 static void inverse_layers_64_128(int32_t *w) {
     lanes r0 = load(w);
     lanes r1 = load(w + 64);
     lanes r2 = load(w + 128);
     lanes r3 = load(w + 192);
-    butterfly_inverse(&r0, &r1, negated(twiddle_of(3)));
-    butterfly_inverse(&r2, &r3, negated(twiddle_of(2)));
+    butterfly_inverse(&r0, &r1, twiddle_of(3));
+    butterfly_inverse(&r2, &r3, twiddle_of(2));
     butterfly_last(&r0, &r2);
     butterfly_last(&r1, &r3);
     store(w, r0);
@@ -328,7 +323,7 @@ static void inverse_layers_64_128(int32_t *w) {
 
 // mld_poly_invntt_tomont: the first four layers, then
 // the layers of span 16 and 32, then the layers of span 64 and 128 and the
-// multiply by 41978.
+// multiply by MLD_INVNTT_FACTOR.
 void mld_vector_invntt_tomont(mld_poly *p) {
     int32_t *w = p->coeffs;
     for (unsigned k = 0; k < MLD_N / 16; k++) {

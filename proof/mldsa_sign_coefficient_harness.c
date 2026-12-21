@@ -4,9 +4,12 @@
 // on every input, with the signed-overflow check on.
 //
 // - mlds_reduce32: within 6291200 and congruent to the input mod q.
-// - mlds_mul_zeta: under q for a twiddle within (q - 1) / 2 and every
-//   operand. mlds_mul_reduced: under q for every pair of operands.
-//   mlds_mul_plus: under q for every three operands.
+// - mlds_barrett_mul: mld_barrett_mul's value for every operand, a twiddle
+//   within (q - 1) / 2 and every int32_t twisted value.
+//   spec/lean/Spec/MlDsaBarrett.lean proves on a model of that function
+//   that the result is under q (docs/decisions.md 360).
+// - mlds_mul_reduced: under q for every pair of operands. mlds_mul_plus:
+//   under q for every three operands.
 // - mlds_row_product: in [-2^50, 2^50) for an operand under q and one
 //   within MLD_NTT_MAX. mlds_row_reduce: under q for a sum within
 //   MLD_L * 2^50 (docs/decisions.md 349).
@@ -29,16 +32,30 @@
 
 int32_t nondet_i32(void);
 
+// Under CH_CT_WIDEMUL the formula that holds the 16x16 decomposition to the
+// product does not finish, as in row_sums, so the decomposition variant
+// proves that the call has no undefined behavior.
+static void barrett_product(void) {
+    int32_t a = nondet_i32();
+    int32_t zeta = nondet_i32();
+    __CPROVER_assume(zeta <= (MLD_Q - 1) / 2 && zeta >= -(MLD_Q - 1) / 2);
+    int32_t zeta_twisted = nondet_i32();
+    int32_t product = mlds_barrett_mul(a, zeta, zeta_twisted);
+#ifdef CH_CT_WIDEMUL
+    (void)product;
+#else
+    __CPROVER_assert(product == mld_barrett_mul(a, zeta, zeta_twisted),
+                     "mlds_barrett_mul: mld_barrett_mul's value");
+#endif
+}
+
 static void coefficients(void) {
     int32_t a = nondet_i32();
     int32_t r = mlds_reduce32(a);
     __CPROVER_assert(r <= 6291200 && r >= -6291200, "mlds_reduce32: within 6291200");
     __CPROVER_assert(((int64_t)a - r) % MLD_Q == 0, "mlds_reduce32: congruent mod q");
 
-    int32_t zeta = nondet_i32();
-    __CPROVER_assume(zeta <= (MLD_Q - 1) / 2 && zeta >= -(MLD_Q - 1) / 2);
-    int32_t twiddled = mlds_mul_zeta(zeta, nondet_i32());
-    __CPROVER_assert(twiddled < MLD_Q && twiddled > -MLD_Q, "mlds_mul_zeta: under q");
+    barrett_product();
 
     int32_t product = mlds_mul_reduced(nondet_i32(), nondet_i32());
     __CPROVER_assert(product < MLD_Q && product > -MLD_Q, "mlds_mul_reduced: under q");

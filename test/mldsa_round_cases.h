@@ -1,7 +1,7 @@
-// The equivalence cases of the round's lanes, of mlds_pack and of
-// mldsa_zetas_qinv.h, which test/mldsa_vector_equiv_test.c alone includes,
-// after its counters, its generator and CASES (docs/decisions.md 317 and
-// 322).
+// The equivalence cases of the round's lanes, of mlds_pack and of the
+// lanes' own tables of twiddle factors, which
+// test/mldsa_vector_equiv_test.c alone includes, after its counters, its
+// generator and CASES (docs/decisions.md 317, 322 and 360).
 #ifndef CH_TEST_MLDSA_ROUND_CASES_H
 #define CH_TEST_MLDSA_ROUND_CASES_H
 
@@ -389,24 +389,34 @@ static void pack_cases(void) {
     }
 }
 
-// Each entry of mldsa_zetas_qinv.h, which the AVX2 lanes read, against
-// the rule the header states: the low 32 bits of MLD_ZETAS[k] * q^-1. It
-// runs on every architecture, since it reads two tables alone.
-static void zetas_qinv_cases(void) {
-    for (size_t k = 0; k < MLD_N; k++) {
-        compared++;
-        if ((uint32_t)MLD_ZETAS_QINV[k] != (uint32_t)MLD_ZETAS[k] * MLD_QINV) {
-            failures++;
-            (void)fprintf(stderr, "mldsa vector equivalence: MLD_ZETAS_QINV[%zu] is %d\n", k,
-                          MLD_ZETAS_QINV[k]);
-        }
-    }
+static void table_case(const char *table, int64_t got, int64_t want) {
     compared++;
-    if ((uint32_t)MLD_ZETA_LAST_SCALED_QINV != (uint32_t)MLD_ZETA_LAST_SCALED * MLD_QINV) {
+    if (got != want) {
         failures++;
-        (void)fprintf(stderr, "mldsa vector equivalence: MLD_ZETA_LAST_SCALED_QINV is %d\n",
-                      MLD_ZETA_LAST_SCALED_QINV);
+        (void)fprintf(stderr, "mldsa vector equivalence: an entry of %s is %lld, not %lld\n", table,
+                      (long long)got, (long long)want);
     }
+}
+
+// zeta 2^32 - zeta_twisted q, the rule of mldsa_zetas_remainder.h.
+static int64_t remainder_of(int32_t zeta, int32_t zeta_twisted) {
+    return (int64_t)zeta * ((int64_t)1 << 32) - (int64_t)zeta_twisted * MLD_Q;
+}
+
+// Each entry of mldsa_zetas_remainder.h, which the AVX2 and the AVX-512
+// lanes read, and of mldsa_zetas_halved.h, which the NEON lanes read,
+// against the rule its header states. It runs on every architecture, since
+// it reads the tables alone.
+static void zetas_table_cases(void) {
+    for (size_t k = 0; k < MLD_N; k++) {
+        table_case("MLD_ZETAS_REMAINDER", MLD_ZETAS_REMAINDER[k],
+                   remainder_of(MLD_ZETAS[k], MLD_ZETAS_TWISTED[k]));
+        table_case("MLD_ZETAS_HALVED", 2 * (int64_t)MLD_ZETAS_HALVED[k], MLD_ZETAS_TWISTED[k]);
+    }
+    table_case("MLD_INVNTT_FACTOR_REMAINDER", MLD_INVNTT_FACTOR_REMAINDER,
+               remainder_of(MLD_INVNTT_FACTOR, MLD_INVNTT_FACTOR_TWISTED));
+    table_case("MLD_ZETA_LAST_SCALED_REMAINDER", MLD_ZETA_LAST_SCALED_REMAINDER,
+               remainder_of(MLD_ZETA_LAST_SCALED, MLD_ZETA_LAST_SCALED_TWISTED));
 }
 
 #endif

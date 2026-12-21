@@ -1626,7 +1626,7 @@ The entries are grouped by area:
     (`proof/mldsa_stubs.h`). The inverse NTT is free of overflow over each
     coefficient in its bound, [-2^23, 2^23), which `MLD_INVERSE_MAX` sets
     (decision 353): its sums double each layer, and the eighth layer's sum
-    and difference, which take the products by 41978 and
+    and difference, which take the products by `MLD_INVNTT_FACTOR` and
     `MLD_ZETA_LAST_SCALED` (decision 351), stay inside int32_t.
     `mld_poly_reduce` writes each coefficient in that bound (`mldsa_poly`),
     and the `mldsa` harness asserts the bound at the verifier's inverse.
@@ -8130,15 +8130,31 @@ an intrinsic, so no harness compiles the file, and these hold it
   product as a fourth path against the same inputs, and reads zmm0 to
   zmm31 and k1 to k7 back as zero after each (`test/avx512_registers.h`).
   `CH_REQUIRE_AVX512=1` makes a CPU without them a failure. On
-  every architecture it computes each entry of `mldsa_zetas_qinv.h`, the
-  table of `MLD_ZETAS[k] q^-1 mod 2^32` that the AVX2 lanes and the NEON
-  transforms read, from `MLD_ZETAS` and compares.
+  every architecture it computes each entry of `mldsa_zetas_halved.h`, the
+  halves of the twisted values that the NEON transforms read, and of
+  `mldsa_zetas_remainder.h`, the values `MLD_ZETAS[k] 2^32 -
+  MLD_ZETAS_TWISTED[k] q` that the x86-64 lanes read, and compares.
+- `Spec.MlDsaBarrett` proves the product by a twiddle factor on a model of
+  `mld_barrett_mul` (decision 360). For every int32_t a, and a factor and
+  a twisted value that meet `Twisted`, the result is `a z - t q` over the
+  integers (`barrettMul_eq`), is congruent to `a z` modulo q
+  (`barrettMul_modEq`) and is under q in absolute value
+  (`barrettMul_lt`). `vpmuldq_lane_eq` proves that the AVX2 and AVX-512
+  product gives the model's value for all integers, and `neon_lane_eq`
+  that the NEON product does under the same hypotheses. The theorems speak
+  of the model. `bin/mldsa_test` holds the C to it, on each factor of both
+  transforms with edge and random operands, and checks that each factor
+  and twisted value of `mldsa_zetas.h` meet `Twisted`. CBMC proves the
+  product free of undefined behaviour for every operand, and that the
+  signer's native form equals the verifier's. It proves no bound on the
+  result. The stubs of the transforms' proofs take the bound from the
+  theorem and assert its hypotheses at each call.
 - `Spec.MlDsaLanes.reduce_lane_eq` proves that the reduction of a row's
   64-bit sum on AVX2 and AVX-512, a VPMULDQ of its low 32 bits by q^-1, a
   VPMULDQ of that product's low 32 bits by q and a VPSUBD of the high
   halves, writes `mld_row_reduce`'s value for every sum (decision 349).
 - `Spec.MlDsaLanes.lane_eq` proves that the AVX2 Montgomery product, with
-  `b q^-1 mod 2^32` from that table or from one VPMULLD, three VPMULDQ and
+  `b q^-1 mod 2^32` from one VPMULLD, three VPMULDQ and
   a VPSUBD of the high halves, writes `mld_montgomery_reduce`'s value for
   all integers a and b. The model follows the C's casts and shifts, and
   the equivalence test above holds the C to the scalar function the model

@@ -2,14 +2,17 @@ invariant: INV-67
 file: src/mldsa_avx512_lanes.h
 catches: test/avx512-run.sh bin/mldsa_vector_equiv_test
 builds: bin/mldsa_vector_equiv_test
-reason: the sixteen-lane inverse NTT's last layer takes hi - lo where the
-  loop takes lo - hi, so coefficients 128 to 255 hold the negations of
-  the loop's values (docs/decisions.md 351). bin/mldsa_vector_equiv_test
-  holds each sixteen-lane entry to the loops. It needs a CPU with what
-  CH_CPU_AVX512 names, or Intel SDE through SDE64; without either this
-  reports unguarded rather than caught.
+reason: the sixteen-lane inverse NTT's last layer takes hi - lo where
+  the loop takes lo - hi, so coefficients 128 to 255 hold the negations
+  of the loop's values (docs/decisions.md 351).
+  bin/mldsa_vector_equiv_test holds each sixteen-lane entry to the
+  loops. It needs a CPU with what CH_CPU_AVX512 names, or Intel SDE
+  through SDE64; without either this reports unguarded rather than
+  caught.
 
 --- old
-    *hi = wide_montgomery_known(_mm512_sub_epi32(t, *hi), last, last_qinv, last, last_qinv);
+    wide_lanes sum = _mm512_add_epi32(*lo, *hi);
+    wide_lanes difference = _mm512_sub_epi32(*lo, *hi);
 --- new
-    *hi = wide_montgomery_known(_mm512_sub_epi32(*hi, t), last, last_qinv, last, last_qinv);
+    wide_lanes sum = _mm512_add_epi32(*lo, *hi);
+    wide_lanes difference = _mm512_sub_epi32(*hi, *lo);

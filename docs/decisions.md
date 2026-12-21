@@ -25772,6 +25772,8 @@ does nothing more.
       multiply by q^-1 for those: a load and a reversal of the products cost 38 instructions
       more. The values stay the same, and `bin/mldsa_vector_equiv_test` holds every coefficient
       to the loops. Two `.violation` mutants read a product from the wrong entry or table.
+      Decision 360 replaces the products with q^-1 by `mldsa_zetas_halved.h`, and the NEON
+      passes read every value from it, those of span 1 and 2 included.
     - **Instructions of the amendment.** Under qemu-aarch64, at -O2, one forward NTT went from
       2,441 to 2,314 instructions under gcc 16.2 (-5.2%) and from 2,470 to 2,381 under clang 23
       (-3.6%). One inverse NTT went from 2,766 to 2,702 (-2.3%) and from 2,907 to 2,853
@@ -25809,7 +25811,7 @@ does nothing more.
       passes `STACK_BUDGET_MLDSA_SIGN`.
     - **Barrett products with stored quotients in the transforms.** They give other
       representatives of each value modulo q, so the lanes would not compute the loops' values
-      (entry 172).
+      (entry 172). Decision 360 reverses this: the loops take Barrett's product too.
     - **Read entry 314's `mldsa_zetas_qinv.h` on NEON.** That table of twiddle factors times
       q^-1 landed beside this change. A NEON pass computes its factors in four to eight
       multiplies, under 1% of a transform, so the passes keep their own products. The
@@ -25842,10 +25844,13 @@ does nothing more.
       operand. Three VPMULDQ give ab, a bq and the product of its low half with q, for the
       even lanes and again for the odd lanes. VPSUBD subtracts the high halves.
       `mldsa_zetas_qinv.h` holds bq for each twiddle factor, and one VPMULLD gives it for a
-      product of two coefficients. `Spec.MlDsaLanes.lane_eq` proves that the lane writes
-      `mld_montgomery_reduce`'s value for all integers a and b. The low halves of ab and tq
-      are equal, so no borrow passes into the high halves. So every output still equals the
-      loops', and `bin/mldsa_vector_equiv_test` still compares coefficients exactly.
+      product of two coefficients. Since decision 360 a twiddle factor's product is Barrett's,
+      which takes the same steps for the modulus −q, and `mldsa_zetas_remainder.h` and
+      `MLD_ZETAS_TWISTED` hold its two operands in place of the factor and bq.
+      `Spec.MlDsaLanes.lane_eq` proves that the lane writes `mld_montgomery_reduce`'s value for
+      all integers a and b. The low halves of ab and tq are equal, so no borrow passes into the
+      high halves. So every output still equals the loops', and `bin/mldsa_vector_equiv_test`
+      still compares coefficients exactly.
     - **Three passes.** Entry 174's forward transform read and wrote the 256 coefficients seven
       times: for the reduction, for each layer of span 128 to 8, and for the last three layers.
       The inverse took eight, with its multiply by 41978. Each transform now makes three passes. The first holds four registers 64
@@ -28461,6 +28466,9 @@ does nothing more.
     - **What holds it.** Seven `.violation` mutants: the loop's sum without 41978, a constant
       one too large, the signer's difference with -zetas[1] alone, a product with q^-1 one too
       large, and each arm's difference taken as hi - lo.
+    - **Amended on 2026-12-21.** The transforms take Barrett's product (decision 360). The factor
+      is now 2^32 / 256 mod q, 16382, and `MLD_ZETA_LAST_SCALED` is -294725, that times
+      -zetas[1] reduced to (-q/2, q/2]. The fold and its bounds stay.
     - **Instructions.** Under qemu-aarch64, at -O2, one inverse NTT on NEON went from 2,702 to
       2,578 instructions under gcc 16.2 (-4.6%) and from 2,853 to 2,783 under clang 23 (-2.5%).
       llvm-mca 23's model of the N2 gives each iteration of the strided pass 122 cycles in place
@@ -29158,3 +29166,101 @@ does nothing more.
     - **SVE2's EOR3 and RAX1.** SVE2's EOR3 adds nothing to NEON's. RAX1 on SVE registers is
       FEAT_SVE_SHA3's, an instruction of the SHA-3 extension whose timing the EOR3 bit does not
       state.
+
+360. **ML-DSA-87's transforms take Barrett's product by a twiddle factor.** On NEON a product by
+     a twiddle factor took MUL, SQDMULH twice and SHSUB. mldsa-native takes MUL, SQRDMULH and
+     MLS, by Barrett's method. An experiment on the branch gave the NEON transforms that
+     product. On the Neoverse N2 a signature then took 2.0% to 2.6% fewer cycles, a
+     verification 1.0% to 1.5% and a key generation 0.4% to 0.8%, under gcc 16.2 and clang 23.
+     Its lanes wrote other representatives than the loops, so the equivalence test compared
+     values modulo q. On 2026-12-21 Camilo ruled that the reference changes with every arm, as
+     decision 345 did for ML-KEM, and that the test stays exact. This reverses decision 313's
+     rejection of Barrett products in the transforms: that entry kept the loops and changed the
+     lanes alone.
+
+    - **The product.** `mld_barrett_mul(a, z, z_twisted)` writes a·z − t·q, where
+      t = round(a·z_twisted / 2^32) and z_twisted is the even integer nearest z·2^32 / q. The
+      signer's `mlds_barrett_mul` computes the same value on `ct_widemul_s`. Both take the low 32
+      bits of a·z and of t·q alone, so one product of the three is a widening one, where
+      Montgomery's reduction took two widening products and one of 32 bits.
+    - **The bound.** For |z| at most (q − 1) / 2 and every int32_t a, z_twisted·q lies within q
+      of z·2^32. So a·z_twisted / 2^32 lies within 1/2 of a·z / q, t lies within 1 of it, and the
+      result is congruent to a·z and under q in absolute value. That is the bound Montgomery's
+      product had, so no other bound of the transforms moves (decisions 351 and 353).
+    - **The domain.** `mldsa_zetas.h` holds each factor in standard form, ζ^bitreverse8(k)
+      centered, and `MLD_ZETAS_TWISTED` beside it. Montgomery's product wrote a·z·2^−32, and the
+      table held each factor times 2^32. The products of two polynomials and the row sums keep
+      Montgomery's reduction and its 2^−32, and the inverse transform's last layer removes it as
+      before: `MLD_INVNTT_FACTOR` is 2^32 / 256 mod q, 16382, where it was 2^64 / 256 mod q,
+      41978, and `MLD_ZETA_LAST_SCALED` is that times −zetas[1].
+    - **An even value and a shift by 32.** The first form took half the value, nearest z·2^31 / q,
+      and a shift by 31, and its NEON lanes needed no second table. A 32-bit core holds a 64-bit
+      product in two registers, so a shift by 32 is a choice of the high one, and a shift by 31
+      costs more. Under clang 23 at -Os one product of the verifier then took 15 instructions on
+      rv32im, where Montgomery's takes 12, and 10 on the Cortex-M3, where Montgomery's takes 8.
+      The even value takes 12 and 8. It takes 6 on the Cortex-M4 where Montgomery's takes 8, 20
+      on the M0+ where it takes 22, and 12 on mips32r2 where it takes 16. The signer's product on
+      `ct.h`'s 16x16 pieces takes 29 on rv32im where it took 49, and 20 on the M3 where it took
+      37, since one widening product of the two is gone.
+    - **NEON.** SQRDMULH gives round(2ab / 2^32), rounded half up, so the lane multiplies by
+      z_twisted / 2, from `mldsa_zetas_halved.h`: MUL, SQRDMULH and MLS. SQRDMULH saturates only
+      when both operands are INT32_MIN, and a halved value is at most 2^30 in size.
+    - **AVX2 and AVX-512.** Neither has a rounded high product of 32-bit lanes. The lanes compute
+      the value as a Montgomery product for the modulus −q. The remainder is
+      r = z·2^32 − z_twisted·q. Then 2^32·(a·z − t·q) = a·r + c·q, where c is the low 32 bits
+      of a·z_twisted read as an int32_t. `mldsa_zetas_remainder.h` holds r for each factor. The
+      lanes keep the steps of decision 314: six VPMULDQ and one VPSUBD for a register, and no
+      VPMULLD.
+    - **The proof.** CBMC proves no overflow and no undefined behaviour in the two functions, that
+      t fits in an int32_t for every a and every twisted value, and on the native multiply that
+      the signer's function gives the verifier's value. It does not prove the bound: that
+      formula relates two products of free values. It gave no verdict in 50 minutes for a free
+      factor, nor in 40 for a factor read from the table, nor in 15 for one constant factor, and
+      minisat, cadical and `--refine-arithmetic` did no better. So `Spec.MlDsaBarrett`
+      proves on a model of the C that the result is a·z − t·q over the integers, congruent to
+      a·z and under q, for every int32_t a (`barrettMul_eq`, `barrettMul_modEq` and
+      `barrettMul_lt`). It also proves that the VPMULDQ lanes and the NEON lanes give the
+      model's value (`vpmuldq_lane_eq` and `neon_lane_eq`). `bin/mldsa_test` holds
+      `mld_barrett_mul` to the model, written with 64-bit integers and %, on each factor with
+      edge and random operands. The stubs of the `mldsa_ntt` and `mldsa_sign_ntt` proofs give the
+      transforms the theorem's bound, and assert its hypotheses at each call: |z| at most
+      (q − 1) / 2, an even twisted value, and a remainder under q.
+    - **The values.** An output of the forward transform keeps its value modulo q and can take
+      another representative. Every caller reduces, freezes or centers, so 16 signatures of fixed
+      seeds are byte for byte those of the tree before, on NEON under gcc 14 and clang 23, and
+      every FIPS 204 vector stays the same. `Spec.MlDsa` computes modulo q and does not change.
+    - **What holds it.** `bin/mldsa_vector_equiv_test` compares each coefficient of the lanes with
+      both loops, on 411,986 cases on x86-64 and 304,990 on arm64 under qemu, and computes the
+      halved and remainder tables again. `bin/mldsa_test` checks each twisted value against the
+      rule.
+    - **Mutations.** Each `.violation` below was applied and its check failed, so each is CAUGHT:
+      - `bin/mldsa_test`: a twisted entry 2 off (`inv59-mldsa-twisted-entry-wrong`), the
+        verifier's quotient rounded down (`inv59-mldsa-barrett-quotient-floor`), a last factor
+        1 off, and a last sum without its product.
+      - `bin/mldsa_vector_equiv_test` on every host: the signer's quotient rounded down
+        (`inv62-mldsa-sign-barrett-quotient-floor`), and an entry of the halved table, an entry of
+        the remainder table and the last factor's remainder, each 1 off.
+      - `bin/mldsa_vector_equiv_test` on the arm that reads the line, AVX2, AVX-512 or NEON: each
+        arm's last difference reversed, a twisted value of the next factor on AVX2, SQDMULH in
+        place of SQRDMULH on NEON, a halved value from the wrong entry or the wrong table, and
+        the lanes' product for the modulus q below.
+      - `bin/mldsa_signer_test` passes on either quotient rounded down and on the twisted value 2
+        off, since each value stays congruent modulo q. So the two checks above are the ones
+        that hold the bound.
+
+    Rejected:
+
+    - **The modulus q in the x86-64 lanes.** A Montgomery product for q with −z_twisted gives
+      the same value but where a·z_twisted is 2^31 modulo 2^32. There the quotient is a tie, and
+      negating the low half −2^31 gives no int32_t, so the lane differs from the loop by q. Of
+      random operands almost none is a tie. The 2^22 in every coefficient of the equivalence
+      test is one in the inverse's last layer (`inv67-mldsa-avx2-barrett-tie-rounds-down`).
+    - **Barrett's steps on AVX2.** VPMULDQ for the quotient and VPMULLD for the two low products
+      ran a transform 22% to 38% slower on an Intel Xeon than the lanes of decision 314, since
+      VPMULLD is two operations there.
+    - **A floor in place of the rounding.** ML-KEM's product takes the floor (decision 345),
+      because SSE2 has no rounded product. Here the floor's results pass q, so each
+      bound of the forward transform rises, and a sum of the inverse's last layer can pass
+      2^31 − 1.
+    - **Barrett's product for two polynomials.** Neither operand is a constant, so no twisted
+      value exists to store.

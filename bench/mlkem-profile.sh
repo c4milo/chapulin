@@ -182,9 +182,6 @@ build_chapulin() { # $1 = compiler; $2 = program; $3 = tree
         printf '#include "chapulin_build.h"\n#include "chapulin/%s.c"\n' "$base" >"$dir/ch_$base.c"
     done
     read -r -a flags <<<"$(chapulin_flags_of "$1" "$tree")"
-    # EXPERIMENT, not for main: the NEON forward NTT on Barrett's product. A tree without the
-    # experiment ignores the define.
-    flags+=(-DMLD_NEON_BARRETT_EXPERIMENT)
     (cd "$dir" && "$1" "${flags[@]}" -I. -I"$ROOT/bench/supercop/stand-in" -o "$2" ./*.c \
         "$ROOT/$DRIVER")
 }

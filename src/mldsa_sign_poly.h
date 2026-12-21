@@ -38,9 +38,12 @@ static inline int32_t mlds_montgomery_reduce(int64_t a) {
     return (int32_t)((a - ct_widemul_s(t, MLD_Q)) >> 32);
 }
 
-// zeta * a * 2^-32 mod q, for |zeta| <= (q - 1) / 2 and every int32_t a.
-static inline int32_t mlds_mul_zeta(int32_t zeta, int32_t a) {
-    return mlds_montgomery_reduce(ct_widemul_s(zeta, a));
+// mldsa_poly.h's mld_barrett_mul, for |zeta| <= (q - 1) / 2, its twisted value and every int32_t
+// a, with a * zeta_twisted on ct_widemul_s. a * zeta and t * q run on uint32_t, where they wrap,
+// and the shift by 32 is a constant, so no value of a decides a branch.
+static inline int32_t mlds_barrett_mul(int32_t a, int32_t zeta, int32_t zeta_twisted) {
+    int32_t t = (int32_t)((ct_widemul_s(a, zeta_twisted) + ((int64_t)1 << 31)) >> 32);
+    return (int32_t)((uint32_t)a * (uint32_t)zeta - (uint32_t)t * (uint32_t)MLD_Q);
 }
 
 // a * b * 2^-32 mod q, under q in absolute value, for every int32_t a and b.

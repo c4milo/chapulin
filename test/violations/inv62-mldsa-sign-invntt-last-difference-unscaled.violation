@@ -2,12 +2,15 @@ invariant: INV-62
 file: src/mldsa_sign_poly.c
 catches: mldsa_signer_test
 reason: the signer's inverse NTT gives the last layer's differences the
-  product by -zetas[1] alone, without 41978, so coefficients 128 to 255
-  of each w, z and c s2 are wrong (docs/decisions.md 351). The signer
-  verifies each signature before it returns it, so no signature leaves,
-  and bin/mldsa_signer_test fails each signature and FIPS 204 vector.
+  product by -zetas[1] alone, without MLD_INVNTT_FACTOR, so coefficients
+  128 to 255 of each w, z and c s2 are wrong (docs/decisions.md 351).
+  The signer verifies each signature before it returns it, so no
+  signature leaves, and bin/mldsa_signer_test fails each signature and
+  FIPS 204 vector.
 
 --- old
-        w[j + MLD_N / 2] = mlds_mul_zeta(MLD_ZETA_LAST_SCALED, t - w[j + MLD_N / 2]);
+        w[j + MLD_N / 2] = mlds_barrett_mul(t - w[j + MLD_N / 2], MLD_ZETA_LAST_SCALED,
+                                            MLD_ZETA_LAST_SCALED_TWISTED);
 --- new
-        w[j + MLD_N / 2] = mlds_mul_zeta(-MLD_ZETAS[1], t - w[j + MLD_N / 2]);
+        w[j + MLD_N / 2] =
+            mlds_barrett_mul(t - w[j + MLD_N / 2], -MLD_ZETAS[1], -MLD_ZETAS_TWISTED[1]);

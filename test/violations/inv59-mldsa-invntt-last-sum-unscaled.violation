@@ -2,13 +2,13 @@ invariant: INV-59
 file: src/mldsa_poly.c
 catches: mldsa_test
 reason: the inverse NTT's last layer leaves its sums without the product
-  by 41978, so coefficients 0 to 127 keep the factor 256 the eight layers
-  multiplied in, and miss the 2^32 the pointwise product's 2^-32 needs
-  (docs/decisions.md 351). bin/mldsa_test multiplies random polynomials
-  through both transforms and requires each coefficient of the product
-  mod q.
+  by MLD_INVNTT_FACTOR, so coefficients 0 to 127 keep the factor 256 the
+  eight layers multiplied in, and miss the 2^32 the pointwise product's
+  2^-32 needs (docs/decisions.md 351). bin/mldsa_test multiplies random
+  polynomials through both transforms and requires each coefficient of
+  the product mod q.
 
 --- old
-        w[j] = mld_mul_zeta(41978, t + w[j + MLD_N / 2]);
+        w[j] = mld_barrett_mul(t + w[j + MLD_N / 2], MLD_INVNTT_FACTOR, MLD_INVNTT_FACTOR_TWISTED);
 --- new
         w[j] = t + w[j + MLD_N / 2];

@@ -73,7 +73,7 @@ static inline int mld_vector_runs(uint32_t cpu, int secret) {
 void mld_vector_ntt(mld_poly *p);
 
 // mld_poly_invntt_tomont's transform of p, with its bound on each input
-// and the multiply by 41978 at its end.
+// and the multiply by MLD_INVNTT_FACTOR at its end.
 void mld_vector_invntt_tomont(mld_poly *p);
 
 // mld_poly_pointwise's product of a and b into r. r may be a or b.

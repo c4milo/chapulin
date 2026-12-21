@@ -2,7 +2,8 @@
 // UB-free, with the signed-overflow check on. The NTT's coefficients range
 // over all of int32_t, and the inverse NTT's over its bound, [-2^23, 2^23)
 // (docs/decisions.md 154 as amended). Every twiddle each one passes to
-// mlds_mul_zeta is at most (q - 1) / 2. The inverse NTT's sums stay inside
+// mlds_barrett_mul is at most (q - 1) / 2, and the value beside it is its
+// twisted value (docs/decisions.md 360). The inverse NTT's sums stay inside
 // int32_t over its eight layers, as in mldsa_ntt. The NTT's outputs are
 // within MLD_NTT_MAX, the bound the sums of a row of A take for a
 // transform's output (docs/decisions.md 154 as amended).
@@ -10,8 +11,9 @@
 // The coefficient functions are replaced with their contracts
 // (proof/mldsa_sign_stubs.h), so the formula holds no multiply.
 // mldsa_sign_coefficient and mldsa_sign_coefficient_ct prove the real
-// functions meet those contracts on every input. Each transform gets
-// freshly havocked coefficients.
+// functions meet those contracts on every input, but for the bound of
+// mlds_barrett_mul, which spec/lean/Spec/MlDsaBarrett.lean proves. Each
+// transform gets freshly havocked coefficients.
 #include "harness.h"
 #include "mldsa_sign_poly.h"
 #include "mldsa_sign_stubs.h"

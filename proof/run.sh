@@ -911,6 +911,12 @@ launch fast:4 full mlkem_poly_two_ranks 260 "mlk_sample_stream.0:65,mlk_sample_g
 # of w sums the product of -NTT(c) (docs/decisions.md 349 as amended),
 # one proof at a time beside make check: mldsa_coefficient 30, 5 s;
 # mldsa_poly 661, 160 s; mldsa_row 604, 516 s; mldsa 356, 223 s.
+# Since the transforms take Barrett's product (docs/decisions.md 360), in
+# the same container on 2026-12-21, one or two proofs at a time beside
+# other work, wall time alone: mldsa_coefficient 33, 6 s; mldsa_ntt 609,
+# 170 s; mldsa_poly 668, 240 s; mldsa_row 611, 786 s. The stubs give the
+# product the bound that spec/lean/Spec/MlDsaBarrett.lean proves: CBMC
+# gave no verdict on that bound in 50 minutes.
 launch fast:5 full mldsa 258 "" src/ct.c proof/ct_wipe_stub.c
 launch fast:3 full mldsa_poly 642 ""
 launch fast full mldsa_ntt 258 "mld_poly_ntt.2:9,mld_poly_invntt_tomont.2:9"
@@ -975,6 +981,10 @@ launch fast full mldsa_coefficient 2 ""
 # mldsa_sign_keygen_row 624, 32 s; mldsa_sign_keygen_row0 624, 34 s;
 # mldsa_sign_encode 619, 9 s; mldsa_sign_poly 426, 131 s; mldsa_sign_ntt
 # 420, 122 s.
+# Since the transforms take Barrett's product (docs/decisions.md 360), in
+# the same container on 2026-12-21: mldsa_sign_ntt 427, 163 s;
+# mldsa_sign_poly 433, 198 s; mldsa_sign_row 429, 777 s;
+# mldsa_sign_coefficient 70, 111 s; mldsa_sign_coefficient_ct 63, 27 s.
 # mldsa_sign_samplers, since RejBoundedPoly's passes joined it
 # (docs/decisions.md 176), holds 962 entries, past cbmc's default of 64
 # for an array it splits into one symbol per element. As one array each of
