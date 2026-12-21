@@ -1,0 +1,13 @@
+invariant: INV-69
+file: src/mlkem_noise.h
+catches: test/docker-aes-runtime-qemu.sh keccak
+reason: A draw reads the first stream of the refill for every nonce it
+  holds, so the second and the third noise polynomial of each three repeat
+  the first. The keys and the ciphertexts differ from the calls under 0,
+  which bin/mlkem_hw_equiv_test compares under the SHA-3 bit and under the
+  EOR3 bit alone.
+
+--- old
+    mlk_vector_noise(p, source->stream[index]);
+--- new
+    mlk_vector_noise(p, source->stream[0]);

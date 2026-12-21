@@ -54,4 +54,9 @@ void mlk_sample_x3_neon(mlk_poly e[MLK_NEON_ENTRIES], const uint8_t seed[32], un
     }
 }
 
+void mlk_shake256_neon(uint32_t cpu, uint8_t *const out[MLK_NEON_STREAMS], size_t blocks,
+                       const uint8_t *const in[MLK_NEON_STREAMS], size_t n) {
+    keccak_neon_shake256(cpu, out, blocks, in, n);
+}
+
 #endif // CH_CPU_RUNTIME && __aarch64__

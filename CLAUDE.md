@@ -247,7 +247,9 @@ Home: github.com/c4milo.
   `mlkem_rejection_table.h`, and `mlkem_neon.c` runs the same step,
   docs/decisions.md 342), with `mlkem_zetas.h` (the NTT's twiddle factors), with `mlkem_noise.h` (`mlk_noise`, the noise of one nonce on
   one SHAKE256 state, and `mlkem.c`'s noise source, through which a K-PKE
-  call draws each noise polynomial, docs/decisions.md 312), with
+  call draws each noise polynomial, docs/decisions.md 312; an arm64 host
+  object's source holds three streams and their inputs, and squeezes them
+  on the three Keccak states, docs/decisions.md 357), with
   `mlkem_vector.[ch]`, `mlkem_lanes.h` and `mlkem_lanes_sums.h` (the
   NTT, the sum of two polynomials and the centered binomial step of the
   noise on eight 16-bit lanes, and the row sums of the base
@@ -392,9 +394,11 @@ Home: github.com/c4milo.
   whose EOR3 is assembly in a function whose target has no FEAT_SHA3, so
   the compiler writes no BCAX of its own, docs/decisions.md 347),
   with `mlkem_neon.[ch]` and `mldsa_neon.[ch]` (the three entries of a row
-  of ML-KEM's matrix, three entries of a row of ML-DSA-87's A, and
+  of ML-KEM's matrix, three entries of a row of ML-DSA-87's A,
   ML-DSA-87's secret streams of y, s1 and s2 three at a time through
-  `keccak_neon_shake256`, all on the three states, where
+  `keccak_neon_shake256`, and K-PKE's noise streams three at a time
+  through `mlk_shake256_neon`, which calls it, docs/decisions.md 357,
+  all on the three states, where
   `keccak_neon_runs_x3` holds: in every arm64 host object, under gcc or
   clang, for a session whose value holds CH_CPU_CONSTANT_TIME_SHA3 or
   CH_CPU_CONSTANT_TIME_EOR3. The matrices are public and take

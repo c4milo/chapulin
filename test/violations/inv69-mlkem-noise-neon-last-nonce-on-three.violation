@@ -1,0 +1,14 @@
+invariant: INV-69
+file: src/mlkem_noise.h
+catches: test/docker-aes-runtime-qemu.sh keccak
+reason: The refill squeezes three states for the one nonce an encryption
+  draws last at ML-KEM-768, e2, where one state in general registers takes
+  less time (docs/decisions.md 357). The three states run the same stream,
+  so every ciphertext and secret stays the same. bin/mlkem_hw_equiv_test,
+  as clang builds it, requires two calls of keccak_neon_shake256 for the
+  seven nonces of an encapsulation and of a decapsulation, not three.
+
+--- old
+    if (left < 2 || !mlk_noise_streams_run(source->cpu)) {
+--- new
+    if (left < 1 || !mlk_noise_streams_run(source->cpu)) {

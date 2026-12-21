@@ -26,13 +26,16 @@
 // On arm64 the binary links test/keccak_neon_count.c in keccak_neon.c's place (docs/decisions.md
 // 198 and 343). Under the SHA-3 bit or the EOR3 bit each call that expands the matrix must start
 // MLKEM_K threes of streams on the three Keccak states, one a row, run at least three
-// permutations of them for each, and start no pair. Under any other value it must make no call
-// there: it samples one entry at a time in general registers (docs/decisions.md 309). The count
-// runs the plain form.
+// permutations of them for each, and start no pair. Under the same bits each call must squeeze
+// its noise on keccak_neon_shake256, once for each three of its nonces and once for a last two,
+// with one permutation a call: on EOR3 and plain NEON under the EOR3 bit alone, and on the SHA-3
+// instructions under the SHA-3 bit (docs/decisions.md 347 and 357). Under any other value it must
+// make no call there: it samples one entry at a time and draws each nonce on one state in general
+// registers (docs/decisions.md 309). The count runs the plain form.
 //
 // test/mlkem_noise_residue.h then searches the stack below each of the three calls for the PRF
-// streams of the noise and for their seed, under the value that names sha3_hw.c and under
-// CH_CPU_PROBED.
+// streams of the noise and for their seed, under the value that names sha3_hw.c, under
+// CH_CPU_PROBED, and on arm64 under the EOR3 bit.
 //
 // An object holds sha3_hw.c's Keccak where clang compiled it for arm64 (CH_KECCAK_INSTRUCTIONS,
 // cpu_cfg.h), and in every x86-64 host object. In any other object this binary says so and
@@ -152,32 +155,56 @@ static int names_x3(uint32_t cpu) {
     return (cpu & (CH_CPU_CONSTANT_TIME_SHA3 | CH_CPU_CONSTANT_TIME_EOR3)) != 0;
 }
 
-// The calls into keccak_neon.c since the last check: under a value that names the three states,
-// MATRIX_STARTS threes and at least three permutations for each, and without one none. No pair
-// starts under either. Then the counts start again.
-static void expect_form(const char *what, int at, uint32_t cpu) {
+// The calls of keccak_neon_shake256 a K-PKE call makes for its nonces, under a value that names
+// the three states: one for each three of them and one for a last two. A last nonce alone runs on
+// one state. Written apart from mlkem_noise.h's refill, so a change to its rule fails here.
+static unsigned long noise_calls(unsigned nonces) {
+    unsigned long calls = 0;
+    for (unsigned left = nonces; left >= 2; left -= left < 3 ? left : 3) {
+        calls++;
+    }
+    return calls;
+}
+
+// The calls into keccak_neon.c since the last check, for a call that draws nonces noise
+// polynomials. Under a value that names the three states: MATRIX_STARTS threes and at least three
+// permutations for each, and noise_calls(nonces) calls of keccak_neon_shake256, each of one
+// permutation on the form of EOR3 and plain NEON under the EOR3 bit alone and on none under the
+// SHA-3 bit. Without such a value, none. No pair starts under either. Then the counts start again.
+static void expect_form(const char *what, int at, uint32_t cpu, unsigned nonces) {
     const keccak_neon_calls *got = &keccak_neon_counted;
     unsigned long starts = names_x3(cpu) ? MATRIX_STARTS : 0;
+    unsigned long streams = names_x3(cpu) ? noise_calls(nonces) : 0;
+    unsigned long eor3 = (cpu & CH_CPU_CONSTANT_TIME_SHA3) != 0 ? 0 : streams;
     int wrong =
         got->starts != 0 || got->plain != 0 || got->sha3 != 0 || (starts == 0 && got->x3 != 0);
     compared++;
-    if (got->starts_x3 != starts || wrong || got->x3 < 3 * starts) {
+    if (got->starts_x3 != starts || wrong || got->x3 < 3 * starts || got->shake256 != streams ||
+        got->x3_eor3 != eor3) {
         failures++;
         (void)fprintf(stderr,
                       "mlkem sha3 route equivalence: case %d, %s under 0x%x started %lu threes "
                       "of streams, not %lu, ran %lu permutations of three states, and started "
-                      "%lu pairs\n",
-                      at, what, (unsigned)cpu, got->starts_x3, starts, got->x3, got->starts);
+                      "%lu pairs. It squeezed %lu threes of noise streams, not %lu, and ran %lu "
+                      "permutations on EOR3 and plain NEON, not %lu\n",
+                      at, what, (unsigned)cpu, got->starts_x3, starts, got->x3, got->starts,
+                      got->shake256, streams, got->x3_eor3, eor3);
     }
     keccak_neon_counted = (keccak_neon_calls){0, 0, 0, 0, 0, 0, 0};
 }
 #else
-static void expect_form(const char *what, int at, uint32_t cpu) {
+static void expect_form(const char *what, int at, uint32_t cpu, unsigned nonces) {
     (void)what;
     (void)at;
     (void)cpu;
+    (void)nonces;
 }
 #endif
+
+// The noise polynomials of a key generation, and of an encryption, which an encapsulation and a
+// decapsulation each run once: FIPS 203 Algorithms 13 and 14.
+#define KEYGEN_NONCES (2 * MLKEM_K)
+#define ENCRYPT_NONCES (2 * MLKEM_K + 1)
 
 // What the three calls write under one value. Index 0 holds the calls under 0.
 typedef struct {
@@ -202,16 +229,16 @@ static void run_value(int at, uint32_t cpu, uint8_t widemul, int tampered, const
                       const uint8_t z[32], const uint8_t m[32], written *w) {
     mlkem_keygen_derand(cpu, w->ek, w->dk, d, z);
     expect_routes("mlkem_keygen_derand", at, cpu);
-    expect_form("mlkem_keygen_derand", at, cpu);
+    expect_form("mlkem_keygen_derand", at, cpu, KEYGEN_NONCES);
     w->refused = mlkem_encaps_derand(cpu, widemul, w->ct, w->ss, w->ek, m);
     expect_routes("mlkem_encaps_derand", at, cpu);
-    expect_form("mlkem_encaps_derand", at, cpu);
+    expect_form("mlkem_encaps_derand", at, cpu, ENCRYPT_NONCES);
     if (tampered) {
         w->ct[tampered_byte] ^= 1;
     }
     mlkem_decaps(cpu, widemul, w->back, w->ct, w->dk);
     expect_routes("mlkem_decaps", at, cpu);
-    expect_form("mlkem_decaps", at, cpu);
+    expect_form("mlkem_decaps", at, cpu, ENCRYPT_NONCES);
 }
 
 static void one_case(int at) {
@@ -292,6 +319,9 @@ int main(void) {
     }
     failures += noise_residue_check(CPU_SHA3_HW, rng_bytes);
     failures += noise_residue_check(CH_CPU_PROBED, rng_bytes);
+#ifdef __aarch64__
+    failures += noise_residue_check(CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_EOR3, rng_bytes);
+#endif
     if (failures != 0) {
         (void)fprintf(stderr, "mlkem sha3 route equivalence: %d failure(s)\n", failures);
         return 1;

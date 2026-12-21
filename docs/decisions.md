@@ -28879,3 +28879,82 @@ does nothing more.
     - **The hint from r0 and c t0.** The Dilithium reference computes a hint from the low bits
       and c t0 with three compares, and decomposes once. That equals FIPS 204's MakeHint only in
       a round whose checks pass, so it needs a decision of its own.
+
+357. **An arm64 host object draws K-PKE's noise three streams at a time on the three Keccak
+     states.** Each noise polynomial of K-PKE is SamplePolyCBD_2 of the first 128 bytes of
+     SHAKE256 of the seed and a nonce (FIPS 203 Algorithms 13 and 14). ML-KEM-768's key generation draws 6, and
+     its encapsulation and its decapsulation 7 each. An arm64 host object squeezed each block on
+     one state, in general registers or on `sha3_hw.c`. Decision 347 put ML-DSA-87's secret
+     streams on the three states of `keccak_neon_shake256`. Camilo ruled on 2026-12-21 to do the
+     same for ML-KEM's noise, through a noise source of its own, as decision 312 gave the x86-64
+     copy, with mlkem.c's callers as they are.
+
+    - **The source.** `mlkem_noise.h` gives an arm64 host object its own `mlk_noise_source`. It
+      holds three streams of one SHAKE256 block each, their three inputs, each the seed and a
+      nonce, the count of the call's nonces, and the first nonce and the count of streams it
+      holds. A draw of a nonce the source does not hold refills it from that nonce: three
+      streams on `mlk_shake256_neon` where three or more nonces are left, two where two are
+      left, and the third state then runs the last nonce's stream again, which nothing reads. A
+      last nonce alone runs `mlk_noise` on one state. So ML-KEM-768's key generation makes two
+      calls, and its encapsulation and its decapsulation two and one nonce alone. ML-KEM-1024
+      makes three in each.
+    - **The bits.** The source runs the three states where `mlk_noise_streams_run` holds,
+      which is `keccak_neon_runs_x3`, in an object that gcc or clang compiled. Under
+      `CH_CPU_CONSTANT_TIME_SHA3` the pair runs on the four SHA-3 instructions, and under
+      `CH_CPU_CONSTANT_TIME_EOR3` alone on EOR3 and plain NEON, as decision 347 set out for a
+      secret. Any other value draws each nonce on one state, as before.
+    - **The wipes.** `keccak_neon_shake256` wipes its states, the stack below its body and the
+      vector registers, as decision 309 set out. `mlk_noise_end` wipes the whole source, its
+      streams and its inputs, in the frame of the K-PKE call.
+    - **The route.** `mlkem_neon.c`'s `mlk_shake256_neon` is the one call of
+      `keccak_neon_shake256` for ML-KEM, as `mlds_shake256_neon` is for ML-DSA-87. So
+      `test/mlkem-builds.sh` still finds no other source that includes `keccak_neon.h`.
+    - **The stack.** The source is 540 bytes in the frames of K-PKE key generation and
+      encryption. In an object that runs both ranks, gcc 13.3 for arm64 at -O2 gives them 4,896
+      and 4,800 bytes, where they took 4,352 and 4,272, and clang 23 4,864 and 4,752. That
+      passes `STACK_BUDGET_KEX_HYBRID`, 4,608. An arm64 host object's `mlkem.c` takes
+      `STACK_BUDGET_KEX_HYBRID_NEON`, 5,120, the x86-64 copy's ceiling. Every other object and
+      file keeps 4,608.
+    - **Branches.** Under clang 23 for arm64, `mlkem.c`'s host copy holds 25 conditional
+      branches where it held 21, all four in `mlk_noise_draw`. Each reads a nonce, a count the
+      call fixes or a bit of cpu. The Makefile reads each one.
+    - **The estimate.** Decision 347 measured a call of the three states at about 1,630 cycles
+      on the SHA-3 form and one state at about 700, under gcc on the N2. That gives a key
+      generation about 900 fewer cycles under the SHA-3 bit, near 2%, and an encapsulation as
+      much. The EOR3 form's cost of one call is not measured apart, so the gain under the EOR3
+      bit alone may be none, as for ML-DSA-87's key generation in decision 347.
+    - **What holds it.** `bin/mlkem_hw_equiv_test` and its ML-KEM-1024 copy, as clang builds them
+      for arm64, hold the keys, the ciphertexts and the secrets under the SHA-3 bit and under the
+      EOR3 bit alone to the calls under 0. They link a count in `keccak_neon.c`'s place and
+      require the calls of `keccak_neon_shake256` that the rule above gives, one permutation a
+      call, on the EOR3 form under the EOR3 bit alone and on none under the SHA-3 bit, and no call
+      under any other value. They search the stack below the three calls for the streams and the
+      seed under both bits. `bin/hash_runtime_test` requires six calls for ML-KEM-768's three calls
+      under either bit. `test/mlkem-builds.sh` requires `mlkem.c` for arm64 to call
+      `mlk_shake256_neon` and `mlkem_neon.c` to call `keccak_neon_shake256`.
+    - **Mutations.** Each `.violation` below was applied and its catches line run:
+      - `inv69-mlkem-noise-neon-one-state`: the source never runs the three states. CAUGHT by
+        the qemu lane's `keccak` part, by the count of calls.
+      - `inv69-mlkem-noise-neon-without-bit`: it runs them for a value with neither bit. CAUGHT
+        by the `keccak` part.
+      - `inv69-mlkem-noise-neon-last-nonce-on-three`: a last nonce alone runs on the three states.
+        CAUGHT by the `keccak` part.
+      - `inv69-mlkem-noise-neon-nonce-order-reversed`: the states take their nonces in the
+        reverse order. CAUGHT by the `keccak` part, by the keys.
+      - `inv69-mlkem-noise-neon-reads-first-stream`: a draw reads the first stream for each
+        nonce. CAUGHT by the `keccak` part, by the keys.
+      - `inv69-mlkem-noise-neon-sha3-form-under-eor3`: the noise takes the SHA-3 form under the
+        EOR3 bit alone. CAUGHT by the `keccak` part, by the count of permutations.
+      - `inv69-mlkem-noise-neon-calls-entry-directly`: the source calls `keccak_neon_shake256`
+        itself. CAUGHT by `test/mlkem-builds.sh`.
+      - `inv17-mlkem-noise-neon-keeps-streams`: `mlk_noise_end` wipes nothing. CAUGHT by the
+        `keccak` part, by the search of the stack.
+      - `inv17-mlkem-noise-neon-keeps-inputs`: it wipes the streams alone. CAUGHT by the
+        `keccak` part, which finds the seed.
+
+    Alternatives it beat:
+
+    - **Three draws at the callers.** mlkem.c's loops could draw three polynomials a call and
+      keep no stream between draws, in smaller frames. That changes the text that a device object
+      and the x86-64 copy share, and each loop needs a case for the nonces left over.
+    - **Three states for the last nonce too.** One state takes less time than three.

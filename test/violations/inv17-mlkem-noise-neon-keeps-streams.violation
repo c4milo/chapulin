@@ -1,0 +1,17 @@
+invariant: INV-17
+file: src/mlkem_noise.h
+catches: test/docker-aes-runtime-qemu.sh keccak
+reason: An arm64 host object's mlk_noise_end returns without the wipe of
+  the noise source, so the dead frame of K-PKE's key generation or
+  encryption keeps three PRF streams of the noise and their inputs, each
+  the secret seed and a nonce. They give the secret vectors and the shared
+  secret back. Every key, ciphertext and secret is right.
+  bin/mlkem_hw_equiv_test, as clang builds it, searches the stack below
+  the three calls for each 8-byte word of the streams and of the seed
+  under the SHA-3 bit and under the EOR3 bit alone
+  (test/mlkem_noise_residue.h, docs/decisions.md 357).
+
+--- old
+    ct_wipe(source, sizeof *source);
+--- new
+    (void)source;

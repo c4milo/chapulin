@@ -58,6 +58,16 @@ STACK_BUDGET_KEX_HYBRID := 4608
 # above.
 STACK_KEX_HYBRID_COPIES = $(if $(filter src/mlkem.c,$(KEX_HYBRID_SRCS)),src/mlkem_avx2.c)
 STACK_BUDGET_KEX_HYBRID_AVX2 := 5120
+# An arm64 host object's mlkem.c draws its noise on a source of its own,
+# which holds three PRF streams and their inputs, 540 bytes, in the frames
+# of K-PKE key generation and encryption (docs/decisions.md 357). gcc 13.3
+# -O2 for arm64 gives the key generation 4,896 bytes and the encryption
+# 4,800 in an object that runs both ranks, where they took 4,352 and
+# 4,272, and clang 23 4,864 and 4,752. So mlkem.c takes a ceiling of its
+# own there, the copy's 5 kB, and keeps the one above in every other
+# object. STACK_KEX_HYBRID_NEON is yes where lint-stack compiles such an
+# object.
+STACK_BUDGET_KEX_HYBRID_NEON := 5120
 # rsa_sign64.c, the RSA signer a host object runs on 64-bit words, gets
 # its own ceiling too, set by what a CRT signature holds at once.
 # rsa_sign64_sp1 holds a modulus record for each prime, the message, the
@@ -291,6 +301,7 @@ STACK_BUDGET_MLDSA_SIGN_HOST := 106496
 STACK_BUDGET_MLDSA_AVX2 := 18432
 STACK_BUDGET_MLDSA_ROW_AVX2 := 8192
 STACK_MLDSA_AVX2 = $(and $(HOST_TARGET),$(filter -DCH_CPU_RUNTIME,$(LIB_DEF)))
+STACK_KEX_HYBRID_NEON = $(if $(and $(HOST_TARGET),$(CC_TARGETS_ARM64),$(filter -DCH_CPU_RUNTIME,$(LIB_DEF))),yes)
 # The PROFILE=cnsa2 server (docs/decisions.md 162) takes two more
 # ceilings, each set from its measured frame. srv_mldsa.c stages the
 # 4,627-byte ML-DSA-87 signature, the 146-byte signed content and the
@@ -690,6 +701,9 @@ HOST_TARGET := $(shell macros=$$($(CC) -dM -E -x c /dev/null 2>/dev/null); \
   printf '%s\n' "$$macros" | grep -qwE '__ARM_NEON|__SSE2__' && \
   printf '%s\n' "$$macros" | grep -qw '__BYTE_ORDER__ __ORDER_LITTLE_ENDIAN__' && \
   printf '%s\n' "$$macros" | grep -qw '__SIZEOF_INT128__' && echo yes)
+# yes where the compiler targets arm64, for the ceiling of an arm64 host
+# object's mlkem.c (STACK_BUDGET_KEX_HYBRID_NEON).
+CC_TARGETS_ARM64 := $(shell $(CC) -dM -E -x c /dev/null 2>/dev/null | grep -qw __aarch64__ && echo yes)
 # The defines of a host test binary that carries the AES-GCM suites: the
 # suite, and the host object's define, which ct.h requires beside it.
 HOST_SUITE_DEF := -DCH_SUITE_AES_GCM -DCH_CPU_RUNTIME
@@ -9081,6 +9095,7 @@ lint-stack-run:
 	  case " $(KEX_HYBRID_SRCS) $(call hash_hw_of,$(KEX_HYBRID_SRCS)) " in \
 	    *" $$f "*) budget=$(STACK_BUDGET_KEX_HYBRID) ;; esac; \
 	  case " $(STACK_KEX_HYBRID_COPIES) " in *" $$f "*) budget=$(STACK_BUDGET_KEX_HYBRID_AVX2) ;; esac; \
+	  case "$$f-$(STACK_KEX_HYBRID_NEON)" in src/mlkem.c-yes) budget=$(STACK_BUDGET_KEX_HYBRID_NEON) ;; esac; \
 	  case " $(RSA_SIGN64_SRCS) " in *" $$f "*) budget=$(STACK_BUDGET_RSA_SIGN64) ;; esac; \
 	  case "$$f" in src/p256_wide_wipe.c) budget=$(STACK_BUDGET_P256_WIDE_WIPE) ;; esac; \
 	  case "$$f" in src/rsa_sign64_wipe.c) budget=$(STACK_BUDGET_RSA_SIGN64_WIPE) ;; esac; \
@@ -9126,7 +9141,7 @@ lint-stack-run:
 	      echo "lint-stack: src/gcm_avx512_kernel.c defines [$$local_functions] beside its four functions; a kernel must call no function, so that its frame is all the stack it writes"; rc=1; \
 	    fi ;; esac; \
 	done; rm -rf $$objs; \
-	[ $$rc -eq 0 ] && echo "lint-stack: every library frame under $(STACK_BUDGET) B, ML-KEM's under $(STACK_BUDGET_KEX_HYBRID) B and its x86-64 copy's under $(STACK_BUDGET_KEX_HYBRID_AVX2) B, the 64-bit RSA signer's under $(STACK_BUDGET_RSA_SIGN64) B, the wide P-256 stack wipe's under $(STACK_BUDGET_P256_WIDE_WIPE) B, the IFMA signer's under $(STACK_BUDGET_RSA_IFMA_SIGN) B, the SHA-512 block compression's under $(STACK_BUDGET_SHA512_COMPRESS_BLOCKS) B, its AVX2 kernel's under $(STACK_BUDGET_SHA512_AVX2) B, SHA-3's under $(STACK_BUDGET_SHA3) B, ChaCha20's under $(STACK_BUDGET_CHACHA20) B and its paths' under $(STACK_BUDGET_CHACHA20_PATH) B and $(STACK_BUDGET_CHACHA20_AVX512) B, Poly1305's under $(STACK_BUDGET_POLY1305) B$(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)), and $(STACK_BUDGET_POLY1305_NATIVE) B and its paths' under $(STACK_BUDGET_POLY1305_VECTOR) B$(COMMA) $(STACK_BUDGET_POLY1305_AVX2) B and $(STACK_BUDGET_POLY1305_IFMA) B$(COMMA) the AEAD's under $(STACK_BUDGET_AEAD) B and its one passes' under $(STACK_BUDGET_AEAD_AVX2) B and $(STACK_BUDGET_AEAD_AVX512) B), X25519's under $(STACK_BUDGET_X25519) B$(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)), and the wide field's under $(STACK_BUDGET_X25519_WIDE) B), P-256's key exchange under $(STACK_BUDGET_P256_ECDH) B and its point arithmetic's under $(STACK_BUDGET_P256_PATH) B, the 512-bit AES-GCM kernel's under $(STACK_BUDGET_GCM_AVX512) B, its stack wipe's under $(STACK_BUDGET_GCM_AVX512_WIPE) B, ML-DSA-87's verifier's under $(STACK_BUDGET_MLDSA) B and its signer's under $(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)),$(STACK_BUDGET_MLDSA_SIGN_HOST),$(STACK_BUDGET_MLDSA_SIGN)) B$(if $(STACK_MLDSA_AVX2),; on the sampler of several entries its verifier's under $(STACK_BUDGET_MLDSA_AVX2) B and its signer's row under $(STACK_BUDGET_MLDSA_ROW_AVX2) B)$(if $(filter -DCH_SIGN_MLDSA,$(LIB_DEF)),; $(if $(filter -DCH_PIN_MLDSA,$(LIB_DEF)),the ML-DSA-87 client's last flight under $(STACK_BUDGET_HSF_MLDSA) B,the profile server's CertificateVerify under $(STACK_BUDGET_SRV_MLDSA) B) and its key file call under $(STACK_BUDGET_PEM_FILES_MLDSA) B)"; exit $$rc
+	[ $$rc -eq 0 ] && echo "lint-stack: every library frame under $(STACK_BUDGET) B, ML-KEM's under $(if $(STACK_KEX_HYBRID_NEON),$(STACK_BUDGET_KEX_HYBRID_NEON) B in mlkem.c and $(STACK_BUDGET_KEX_HYBRID) B in its other files,$(STACK_BUDGET_KEX_HYBRID) B) and its x86-64 copy's under $(STACK_BUDGET_KEX_HYBRID_AVX2) B, the 64-bit RSA signer's under $(STACK_BUDGET_RSA_SIGN64) B, the wide P-256 stack wipe's under $(STACK_BUDGET_P256_WIDE_WIPE) B, the IFMA signer's under $(STACK_BUDGET_RSA_IFMA_SIGN) B, the SHA-512 block compression's under $(STACK_BUDGET_SHA512_COMPRESS_BLOCKS) B, its AVX2 kernel's under $(STACK_BUDGET_SHA512_AVX2) B, SHA-3's under $(STACK_BUDGET_SHA3) B, ChaCha20's under $(STACK_BUDGET_CHACHA20) B and its paths' under $(STACK_BUDGET_CHACHA20_PATH) B and $(STACK_BUDGET_CHACHA20_AVX512) B, Poly1305's under $(STACK_BUDGET_POLY1305) B$(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)), and $(STACK_BUDGET_POLY1305_NATIVE) B and its paths' under $(STACK_BUDGET_POLY1305_VECTOR) B$(COMMA) $(STACK_BUDGET_POLY1305_AVX2) B and $(STACK_BUDGET_POLY1305_IFMA) B$(COMMA) the AEAD's under $(STACK_BUDGET_AEAD) B and its one passes' under $(STACK_BUDGET_AEAD_AVX2) B and $(STACK_BUDGET_AEAD_AVX512) B), X25519's under $(STACK_BUDGET_X25519) B$(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)), and the wide field's under $(STACK_BUDGET_X25519_WIDE) B), P-256's key exchange under $(STACK_BUDGET_P256_ECDH) B and its point arithmetic's under $(STACK_BUDGET_P256_PATH) B, the 512-bit AES-GCM kernel's under $(STACK_BUDGET_GCM_AVX512) B, its stack wipe's under $(STACK_BUDGET_GCM_AVX512_WIPE) B, ML-DSA-87's verifier's under $(STACK_BUDGET_MLDSA) B and its signer's under $(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)),$(STACK_BUDGET_MLDSA_SIGN_HOST),$(STACK_BUDGET_MLDSA_SIGN)) B$(if $(STACK_MLDSA_AVX2),; on the sampler of several entries its verifier's under $(STACK_BUDGET_MLDSA_AVX2) B and its signer's row under $(STACK_BUDGET_MLDSA_ROW_AVX2) B)$(if $(filter -DCH_SIGN_MLDSA,$(LIB_DEF)),; $(if $(filter -DCH_PIN_MLDSA,$(LIB_DEF)),the ML-DSA-87 client's last flight under $(STACK_BUDGET_HSF_MLDSA) B,the profile server's CertificateVerify under $(STACK_BUDGET_SRV_MLDSA) B) and its key file call under $(STACK_BUDGET_PEM_FILES_MLDSA) B)"; exit $$rc
 
 # Every document must be named in the README; an orphaned doc is a doc
 # nobody finds. The second and third loops keep the invariants
@@ -12064,6 +12079,15 @@ WIDEMUL_SPECS := \
 #   the loop over the 16 steps, a CMP of the index with 240. Each reads the
 #   length of the signature's list or a loop index, and none reads a
 #   coefficient.
+# K-PKE's noise on the three Keccak states on arm64 (docs/decisions.md
+#   357), read by instruction under clang 23. mlkem.c@host rises from 21
+#   to 25, all four in mlk_noise_draw: a test of the nonce against the
+#   first nonce the source holds; one test of the index against held and
+#   against 3, which CCMP joins; a test of the nonces left against 2; and
+#   a test of the session's value against the SHA-3 and EOR3 bits. The
+#   draw's fifth, a TBNZ of the SHA-3 bit in mlk_noise, was there before.
+#   Each reads a nonce, a count the call fixes or a bit of cpu, and none
+#   reads a byte of a seed or of a stream.
 # sha256_hw.c, 6 and 10; sha512_hw.c, 17 and 13; sha256.c@host, 13 and 16:
 #   an update's tests of n and of the count of buffered bytes, the loop
 #   over whole blocks, a final's tests of where the padding ends and its
@@ -12954,7 +12978,7 @@ BRANCH_CEILING := \
   arm64/src/sha256.c@host:13 x86-64/src/sha256.c@host:16 arm64/src/sha3.c@host:78 x86-64/src/sha3.c@host:84 \
   arm64/src/hkdf.c@host:24 x86-64/src/hkdf.c@host:24 arm64/src/chacha20.c@host:2 x86-64/src/chacha20.c@host:3 \
   arm64/src/poly1305.c@host:23 x86-64/src/poly1305.c@host:20 arm64/src/aead.c@host:4 x86-64/src/aead.c@host:19 \
-  arm64/src/mlkem.c@host:21 x86-64/src/mlkem.c@host:16 arm64/src/rsa_sign.c@host:73 x86-64/src/rsa_sign.c@host:63 arm64/src/rsa_pss_encode.c@host:13 x86-64/src/rsa_pss_encode.c@host:12 \
+  arm64/src/mlkem.c@host:25 x86-64/src/mlkem.c@host:16 arm64/src/rsa_sign.c@host:73 x86-64/src/rsa_sign.c@host:63 arm64/src/rsa_pss_encode.c@host:13 x86-64/src/rsa_pss_encode.c@host:12 \
   arm64/src/drbg.c@host:5 x86-64/src/drbg.c@host:5 \
   arm64/src/aes.c@host:20 x86-64/src/aes.c@host:19 arm64/src/gcm.c@host:34 x86-64/src/gcm.c@host:47 \
   arm64/src/p256_field.c@host:4 x86-64/src/p256_field.c@host:4 \

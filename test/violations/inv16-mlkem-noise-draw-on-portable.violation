@@ -8,6 +8,8 @@ reason: mlkem.c's noise source draws each noise polynomial under 0 and not
   (docs/decisions.md 339).
 
 --- old
+#ifdef CH_CPU_RUNTIME
     mlk_noise(source->cpu, p, source->seed, nonce);
 --- new
+#ifdef CH_CPU_RUNTIME
     mlk_noise(0, p, source->seed, nonce);

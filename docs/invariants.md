@@ -1885,9 +1885,10 @@ last `ROLE=server` stub, as the entry said it would.
   `mldsa_sign_steps.c` write the keys, ciphertexts, secrets, signatures
   and verdicts they write without it (decision 198). Its one entry on
   secret input, `keccak_neon_shake256`, squeezes the SHAKE256 streams of
-  y, s1 and s2 three at a time for `mldsa_sign_steps.c`, on the three
-  states, in the same sessions, under gcc or clang, and each stream is
-  the one `sha3.c` squeezes. It runs the pair on `keccak_neon_permute_x3`,
+  y, s1 and s2 three at a time for `mldsa_sign_steps.c`, and K-PKE's PRF
+  streams of the noise up to three at a time for `mlkem.c`'s noise source
+  (decision 357), on the three states, in the same sessions, under gcc or
+  clang, and each stream is the one `sha3.c` squeezes. It runs the pair on `keccak_neon_permute_x3`,
   whose EOR3, RAX1, XAR and BCAX the SHA-3 bit states the timing of,
   exactly where the session's value holds `CH_CPU_CONSTANT_TIME_SHA3`.
   Under `CH_CPU_CONSTANT_TIME_EOR3` alone it runs the pair on
@@ -1936,7 +1937,10 @@ last `ROLE=server` stub, as the entry said it would.
   of assembly that writes zero to v0 to v31 and names them as changed, so
   the compiler restores v8 to v15 from the frame (decision 309).
   `mldsa_neon.h`'s `mlds_wide_streams_run` runs the secret streams on the
-  three states only where `keccak_neon_runs_x3` holds. `mlkem_neon.h`'s `mlk_neon_runs`,
+  three states only where `keccak_neon_runs_x3` holds, and
+  `mlkem_neon.h`'s `mlk_noise_streams_run` runs the noise there only where
+  it holds. The noise reaches the entry through `mlk_shake256_neon` alone,
+  and `mlk_noise_end` wipes the source's streams and inputs. `mlkem_neon.h`'s `mlk_neon_runs`,
   which `mlk_matvec_row` tests, and `mldsa_neon.h`'s `mld_wide_runs` run
   the three-way loop only where `keccak_neon_runs_x3` holds. The matrices
   are public, so the lanes that either compiler writes to the stack in
@@ -1956,7 +1960,12 @@ last `ROLE=server` stub, as the entry said it would.
   calls of `keccak_neon_shake256`, and the form of every permutation:
   for the secret streams none on EOR3 and plain NEON under the SHA-3 bit,
   and one for each call at least under the EOR3 bit alone, and for the
-  matrices none on that form. The
+  matrices none on that form. For ML-KEM's noise the first two require
+  one call for each three nonces of a call and one for a last two, and
+  `bin/hash_runtime_test` six for ML-KEM-768's three calls.
+  `bin/mlkem_hw_equiv_test` also searches the stack below ML-KEM's three
+  calls for each word of every noise stream and of its seed under both
+  bits (`test/mlkem_noise_residue.h`). The
   equivalence test also compares the three streams of
   `keccak_neon_shake256` with `sha3.c`'s SHAKE256 under each bit for 100
   random inputs of 0 to 135 bytes and 1 to 6 blocks, holds both forms of
@@ -2010,22 +2019,33 @@ last `ROLE=server` stub, as the entry said it would.
   on all four SHA-3 instructions under the EOR3 bit alone, compiles
   their EOR3 form under the target that turns FEAT_SHA3 on, leaves their
   third stream unsqueezed, calls the SHA-3 form from their body, or
-  includes `keccak_neon.h` in a source that reads secrets. The
-  twenty-nine `inv69-*` violations are these. Seventeen fail
+  includes `keccak_neon.h` in a source that reads secrets. For ML-KEM's
+  noise, it never runs the three states, runs them for a value with
+  neither bit or for a last nonce alone, gives the states their nonces in
+  the reverse order, reads the first stream for each nonce, runs the
+  SHA-3 form under the EOR3 bit alone, or calls the entry past
+  `mlk_shake256_neon`. For ML-DSA-87's groups of A in row order, it
+  keeps a group's entry in its row past the row's last column, or starts
+  each row's groups at its first column in a key generation or a
+  verification. The
+  thirty-nine `inv69-*` violations are these. Seventeen fail
   `test/docker-aes-runtime-qemu.sh keccak-neon`, which builds
   `bin/keccak_neon_equiv_test` and `bin/mldsa_runtime_test` for arm64 and
-  runs them under qemu, so an x86-64 runner checks them too. Four fail
+  runs them under qemu, so an x86-64 runner checks them too. Ten fail
   its `keccak` part, which builds `bin/mldsa_runtime_test`,
   `bin/mlkem_hw_equiv_test` and its ML-KEM-1024 copy with clang
   (decision 339), one fails its `arm64-hash-count` part, which builds
-  `bin/hash_runtime_test` with gcc, six fail `test/mlkem-builds.sh`, and
-  one fails the Semgrep rules. The four `inv17-keccak-neon-*`
-  violations drop the wipe of the states, the wipe below or the wipe of
-  the registers, or shorten the wipe below, and fail the `keccak-neon`
-  part. The lane's clang leaves nothing below the entry, so the run of
-  zero bytes is what fails where the wipe below is dropped.
+  `bin/hash_runtime_test` with gcc, three fail its `mldsa-vector` part,
+  which builds `bin/mldsa_runtime_test` for arm64 (decision 354), seven
+  fail `test/mlkem-builds.sh`, and one fails the Semgrep rules. The four
+  `inv17-keccak-neon-*` violations drop the wipe of the states, the wipe
+  below or the wipe of the registers, or shorten the wipe below, and fail
+  the `keccak-neon` part. The lane's clang leaves nothing below the
+  entry, so the run of zero bytes is what fails where the wipe below is
+  dropped. The two `inv17-mlkem-noise-neon-*` violations drop the wipe of
+  the noise source or wipe its streams alone, and fail the `keccak` part.
 - See [decisions: Engineering](decisions.md#engineering), entries 198,
-  339, 343, 346 and 347.
+  339, 343, 346, 347 and 357.
 
 ### INV-70 — the arm64 P-256 field gives the wide files' bytes, and runs a secret only under the multiply bit
 

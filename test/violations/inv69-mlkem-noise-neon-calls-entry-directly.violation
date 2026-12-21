@@ -1,0 +1,14 @@
+invariant: INV-69
+file: src/mlkem_noise.h
+catches: test/mlkem-builds.sh
+reason: The noise source calls keccak_neon_shake256 itself, past
+  mlkem_neon.h, so a source outside the samplers' files reaches the
+  multi-state Keccak, whose entries but one take public input alone
+  (docs/decisions.md 343 and 357). The streams are the same. The script
+  requires src/mlkem.c for arm64 to call mlk_shake256_neon, and no other
+  source to call keccak_neon.h's entries.
+
+--- old
+    mlk_shake256_neon(source->cpu, out, 1, in, sizeof source->input[0]);
+--- new
+    keccak_neon_shake256(source->cpu, out, 1, in, sizeof source->input[0]);

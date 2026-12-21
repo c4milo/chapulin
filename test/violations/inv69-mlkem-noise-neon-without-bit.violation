@@ -1,0 +1,15 @@
+invariant: INV-69
+file: src/mlkem_noise.h
+catches: test/docker-aes-runtime-qemu.sh keccak
+reason: The refill squeezes three noise streams on keccak_neon_shake256
+  whatever the session's value, so a value that states neither
+  CH_CPU_CONSTANT_TIME_SHA3 nor CH_CPU_CONSTANT_TIME_EOR3 runs EOR3, which
+  traps on a CPU without FEAT_SHA3 and whose timing no bit then states
+  (docs/decisions.md 347 and 357). bin/mlkem_hw_equiv_test, as clang
+  builds it, links a count in keccak_neon.c's place, which runs the plain
+  form, and requires no call there under 0 and CH_CPU_PROBED.
+
+--- old
+    if (left < 2 || !mlk_noise_streams_run(source->cpu)) {
+--- new
+    if (left < 2) {

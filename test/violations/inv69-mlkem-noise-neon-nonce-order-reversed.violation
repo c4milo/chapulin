@@ -1,0 +1,14 @@
+invariant: INV-69
+file: src/mlkem_noise.h
+catches: test/docker-aes-runtime-qemu.sh keccak
+reason: The states of a refill absorb its nonces in the reverse order, so
+  a draw reads the stream of another nonce, and the first and the last
+  noise polynomial of each three change places (FIPS 203 Algorithm 13
+  draws each from its own nonce). The keys and the ciphertexts differ from
+  the calls under 0, which bin/mlkem_hw_equiv_test compares under the
+  SHA-3 bit and under the EOR3 bit alone.
+
+--- old
+        source->input[k][32] = (uint8_t)(nonce + of);
+--- new
+        source->input[k][32] = (uint8_t)(nonce + streams - 1 - of);

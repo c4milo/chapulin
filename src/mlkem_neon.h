@@ -9,10 +9,13 @@
 //
 // The matrix comes from the seed rho, which the encapsulation key carries in the clear, and
 // from two indices, so the three streams are public. keccak_neon.h states why its matrix entries
-// take public input alone.
+// take public input alone. The header also gives mlkem_noise.h's noise source its entry on secret
+// input, mlk_shake256_neon, which squeezes three PRF streams of K-PKE at once on
+// keccak_neon_shake256 and wipes what the secret leaves (docs/decisions.md 357).
 #ifndef CH_MLKEM_NEON_H
 #define CH_MLKEM_NEON_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "keccak_neon.h"
@@ -37,6 +40,25 @@ void mlk_sample_x3_neon(mlk_poly e[MLK_NEON_ENTRIES], const uint8_t seed[32], un
 static inline int mlk_neon_runs(uint32_t cpu) {
     return keccak_neon_runs_x3(cpu);
 }
+
+// The PRF streams of K-PKE's noise that one call of mlk_shake256_neon squeezes at most: one to a
+// Keccak state.
+#define MLK_NEON_STREAMS KECCAK_NEON_STREAMS
+
+// Whether a session of this value draws its noise three streams at a time on mlk_shake256_neon:
+// keccak_neon_runs_x3, as for the matrix, in an object that gcc or clang compiled. The streams
+// are secret. Under CH_CPU_CONSTANT_TIME_SHA3 the pair runs on the four SHA-3 instructions, and
+// under CH_CPU_CONSTANT_TIME_EOR3 alone on EOR3 and plain NEON, so each bit states the timing of
+// every instruction a secret meets (docs/decisions.md 347 and 357).
+static inline int mlk_noise_streams_run(uint32_t cpu) {
+    return keccak_neon_runs_x3(cpu);
+}
+
+// keccak_neon_shake256, which wipes the states, the stack below it and the vector registers
+// before it returns, for mlkem_noise.h's noise source: mlkem.c alone calls it. Its contract is
+// keccak_neon.h's, with n the bytes of each input.
+void mlk_shake256_neon(uint32_t cpu, uint8_t *const out[MLK_NEON_STREAMS], size_t blocks,
+                       const uint8_t *const in[MLK_NEON_STREAMS], size_t n);
 
 #endif // CH_CPU_RUNTIME && __aarch64__
 

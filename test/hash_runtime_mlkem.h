@@ -13,7 +13,10 @@
 // counts with that run's, as check_row does. It requires calls on the path names_sha3 names, none
 // on the other path, and none on SHA-256 or SHA-512. It also requires one three of streams for each
 // row of each of the three matrices, three permutations of the three states or more for each, and
-// no pair of streams, under such a value, and no call into keccak_neon.c under any other. The
+// no pair of streams, under such a value, and no call into keccak_neon.c under any other. Under
+// such a value the noise of each of the three calls goes to keccak_neon_shake256 twice, one three
+// of nonces at a time, with one permutation a call, on EOR3 and plain NEON under the EOR3 bit alone
+// (docs/decisions.md 357). The
 // binary links test/keccak_neon_count.c in keccak_neon.c's place, so those permutations run on the
 // plain form, and no SHA-3 instruction runs. test/hash_runtime_test.c runs the row under the EOR3
 // bit too, which its 256 values do not hold.
@@ -46,22 +49,35 @@ static int names_x3(uint32_t cpu) {
     return (cpu & (CH_CPU_CONSTANT_TIME_SHA3 | CH_CPU_CONSTANT_TIME_EOR3)) != 0;
 }
 
+// The calls of keccak_neon_shake256 that the three calls make for their noise under a value that
+// names the three states: ML-KEM-768's key generation draws 6 nonces, two threes, and its
+// encapsulation and its decapsulation 7 each, two threes and one nonce on one state.
+#define NOISE_CALLS 6UL
+_Static_assert(MLKEM_K == MLKEM_RANK_768, "NOISE_CALLS counts ML-KEM-768's draws");
+
 // The calls into keccak_neon.c since the last reset: one three of streams for each row of the
 // matrices of a key generation, an encapsulation and a decapsulation under a value that names the
-// three states, each of at least three blocks, and nothing else.
+// three states, each of at least three blocks, NOISE_CALLS calls of keccak_neon_shake256, and
+// nothing else.
 static int x3_calls_ok(uint32_t cpu) {
     const keccak_neon_calls *got = &keccak_neon_counted;
     unsigned long starts = names_x3(cpu) ? 3UL * MLKEM_K : 0;
+    unsigned long streams = names_x3(cpu) ? NOISE_CALLS : 0;
     // The matrix is public, so it runs on the four SHA-3 instructions under either bit, and never
-    // on the form of EOR3 and plain NEON that the secret streams take (docs/decisions.md 347).
+    // on the form of EOR3 and plain NEON that the secret streams take (docs/decisions.md 347). The
+    // noise runs on that form under the EOR3 bit alone, one permutation a call.
+    unsigned long eor3 = (cpu & CH_CPU_CONSTANT_TIME_SHA3) != 0 ? 0 : streams;
     int ok = got->starts_x3 == starts && got->x3 >= 3 * starts && (starts != 0 || got->x3 == 0) &&
-             got->x3_eor3 == 0 && got->starts == 0 && got->plain == 0 && got->sha3 == 0;
+             got->shake256 == streams && got->x3_eor3 == eor3 && got->starts == 0 &&
+             got->plain == 0 && got->sha3 == 0;
     if (!ok) {
         (void)fprintf(stderr,
                       "hash runtime: ML-KEM-768 under ch_cfg.cpu 0x%x started %lu threes of "
                       "streams, not %lu, ran %lu permutations of three states on the SHA-3 "
-                      "instructions and %lu on EOR3 and plain NEON, and started %lu pairs\n",
-                      (unsigned)cpu, got->starts_x3, starts, got->x3, got->x3_eor3, got->starts);
+                      "instructions and %lu on EOR3 and plain NEON, not %lu, started %lu pairs, "
+                      "and squeezed %lu threes of noise streams, not %lu\n",
+                      (unsigned)cpu, got->starts_x3, starts, got->x3, got->x3_eor3, eor3,
+                      got->starts, got->shake256, streams);
     }
     return ok;
 }

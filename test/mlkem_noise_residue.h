@@ -6,7 +6,10 @@
 // generation or encryption. Each stream is the first block of SHAKE256(seed || nonce), and the
 // seed is sigma or the coins r. The source wipes its four inputs after each call, and the streams
 // after the last draw. mlkem.c's own source squeezes one stream at a time in mlk_noise, on the
-// path the value names, and wipes the stream and the sponge after each.
+// path the value names, and wipes the stream and the sponge after each. In an arm64 host object,
+// under a value that names the three Keccak states, its source squeezes up to three streams at a
+// time with keccak_neon_shake256 into an array in the same frame, and wipes the streams and their
+// inputs after the last draw (docs/decisions.md 357).
 //
 // Before the include, a binary may define two names:
 //

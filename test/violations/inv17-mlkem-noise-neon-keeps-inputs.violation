@@ -1,0 +1,15 @@
+invariant: INV-17
+file: src/mlkem_noise.h
+catches: test/docker-aes-runtime-qemu.sh keccak
+reason: An arm64 host object's mlk_noise_end wipes the three PRF streams
+  alone, so the dead frame of K-PKE's key generation or encryption keeps
+  the inputs of the last refill, each the secret seed sigma or the coins
+  and a nonce. The seed gives every noise polynomial back.
+  bin/mlkem_hw_equiv_test, as clang builds it, searches the stack below
+  the three calls for each 8-byte word of the seed at every byte offset
+  (test/mlkem_noise_residue.h, docs/decisions.md 357).
+
+--- old
+    ct_wipe(source, sizeof *source);
+--- new
+    ct_wipe(source->stream, sizeof source->stream);

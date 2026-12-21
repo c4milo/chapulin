@@ -1,0 +1,14 @@
+invariant: INV-69
+file: src/mlkem_neon.c
+catches: test/docker-aes-runtime-qemu.sh keccak
+reason: mlk_shake256_neon hands keccak_neon_shake256 the SHA-3 bit beside
+  the session's value, so under CH_CPU_CONSTANT_TIME_EOR3 alone the noise
+  streams run RAX1, XAR and BCAX, whose timing that bit does not state
+  (docs/decisions.md 244, 347 and 357). The streams are the same.
+  bin/mlkem_hw_equiv_test, as clang builds it, counts the permutations on
+  EOR3 and plain NEON, one for each call under the EOR3 bit alone.
+
+--- old
+    keccak_neon_shake256(cpu, out, blocks, in, n);
+--- new
+    keccak_neon_shake256(cpu | CH_CPU_CONSTANT_TIME_SHA3, out, blocks, in, n);
