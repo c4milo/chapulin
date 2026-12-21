@@ -1,7 +1,9 @@
 // The error queue. Each thread has one: a call that fails writes one or
 // more error codes to the queue of the thread it ran on, and the program
 // reads them with ERR_get_error. The queue holds ERR_NUM_ERRORS codes and
-// drops the oldest for a newer one. It allocates nothing.
+// drops the oldest for a newer one. It allocates nothing. It copies the
+// text that ERR_print_errors_fp writes after a code, a file's path among
+// them, up to 255 bytes. So a program may free or reuse the path first.
 //
 // A code packs a library number and a reason, as OpenSSL 3 packs them: a
 // system error is ERR_SYSTEM_FLAG with errno below it, and any other code

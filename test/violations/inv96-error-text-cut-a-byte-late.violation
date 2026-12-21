@@ -1,0 +1,10 @@
+invariant: INV-96
+file: openssl/error_queue.c
+catches: test/openssl-api-check.sh
+reason: A path of 256 bytes or more fills the whole room, and its terminator
+  goes in the slot behind it.
+
+--- old
+    size_t len = detail != NULL ? strnlen(detail, sizeof entry->detail - 1) : 0;
+--- new
+    size_t len = detail != NULL ? strnlen(detail, sizeof entry->detail) : 0;

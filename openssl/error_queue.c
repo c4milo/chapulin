@@ -1,5 +1,8 @@
 // One error queue for each thread: a ring of ERRQ_ENTRIES codes in
-// thread-local storage, which holds no pointer the layer must free.
+// thread-local storage. An entry holds its text itself, so the ring
+// points to no memory that the layer must free or that a program can
+// (INV-96). A code that leaves the ring leaves its text in the slot, and
+// the next code of that slot writes over it.
 // Contract in openssl/err.h and error_queue.h.
 #include "error_queue.h"
 
@@ -10,11 +13,21 @@
 
 typedef struct {
     unsigned long code;
-    const char *file;
-    const char *detail;
+    const char *file; // __FILE__ of the call that put the code
     int line;
-    int marks; // how many times ERR_set_mark marked this code
+    int marks;                    // how many times ERR_set_mark marked this code
+    char detail[ERRQ_DETAIL_CAP]; // the entry's own copy, empty for no text
 } errq_entry;
+
+// Copies detail into entry, cut to the room. No call here sets errno,
+// which a program may read after the call that failed.
+static void detail_copy(errq_entry *entry, const char *detail) {
+    size_t len = detail != NULL ? strnlen(detail, sizeof entry->detail - 1) : 0;
+    if (len > 0) {
+        memcpy(entry->detail, detail, len);
+    }
+    entry->detail[len] = '\0';
+}
 
 typedef struct {
     errq_entry entries[ERRQ_ENTRIES];
@@ -33,7 +46,7 @@ static void put(unsigned long code, const char *file, int line, const char *deta
     entry->code = code;
     entry->file = file;
     entry->line = line;
-    entry->detail = detail;
+    detail_copy(entry, detail);
     entry->marks = 0;
     errq.count++;
 }
@@ -200,9 +213,8 @@ static void write_entry(const errq_entry *entry, int (*cb)(const char *, size_t,
     char text[256];
     char line[512];
     ERR_error_string_n(entry->code, text, sizeof text);
-    int n =
-        snprintf(line, sizeof line, "%s:%s:%d:%s\n", text, entry->file != NULL ? entry->file : "",
-                 entry->line, entry->detail != NULL ? entry->detail : "");
+    int n = snprintf(line, sizeof line, "%s:%s:%d:%s\n", text,
+                     entry->file != NULL ? entry->file : "", entry->line, entry->detail);
     if (n > 0) {
         size_t line_len = (size_t)n < sizeof line ? (size_t)n : sizeof line - 1;
         (void)cb(line, line_len, u);

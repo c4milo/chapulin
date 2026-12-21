@@ -156,7 +156,7 @@ void failure_alert(SSL *s, uint8_t alert) {
 }
 
 int failure_refuse(SSL *s, int reason, const char *detail) {
-    ERRQ_PUT(ERR_LIB_SSL, reason, detail);
+    ERRQ_PUT_TEXT(ERR_LIB_SSL, reason, detail);
     return mark_failed(s);
 }
 
@@ -194,9 +194,9 @@ int failure_record(SSL *s, int rc) {
         // The peer's fatal alert: OpenSSL's reason is 1000 above its description.
         ERRQ_PUT(ERR_LIB_SSL, 1000 + received, "the peer sent this fatal alert");
     } else if (reason != 0) {
-        ERRQ_PUT(ERR_LIB_SSL, reason, detail_of_alert(sent));
+        ERRQ_PUT_TEXT(ERR_LIB_SSL, reason, detail_of_alert(sent));
     } else {
-        ERRQ_PUT(ERR_LIB_SSL, reason_of_result(s, rc), ch_result_text(rc));
+        ERRQ_PUT_TEXT(ERR_LIB_SSL, reason_of_result(s, rc), ch_result_text(rc));
     }
     // A client whose handshake failed holds a failed verdict already. The
     // alert names a nearer one where it judges the peer's certificate,
@@ -218,9 +218,9 @@ int failure_transport(SSL *s, int moved) {
     if (moved == TRANSPORT_END) {
         // An input that ends before the peer's close_notify: somebody may
         // have cut the connection (RFC 9846 §6.1).
-        ERRQ_PUT(ERR_LIB_SSL, SSL_R_UNEXPECTED_EOF_WHILE_READING,
-                 handshake ? "the input ended inside the handshake"
-                           : "the input ended with no close_notify");
+        ERRQ_PUT_TEXT(ERR_LIB_SSL, SSL_R_UNEXPECTED_EOF_WHILE_READING,
+                      handshake ? "the input ended inside the handshake"
+                                : "the input ended with no close_notify");
         s->last_error = SSL_ERROR_SSL;
     }
     return -1;

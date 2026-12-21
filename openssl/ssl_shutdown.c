@@ -5,7 +5,7 @@
 #include "error_queue.h"
 
 static int shutdown_error(SSL *s, int reason, const char *detail) {
-    ERRQ_PUT(ERR_LIB_SSL, reason, detail);
+    ERRQ_PUT_TEXT(ERR_LIB_SSL, reason, detail);
     s->last_error = SSL_ERROR_SSL;
     return -1;
 }

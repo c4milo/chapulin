@@ -27226,3 +27226,28 @@ does nothing more.
       then describe old code, and no check would fail. A lint of ranges alone, against the file in
       the working tree: on these docs it failed 74 citations and passed about 580 that named
       changed text.
+
+342. **The OpenSSL API's error queue copies each text into the entry.** An entry held the address of
+     its text, and the contract asked each call for a constant string. `host_read_file` passed the
+     path that the program gave. A program that freed the path before `ERR_print_errors_fp` then
+     printed up to about 500 bytes of whatever lay there, or crashed. OpenSSL copies its error
+     data, so a program written for OpenSSL may free the path first.
+
+    - **Where it was.** The 12 public calls that read a file of roots, lists, certificates or
+      keys. `SSL_CTX_set_default_verify_paths` and `X509_STORE_set_default_paths` are two of them:
+      they passed the string that `getenv` gave. On 2026-12-21 one call of 257 passed a program's
+      memory. No other object of the layer kept such an address, but where OpenSSL's API says so,
+      as for `BIO_new_mem_buf`.
+    - **The copy.** An entry holds 256 bytes, with the terminator, and cuts a longer text. The
+      longest text of the layer has 157 bytes. The ring takes 4,496 bytes of each thread's storage,
+      where it took 528. It allocates nothing, and the copy runs only where a call failed.
+    - **The literal check.** The copy alone makes a wrong call safe. The check makes it visible:
+      `ERRQ_PUT` and `ERRQ_PUT_SYSTEM` take a literal or NULL, and refuse any other text at
+      compile time. So a path, a password or a peer's bytes enter the queue only through a macro
+      whose name says so. 11 calls use one: a path, and texts that the layer picks from its own
+      literals. INV-96 holds both rules.
+    - **Not chosen.** A static text in place of the path: the program would no longer print which
+      file it could not open. A copy from the layer's allocator, as OpenSSL makes: it can fail in
+      the call that reports a failure, and a thread that ends would leak it. A string constant by
+      its address and a copy of any other text: each such call would then rest on review. The
+      check as `"" detail`, which needs no compiler builtin: it refuses NULL, which 98 calls pass.

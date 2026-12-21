@@ -251,7 +251,7 @@ static int text_put_name(text_writer *w, const X509_NAME *name, int indent, cons
 }
 
 static int refused(const char *detail) {
-    ERRQ_PUT(ERR_LIB_X509, ERR_R_UNSUPPORTED, detail);
+    ERRQ_PUT_TEXT(ERR_LIB_X509, ERR_R_UNSUPPORTED, detail);
     return -1;
 }
 

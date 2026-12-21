@@ -552,6 +552,12 @@ in one call.
 buffers, which hold the plaintext of the last records, under `SSL_OP_CLEANSE_PLAINTEXT`, as
 OpenSSL does.
 
+The error queue allocates nothing. Each thread's queue is 4,496 bytes of thread-local storage: 16
+codes, each with its own copy of the text that `ERR_print_errors_fp` writes after it. For a file
+that a call could not open, that text is the path. So a program may free or reuse the path before
+it prints the queue, as it may with OpenSSL. The queue keeps the first 255 bytes of a longer path
+([INV-96](invariants.md), [decision 342](decisions.md)).
+
 ## Input and output
 
 chapulin does no input or output. Every byte enters or leaves the layer through a BIO.
@@ -1838,6 +1844,8 @@ What the columns say:
   `OPENSSL_NO_DEPRECATED` there, or at a level above the line.
 - [INV-82](invariants.md) states the rule of the refusals, and `test/violations/inv82-*` hold a
   mutant for each one.
+- `check-openssl-api` also compiles `test/openssl_api_error_constant.c` five ways, for the texts
+  that the error queue's macros refuse ([INV-96](invariants.md)).
 - `make san-check` runs `san-openssl-api`: the same test at both lines, with every source of the
   layer under the address and undefined-behavior sanitizers. The leak check there requires each
   block to come back too.

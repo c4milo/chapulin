@@ -9784,3 +9784,43 @@ last `ROLE=server` stub, as the entry said it would.
   `ch_pubkey_from_pem`'s peak in the prose, where the CSV holds 640, and
   `make lint-bench-numbers` fails.
 - See [decisions: Memory and runtime](decisions.md#memory-and-runtime).
+
+### INV-96 — the OpenSSL API's error queue holds no address of a program's
+
+- **Claim.** The text that `ERR_print_errors_fp`, `ERR_print_errors` and
+  `ERR_print_errors_cb` write after a code lies in the queue itself
+  (docs/decisions.md 342). A program may write over a file's path, or
+  free it, as soon as the load that failed returns. No print then reads
+  those bytes. Each code prints the text it was put with, or none.
+- **Mechanism.** `detail_copy` in `openssl/error_queue.c` copies each
+  text into the entry's own room of `ERRQ_DETAIL_CAP` bytes, 256 with
+  the terminator, and cuts a longer one. The room is part of the
+  thread's ring, so the layer frees nothing. The next code of a slot
+  writes over the text there. An entry keeps one address, `__FILE__` of
+  the call that put the code, because `ERR_get_error_line` gives it to
+  the program. `ERRQ_PUT` and `ERRQ_PUT_SYSTEM` in
+  `openssl/error_queue.h` take a string literal that the room holds, or
+  NULL, and any other text there is a compile error. A call that passes
+  another text names `ERRQ_PUT_TEXT` or `ERRQ_PUT_SYSTEM_TEXT`, so a
+  search for those two names finds every such call.
+- **Check.** *type system + test.* `openssl-api-check` compiles
+  `test/openssl_api_error_constant.c` five ways: once as it stands, and
+  once for each of four texts that the macros must refuse.
+  `test/openssl_api_error_text_tests.h` gives a missing path to each
+  public call that opens a file or a directory. It writes over the path
+  or frees it, and then prints the queue through each of the three
+  calls. It also holds a full queue, a queue cut back to a mark, a code
+  with no text, and paths of 255 and 256 bytes. `make san-check` runs
+  the same tests under the address sanitizer, which stops at a read of a
+  path that was freed.
+- **Violation.** A PR stores a text by its address again, or takes the
+  literal check out of a macro. Seven mutants do so, and
+  `test/openssl-api-check.sh` fails on each:
+  `inv96-error-text-kept-by-address`,
+  `inv96-error-text-one-room-for-every-code`,
+  `inv96-error-text-of-a-dropped-code-stays`,
+  `inv96-error-text-cut-a-byte-late`,
+  `inv96-error-macro-takes-any-text`,
+  `inv96-error-system-macro-unchecked` and
+  `inv96-error-macro-text-longer-than-the-room`.
+- See [decisions: Memory and runtime](decisions.md#memory-and-runtime).
