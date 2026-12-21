@@ -594,6 +594,15 @@ The cost is that the two roles read differently: the client pulls, the
 server pushes. The certificate chain is what forces it, and a reader who
 asks why should find that here rather than infer it.
 
+**A discard of the 1-RTT level before the client's Finished is final.** The
+server derives the 1-RTT keys with its flight and reports the write
+direction there. It reports the read direction when the client's Finished
+verifies, and that step derives no key. A caller may call
+`ch_quic_discard(q, CH_LEVEL_APPLICATION)` between the two. The handshake
+then still completes, and the session reports no read direction. Both 1-RTT
+bits of `levels_ready` stay clear, and `ch_quic_open`, `ch_quic_seal` and
+`ch_quic_key_update` return `CH_EINVAL` (INV-81).
+
 **The server reuses the `ch_quic_` names.** `ROLE` and `TRANSPORT` are one
 value per build, so a server build compiles one driver and a client build
 the other; `tls.h` already shares `ch_read`, `ch_write` and `ch_close`

@@ -1,0 +1,13 @@
+invariant: INV-81
+file: src/quic_packet.c
+catches: quic_loop_test
+reason: a 1-RTT packet that selects the current receive set opens while the
+  session does not hold it. ch_quic_discard of the Application level wipes
+  that slot to zero bytes, and anyone can seal under zero bytes.
+  test/quic_loop_discard.h sets the read bit over the wiped sets, seals a
+  packet for each slot and requires ch_quic_open to discard all three.
+
+--- old
+        (set_in_use(CH_QUIC_KEY_CURRENT, selected) & (installed >> CH_QUIC_KEY_CURRENT)) |
+--- new
+        (set_in_use(CH_QUIC_KEY_CURRENT, selected) & 1U) |

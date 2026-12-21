@@ -114,11 +114,13 @@ typedef struct ch_quic_priv {
     // The Key Phase bit the current 1-RTT send set carries, 0 or 1 (RFC 9001 §6.1,
     // rfc9001.txt:1615-1616). ch_quic_key_phase reports it and ch_quic_key_update toggles it.
     uint8_t key_phase;
-    // 1 while app_rx[CH_QUIC_KEY_PREVIOUS] holds a set that ch_quic_key_update moved there, and 0
-    // before the first update, after ch_quic_drop_previous_keys, and after a discard, a failure or
-    // a close. An all-zero set is a key like any other to the AEAD, so a packet that selects the
-    // previous set while this is 0 is discarded, never opened under zero bytes (INV-81).
-    uint8_t previous_installed;
+    // Which slots of app_rx hold a set derived from a traffic secret, one QUIC_KEY_SET_BIT a slot.
+    // The step that derives the current and the next set writes both bits, and ch_quic_key_update
+    // adds the previous set's when it moves a set there. ch_quic_drop_previous_keys clears that
+    // one, and a discard, a failure and a close clear all three. An all-zero set is a key like any
+    // other to the AEAD, so a packet that selects a slot whose bit is clear is discarded, never
+    // opened under zero bytes (INV-81).
+    uint8_t app_rx_installed;
     // The QUIC transport error code a step or an entry wrote, and 0 when none did. Only quic_fail
     // and the steps that owe 0x0a write it, and ch_quic_error_code states the one rule that turns
     // this field, q->alert and q->t.state into the answer a caller puts in CONNECTION_CLOSE.

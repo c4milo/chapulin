@@ -149,6 +149,8 @@ static void level_ready(void *io, uint8_t level, uint8_t direction) {
     if (level == CH_LEVEL_APPLICATION && direction == CH_KEY_READ) {
         __CPROVER_assert(q.t.state == CH_ST_CONNECTED,
                          "ready: 1-RTT read once the client Finished verified");
+        __CPROVER_assert((q.app_rx_installed & QUIC_KEY_SET_BIT(CH_QUIC_KEY_CURRENT)) != 0,
+                         "ready: 1-RTT read only under a receive set the session holds (INV-81)");
         app_read_announced++;
     }
 }
@@ -215,6 +217,7 @@ static void havoc_session(void) {
     q.step = nondet_u8();
     q.rx_level = nondet_u8();
     q.levels_ready = nondet_u8();
+    q.app_rx_installed = nondet_u8() & (QUIC_KEY_SET_BIT(CH_QUIC_KEY_SETS) - 1);
     q.hs.alert = nondet_u8();
     q.hs.level = nondet_u8();
     fill_nondet(buf, sizeof buf);
@@ -260,6 +263,8 @@ static void prove_advance(void) {
     __CPROVER_assume(q.t.pt_len - q.t.pt_off >= 4); // what drive checked
     __CPROVER_assume(quic_version_derived(q.t.quic_negotiated_version));
     uint8_t was_step = q.step;
+    uint8_t was_ready = q.levels_ready;
+    uint8_t was_installed = q.app_rx_installed;
     uint32_t was_version = q.t.quic_negotiated_version;
     chosen = 0;
     hello_params = -1;
@@ -308,6 +313,17 @@ static void prove_advance(void) {
         __CPROVER_assert(q.step == SQ_STEP_COMPLETE && q.t.state == CH_ST_CONNECTED &&
                              q.rx_level == CH_LEVEL_APPLICATION,
                          "the client Finished ends the handshake");
+        // INV-81: the step derives no key, so it sets the read bit only
+        // where the session held the current set before it, and it never
+        // sets the write bit.
+        uint8_t set_bits = (uint8_t)(q.levels_ready & (uint8_t)~was_ready);
+        __CPROVER_assert(q.app_rx_installed == was_installed,
+                         "the client Finished installs no 1-RTT receive set");
+        __CPROVER_assert((set_bits & CH_QUIC_LEVEL_BIT(CH_LEVEL_APPLICATION, CH_KEY_WRITE)) == 0,
+                         "the client Finished sets no 1-RTT write bit");
+        __CPROVER_assert((set_bits & CH_QUIC_LEVEL_BIT(CH_LEVEL_APPLICATION, CH_KEY_READ)) == 0 ||
+                             (was_installed & QUIC_KEY_SET_BIT(CH_QUIC_KEY_CURRENT)) != 0,
+                         "a discarded 1-RTT level stays without its read bit");
         __CPROVER_assert(q.hs.t == &q.t && zero_bytes(q.hs.c_hs, sizeof q.hs.c_hs) &&
                              zero_bytes(q.hs.s_hs, sizeof q.hs.s_hs),
                          "with the handshake state wiped and the back pointer set");

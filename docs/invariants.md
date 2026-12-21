@@ -2384,36 +2384,64 @@ last `ROLE=server` stub, as the entry said it would.
 ### INV-81 — a 1-RTT packet opens under no key set the session does not hold
 
 - **Claim.** On a `TRANSPORT=quic-nonblocking` session, `ch_quic_open`
-  opens no 1-RTT packet under `app_rx[CH_QUIC_KEY_PREVIOUS]` unless
-  `ch_quic_key_update` moved a set there and nothing has wiped it since.
-  Before the first key update, after `ch_quic_drop_previous_keys`, and
-  after a discard of the level, a failure or a close, that slot holds zero
-  bytes. The AEAD takes zero bytes as a key, so anyone can seal a packet
-  under it. A packet that selects the slot then is a discard, counted in
-  `open_failures`, and its body is wiped, whatever its tag says.
-- **Mechanism.** `ch_quic_priv.previous_installed` says whether the slot
-  holds a set. `quic_key_update` writes 1 when it moves the current set
-  there. `quic_drop_previous_keys`, `quic_discard` and `quic_fail.c`'s wipe
-  write 0 after each wipe of the slot. `quic_packet_open_application` takes
-  the flag and builds a mask from it and from the selected set. It runs the
-  AEAD either way, so the time a packet takes shows nothing of which set it
+  opens no 1-RTT packet under a slot of `app_rx` unless a set derived from
+  a traffic secret is there. The previous slot is empty before the first
+  key update and after `ch_quic_drop_previous_keys`. All three are empty
+  before the 1-RTT keys exist, and after a discard of the level, a failure
+  or a close. An empty slot holds zero bytes. The AEAD takes zero bytes as
+  a key, so anyone can seal a packet under it. A packet that selects an
+  empty slot is a discard, counted in `open_failures`, and its body is
+  wiped, whatever its tag says. No handshake step sets a 1-RTT bit of
+  `levels_ready` over empty slots. A server whose caller discards the level
+  between the flight and the client's Finished completes its handshake with
+  both bits clear, so `ch_quic_open`, `ch_quic_seal` and
+  `ch_quic_key_update` return `CH_EINVAL`.
+- **Mechanism.** `ch_quic_priv.app_rx_installed` holds one bit for each
+  slot, `QUIC_KEY_SET_BIT`. `install_application_keys` writes the bits of
+  the current and the next set in the step that derives them.
+  `quic_key_update` sets the previous set's bit when it moves the current
+  set there. `quic_drop_previous_keys` clears that bit after its wipe, and
+  `quic_discard` and `quic_fail.c`'s wipe write 0 after theirs. The server
+  derives the 1-RTT keys with its flight and reports the read direction
+  when the client's Finished verifies. That step derives nothing, so it
+  reports the direction only where `application_read_keys_held` reads the
+  current set's bit. `quic_packet_open_application` takes the bits and
+  builds a mask from them and from the selected set. It runs the AEAD
+  either way, so the time a packet takes shows nothing of which set it
   selected (RFC 9001 §9.5), and the one branch reads the combined verdict.
-- **Check.** *semgrep-structural*: `inv-81-previous-set-wipe-clears-flag`,
-  `inv-81-previous-set-move-sets-flag` and `inv-81-open-reads-session-flag`.
-  `proof/quic_packet_harness.c` proves that no open under
-  `previous_installed` 0 reports `CH_QUIC_KEY_PREVIOUS`.
+  No step compares key bytes.
+- **Check.** *semgrep-structural*: `inv-81-receive-set-wipe-clears-bits`,
+  `inv-81-previous-set-move-sets-bit`,
+  `inv-81-server-read-announce-guarded` and
+  `inv-81-open-reads-session-bits`. `proof/quic_packet_harness.c` proves
+  that no open reports a set whose bit is clear.
+  `proof/srv_quic_harness.c` proves that the client's Finished sets the
+  read bit only where the current set was held before it.
   `bin/quic_loop_test` runs `test/quic_loop_previous.h`: a packet under 32
   zero key bytes and a zero IV is a discard before any key update, and
-  after an update and a drop, and opens when the flag says 1. A packet the
-  peer sealed before an update opens under the kept set and is a discard
-  once the set is dropped.
-- **Violation.** A PR opens a packet under the absent set,
-  `inv81-quic-previous-absent-opens`. A PR leaves the flag at 1 after a
-  drop, `inv81-quic-previous-installed-never-cleared`. A PR never sets it,
-  so a delayed packet is a discard, `inv81-quic-previous-never-installed`.
-  `bin/quic_loop_test` catches each. A PR wipes the sets on a failure and
-  keeps the flag, `inv81-quic-fail-keeps-previous-flag`, and
-  `test/lint-invariants.sh` catches it.
+  after an update and a drop, and opens when the slot's bit is set. A
+  packet the peer sealed before an update opens under the kept set and is a
+  discard once the set is dropped. It also runs `test/quic_loop_discard.h`,
+  which discards the level before the flight, between the flight and the
+  client's Finished, and after the handshake. A packet under zero bytes is
+  a discard for each of the three slots, with the read bit set over the
+  wiped sets as well. A packet that selects a slot opens under each value of
+  the three bits that holds the slot's bit, and under no other.
+  `bin/quic_loop_webpki` runs that file under a public chain, and
+  `bin/quic_loop_aes` under each cipher suite.
+- **Violation.** A PR opens a packet under an empty slot,
+  `inv81-quic-previous-absent-opens`, `inv81-quic-current-absent-opens` and
+  `inv81-quic-next-absent-opens`, or judges one slot by another's bit,
+  `inv81-quic-next-reads-current-bit`. A PR reports 1-RTT read at the client's
+  Finished whether or not the session holds the set,
+  `inv81-srv-quic-finished-restores-read`. A PR leaves the bits set after a
+  discard, `inv81-quic-discard-keeps-installed-bits`, or the previous set's
+  after a drop, `inv81-quic-previous-bit-never-cleared`. A PR never sets
+  that bit, so a delayed packet is a discard,
+  `inv81-quic-previous-bit-never-set`. `bin/quic_loop_test` catches each. A
+  PR wipes the sets on a failure and keeps the bits,
+  `inv81-quic-fail-keeps-installed-bits`, and `test/lint-invariants.sh`
+  catches it.
 
 ### INV-41 — a host object's RSA arithmetic wraps no sum and gives the portable code's answers
 

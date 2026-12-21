@@ -100,6 +100,12 @@ typedef struct {
 #endif
 } quic_receive_keys;
 
+// The bit of ch_quic's app_rx_installed for one of the three receive sets,
+// named by CH_QUIC_KEY_PREVIOUS, CH_QUIC_KEY_CURRENT or CH_QUIC_KEY_NEXT.
+// The argument is always one of those names and never the set that a packet
+// selects, which is secret, so the shift is by a public amount.
+#define QUIC_KEY_SET_BIT(set) ((uint8_t)(1U << (set)))
+
 // The header protection key of RFC 9001 §5.1, derived under the label
 // "quic hp", or "quicv2 hp" in QUIC version 2, one per direction per
 // encryption level. It is a type of

@@ -5,6 +5,15 @@
 #ifndef CH_TEST_QUIC_LOOP_RAW_H
 #define CH_TEST_QUIC_LOOP_RAW_H
 
+// test/quic_loop_discard.h's rows under a pinned key.
+static void test_raw_discard(void) {
+    ch_cfg scfg;
+    ch_cfg ccfg;
+    server_config(&scfg);
+    pinned_client_config(&ccfg, &server_alpn[0]);
+    check_application_discard(&ccfg, &scfg);
+}
+
 static void test_raw_resumption(void) {
     ch_cfg scfg;
     ch_cfg ccfg;

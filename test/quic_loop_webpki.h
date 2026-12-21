@@ -233,3 +233,12 @@ static void test_webpki_resumption(void) {
 }
 
 #endif
+
+// quic_loop_discard.h's rows under a chain the client verified.
+static void test_webpki_discard(void) {
+    ch_cfg scfg;
+    ch_cfg ccfg;
+    webpki_server(&scfg, ticket_key);
+    webpki_client(&ccfg, webpki_corpus_anchors_root_p384, "s3.example.test");
+    check_application_discard(&ccfg, &scfg);
+}

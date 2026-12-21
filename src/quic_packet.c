@@ -433,12 +433,12 @@ int quic_packet_open_handshake(uint32_t cpu, const quic_keys *k, const quic_hp_k
 }
 
 int quic_packet_open_application(uint32_t cpu, const quic_receive_keys sets[CH_QUIC_KEY_SETS],
-                                 uint8_t previous_installed, const quic_hp_key *h,
-                                 uint8_t key_phase, uint8_t *pkt, size_t pkt_len, size_t pn_off,
-                                 uint64_t largest_pn, uint64_t current_phase_lowest_pn,
-                                 uint8_t *key_set, uint64_t *pn, size_t *pt_len) {
+                                 uint8_t installed, const quic_hp_key *h, uint8_t key_phase,
+                                 uint8_t *pkt, size_t pkt_len, size_t pn_off, uint64_t largest_pn,
+                                 uint64_t current_phase_lowest_pn, uint8_t *key_set, uint64_t *pn,
+                                 size_t *pt_len) {
     CH_ASSERT(sets != NULL);
-    CH_ASSERT(previous_installed <= 1);
+    CH_ASSERT(installed < QUIC_KEY_SET_BIT(CH_QUIC_KEY_SETS));
     CH_ASSERT(h != NULL);
     CH_ASSERT(pkt != NULL);
     CH_ASSERT(key_set != NULL);
@@ -456,26 +456,26 @@ int quic_packet_open_application(uint32_t cpu, const quic_receive_keys sets[CH_Q
     uint8_t packet_key_phase = (uint8_t)((pkt[0] & QUIC_KEY_PHASE_BIT) >> QUIC_KEY_PHASE_SHIFT);
     uint8_t selected =
         quic_key_set_select(key_phase, packet_key_phase, recovered, current_phase_lowest_pn);
-    // All ones when the packet selects a previous set the session does not
-    // hold: all zero bytes, a key anyone can seal under (INV-81). The AEAD
-    // still runs, so its time shows no set (§9.5, rfc9001.txt:2110-2112).
-    uint8_t absent =
-        (uint8_t)(set_in_use(CH_QUIC_KEY_PREVIOUS, selected) & (uint8_t)(previous_installed - 1U));
+    // Bit 0 is the selected set's bit of installed. It is 0 for a set the session does not hold:
+    // all zero bytes, a key anyone can seal under (INV-81). The AEAD runs either way (§9.5).
+    uint32_t held =
+        (set_in_use(CH_QUIC_KEY_PREVIOUS, selected) & installed) |
+        (set_in_use(CH_QUIC_KEY_CURRENT, selected) & (installed >> CH_QUIC_KEY_CURRENT)) |
+        (set_in_use(CH_QUIC_KEY_NEXT, selected) & (installed >> CH_QUIC_KEY_NEXT));
     quic_keys chosen;
     quic_keys_select(sets, selected, &chosen);
     size_t body_off = pn_off + pn_len;
     size_t opened_len = 0;
     int rc = open_payload(cpu, &chosen, pkt, pkt_len, body_off, recovered, &opened_len);
     ct_wipe(&chosen, sizeof chosen);
-    // One verdict, which the caller sees either way, read back from a volatile so that no
-    // compiler branches on absent apart from rc (docs/decisions.md 125).
-    volatile uint32_t verdict = (uint32_t)(rc == CH_OK) & (((uint32_t)absent & 1U) ^ 1U);
-    uint32_t accepted = verdict;
-    if (accepted == 0) {
+    // One verdict, which the caller sees either way. Two volatile reads keep every compiler from a
+    // branch on held apart from rc (docs/decisions.md 125).
+    volatile uint32_t opened = (uint32_t)(rc == CH_OK);
+    volatile uint32_t verdict = opened & held;
+    if (verdict == 0) {
         // §5.5's second MUST: a packet that appears to carry a key update and does not authenticate
         // changes nothing (rfc9001.txt:1369-1371), so key_set stays unwritten. Every discard wipes
-        // the body, so an open under an absent set leaves no plaintext; the length cannot wrap, as
-        // open_payload states.
+        // the body, opened or not. The length cannot wrap, as open_payload states.
         ct_wipe(pkt + body_off, pkt_len - body_off - AEAD_TAG);
         return CH_QUIC_DISCARD;
     }

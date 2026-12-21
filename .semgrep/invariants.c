@@ -320,43 +320,79 @@ void mlds_shake256_avx512(uint8_t *const out[8], size_t blocks, const uint8_t *c
     keccak_avx512_shake256_x8(out, blocks, in, n);
 }
 
-// inv-81's three rules over the 1-RTT receive sets.
+// inv-81's four rules over the 1-RTT receive sets.
 void quic_drop_previous_keys(ch_quic_priv *q) {
-    // ok: inv-81-previous-set-wipe-clears-flag
+    // ok: inv-81-receive-set-wipe-clears-bits
     ct_wipe(&q->app_rx[CH_QUIC_KEY_PREVIOUS], sizeof q->app_rx[CH_QUIC_KEY_PREVIOUS]);
-    q->previous_installed = 0;
+    q->app_rx_installed &= (uint8_t)~QUIC_KEY_SET_BIT(CH_QUIC_KEY_PREVIOUS);
 }
 
 void quic_drop_previous_keys_forgets(ch_quic_priv *q) {
-    // ruleid: inv-81-previous-set-wipe-clears-flag
+    // ruleid: inv-81-receive-set-wipe-clears-bits
     ct_wipe(&q->app_rx[CH_QUIC_KEY_PREVIOUS], sizeof q->app_rx[CH_QUIC_KEY_PREVIOUS]);
 }
 
+void quic_drop_previous_keys_clears_another(ch_quic_priv *q) {
+    // ruleid: inv-81-receive-set-wipe-clears-bits
+    ct_wipe(&q->app_rx[CH_QUIC_KEY_PREVIOUS], sizeof q->app_rx[CH_QUIC_KEY_PREVIOUS]);
+    q->app_rx_installed &= (uint8_t)~QUIC_KEY_SET_BIT(CH_QUIC_KEY_NEXT);
+}
+
+void quic_wipe_all(ch_quic_priv *q) {
+    // ok: inv-81-receive-set-wipe-clears-bits
+    ct_wipe(q->app_rx, sizeof q->app_rx);
+    q->app_rx_installed = 0;
+}
+
 void quic_wipe_all_forgets(ch_quic_priv *q) {
-    // ruleid: inv-81-previous-set-wipe-clears-flag
+    // ruleid: inv-81-receive-set-wipe-clears-bits
     ct_wipe(q->app_rx, sizeof q->app_rx);
     ct_wipe(&q->app_hp_rx, sizeof q->app_hp_rx);
 }
 
+void quic_wipe_all_clears_one(ch_quic_priv *q) {
+    // ruleid: inv-81-receive-set-wipe-clears-bits
+    ct_wipe(q->app_rx, sizeof q->app_rx);
+    q->app_rx_installed &= (uint8_t)~QUIC_KEY_SET_BIT(CH_QUIC_KEY_PREVIOUS);
+}
+
 int quic_key_update(ch_quic_priv *q) {
-    // ok: inv-81-previous-set-move-sets-flag
+    // ok: inv-81-previous-set-move-sets-bit
     q->app_rx[CH_QUIC_KEY_PREVIOUS] = q->app_rx[CH_QUIC_KEY_CURRENT];
-    q->previous_installed = 1;
+    q->app_rx_installed |= QUIC_KEY_SET_BIT(CH_QUIC_KEY_PREVIOUS);
     return 0;
 }
 
 int quic_key_update_forgets(ch_quic_priv *q) {
-    // ruleid: inv-81-previous-set-move-sets-flag
+    // ruleid: inv-81-previous-set-move-sets-bit
     q->app_rx[CH_QUIC_KEY_PREVIOUS] = q->app_rx[CH_QUIC_KEY_CURRENT];
     return 0;
 }
 
+void server_reports_read(ch_quic_priv *q) {
+    if (application_read_keys_held(q)) {
+        // ok: inv-81-server-read-announce-guarded
+        announce(q, CH_LEVEL_APPLICATION, CH_KEY_READ);
+    }
+}
+
+void step_installs_and_reports_read(ch_quic_priv *q) {
+    q->app_rx_installed = QUIC_KEY_SET_BIT(CH_QUIC_KEY_CURRENT);
+    // ok: inv-81-server-read-announce-guarded
+    announce(q, CH_LEVEL_APPLICATION, CH_KEY_READ);
+}
+
+void server_reports_read_unguarded(ch_quic_priv *q) {
+    // ruleid: inv-81-server-read-announce-guarded
+    announce(q, CH_LEVEL_APPLICATION, CH_KEY_READ);
+}
+
 int open_at_level(ch_quic_priv *q, uint8_t *pkt, size_t n, uint8_t *set, uint64_t *pn,
                   size_t *len) {
-    // ok: inv-81-open-reads-session-flag
-    (void)quic_packet_open_application(0, q->app_rx, q->previous_installed, &q->app_hp_rx, 0, pkt,
-                                       n, 1, 0, 0, set, pn, len);
-    // ruleid: inv-81-open-reads-session-flag
-    return quic_packet_open_application(0, q->app_rx, 1, &q->app_hp_rx, 0, pkt, n, 1, 0, 0, set, pn,
+    // ok: inv-81-open-reads-session-bits
+    (void)quic_packet_open_application(0, q->app_rx, q->app_rx_installed, &q->app_hp_rx, 0, pkt, n,
+                                       1, 0, 0, set, pn, len);
+    // ruleid: inv-81-open-reads-session-bits
+    return quic_packet_open_application(0, q->app_rx, 7, &q->app_hp_rx, 0, pkt, n, 1, 0, 0, set, pn,
                                         len);
 }

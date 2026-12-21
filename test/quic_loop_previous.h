@@ -23,6 +23,7 @@
 #define PREVIOUS_DELAYED_PN 6
 #define PREVIOUS_LOWEST_PN 10
 #define PREVIOUS_LARGEST_PN 9
+#define PREVIOUS_BIT QUIC_KEY_SET_BIT(CH_QUIC_KEY_PREVIOUS)
 
 static uint8_t delayed_packet[64];
 static size_t delayed_packet_len;
@@ -48,8 +49,8 @@ static size_t forge_previous_packet(const ch_quic_priv *to, uint8_t *pkt, size_t
 
 // The forged packet is a discard through ch_quic_open, counted as an
 // authentication failure, with its body wiped. The same bytes open under
-// the same three sets when previous_installed says 1, so the discard is
-// the flag's work and not a mistake in the forgery.
+// the same three sets when the previous set's bit is passed too, so the
+// discard is the bit's work and not a mistake in the forgery.
 static void check_forged_previous_discarded(ch_quic_priv *to, uint32_t version) {
     uint8_t pkt[64];
     uint8_t copy[64];
@@ -58,12 +59,14 @@ static void check_forged_previous_discarded(ch_quic_priv *to, uint32_t version) 
     uint8_t key_set = 0xff;
     uint64_t pn = 0;
     size_t pt_len = 0;
-    CHECK(quic_packet_open_application(CH_CFG_CPU(to->t.cfg), to->app_rx, 1, &to->app_hp_rx,
-                                       to->key_phase, copy, pkt_len, 1, PREVIOUS_LARGEST_PN,
-                                       PREVIOUS_LOWEST_PN, &key_set, &pn, &pt_len) == CH_OK);
+    uint8_t with_previous = to->app_rx_installed | PREVIOUS_BIT;
+    CHECK(quic_packet_open_application(CH_CFG_CPU(to->t.cfg), to->app_rx, with_previous,
+                                       &to->app_hp_rx, to->key_phase, copy, pkt_len, 1,
+                                       PREVIOUS_LARGEST_PN, PREVIOUS_LOWEST_PN, &key_set, &pn,
+                                       &pt_len) == CH_OK);
     CHECK(key_set == CH_QUIC_KEY_PREVIOUS && pn == PREVIOUS_FORGED_PN);
 
-    CHECK(to->previous_installed == 0);
+    CHECK((to->app_rx_installed & PREVIOUS_BIT) == 0);
     uint64_t failures_before = to->open_failures;
     key_set = 0xff;
     pn = 0;
@@ -97,7 +100,7 @@ static void check_delayed_previous(ch_quic_priv *to, uint32_t version) {
     uint8_t key_set = 0xff;
     uint64_t pn = 0;
     size_t pt_len = 0;
-    CHECK(to->previous_installed == 1);
+    CHECK((to->app_rx_installed & PREVIOUS_BIT) != 0);
     memcpy(pkt, delayed_packet, delayed_packet_len);
     CHECK(ch_quic_open(quic_public(to), CH_LEVEL_APPLICATION, version, pkt, delayed_packet_len, 1,
                        PREVIOUS_LARGEST_PN, PREVIOUS_LOWEST_PN, &key_set, &pn, &pt_len) == CH_OK);

@@ -988,7 +988,7 @@ TESTH := test/x509_fields_extensions.h test/x509_fields_extension_names.h test/x
          test/diff_webpki_chain.h test/diff_webpki_client_chain.h test/diff_webpki_pin.h test/diff_webpki_leaf_pin.h test/rxbuf_floor_tests.h \
          test/srv_message_tests.h test/srv_cookie_tests.h test/srv_ticket_tests.h test/srv_resume_tests.h test/srv_resume_issue_tests.h test/srv_flight_tests.h test/srv_alpn_tests.h test/webpki_loop_alpn.h test/webpki_loop_peer_chain.h test/srv_flight_suite_tests.h test/srv_flight_p256_tests.h \
          test/quic_token_tests.h test/quic_token_cpu_tests.h test/quic_retry_tests.h test/quic_version_tests.h test/srv_quic_version_tests.h test/srv_quic_retry_tests.h test/srv_quic_retry_count_tests.h test/srv_quic_retry_vectors.h \
-         test/quic_v2_vectors.h test/quic_version2_tests.h test/quic_loop_version.h test/quic_loop_previous.h test/diff_quic.h \
+         test/quic_v2_vectors.h test/quic_version2_tests.h test/quic_loop_version.h test/quic_loop_previous.h test/quic_loop_discard.h test/diff_quic.h \
          test/quic_loop_ticket_versions.h \
          test/srv_flight_keys_tests.h test/srv_identity_tests.h test/srv_parser_hello.h test/srv_parser_tests.h test/srv_parser_reader_tests.h \
          test/lib_pair.h test/rand_session.h test/rand_session_cases.h test/tcp_nonblocking_session_tests.h \
@@ -12296,11 +12296,11 @@ MLDSA_SIGN_BRANCH_CEILING := \
   x86-64/src/mldsa_sign_steps.c@host:87 x86-64/src/mldsa_sign_poly.c@host:26 \
   x86-64/src/mldsa_sign_pack.c@host:58
 # quic_packet_open_application's INV-81 check added one branch to every
-# spec, CH_ASSERT(previous_installed <= 1), which reads the caller's own
-# flag. Its verdict is read back from a volatile, so one branch reads the
-# tag and the absent set together (inv16-quic-open-verdict-split). On m3
-# two IT blocks select it, on previous_installed and on rc, and on m3-gcc
-# one ITE on rc: neither reads the set the packet selected.
+# spec, the CH_ASSERT that holds installed to three bits, which reads the
+# session's own state. The tag's answer and the verdict are each read back
+# from a volatile, so one branch reads the tag and the held set together
+# (inv16-quic-open-verdict-split), and nothing branches or predicates an
+# instruction on the set the packet selected.
 QUIC_PACKET_BRANCH_CEILING := \
   m3/src/quic_packet.c:62 mips32r2/src/quic_packet.c:43 rv32imac/src/quic_packet.c:47 m3-gcc/src/quic_packet.c:48 \
   mips32r2-gcc/src/quic_packet.c:53 mips32r2-gcc-O2/src/quic_packet.c:60 rv32imac-gcc/src/quic_packet.c:56 \
