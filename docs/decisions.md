@@ -28783,6 +28783,21 @@ does nothing more.
         alone. CAUGHT by `bin/mldsa_runtime_test`'s counts.
       - `inv67-mldsa-round-neon-hint-bits-exchanged`, re-anchored on the one table the hints
         and UseHint now read. CAUGHT.
+    - **Figures.** Profile run 50725961548 timed commit 1e9e6258 against 4b039452 on the
+      Neoverse N2. A verification fell 0.7% under gcc 16.2, from 281,630 to 279,593 cycles at
+      0x3067 and from 281,241 to 279,131 at 0x30e7. Under clang 23 it fell 1.2% and 1.0%, from
+      279,009 to 275,746 and from 307,190 to 304,062. A signature fell 0.1% under gcc and 0.4%
+      under clang at 0x3067, and key generation did not move. UseHint's cycles in a
+      verification fell from 12,899 to 8,751 under gcc and from 15,401 to 10,396 under clang.
+      CI run 50726975554 counted 1,335,043 instructions for a verification on arm64, where
+      1,371,677 were (-2.67%). A signature counted 6,289,976 under the multiply bit, where
+      6,327,408 were, and 25,694,208 without it, where 25,731,640 were.
+    - **Why the gain is small.** The question before the ruling estimated about 3.5% of a
+      verification and 1% of a signature. The call gained about a third of that. llvm-mca 23
+      models one step, 142 instructions for 16 coefficients, at about 69 cycles on the N2. The
+      two vector pipes, V0 and V1, bound it: four coefficients take about 30 vector operations
+      for the freeze, the high bits, r0 and the hint. Eight rows of 16 steps then take about
+      8,800 cycles, which the profile's 8,751 agree with.
 
     Alternatives it beat:
 
