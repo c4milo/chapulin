@@ -143,10 +143,10 @@ static const char *const PATH_NAMES[] = {"the verifier's loop", "the signer's lo
                                          "the sixteen lanes"};
 
 static int coefficient_matches(enum operation op, int path, int32_t got, int32_t want) {
-#ifdef MLD_NEON_BARRETT_EXPERIMENT // Not for main: mod q, within mld_reduce32's bound + 8 (q - 1).
-    if (op == NTT && path == 2) {
-        return ((int64_t)got - want) % MLD_Q == 0 && labs(got) <= 6283008 + 8 * (MLD_Q - 1);
-    }
+#ifdef MLD_NEON_BARRETT_EXPERIMENT // Not for main: mod q, in mld_reduce32's bound + 8 (q - 1) or q.
+    long bound = op == NTT ? 6283009 + 8 * (MLD_Q - 1) : MLD_Q;
+    int congruent = ((int64_t)got - want) % MLD_Q == 0 && labs(got) < bound;
+    return op != POINTWISE && path == 2 ? congruent : got == want;
 #endif
     (void)op;
     (void)path;

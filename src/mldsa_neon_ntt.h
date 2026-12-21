@@ -35,6 +35,27 @@ static inline lanes multiply_twisted(lanes a, lanes z, lanes zq) {
     vhsubq_s32(vqdmulhq_laneq_s32((a), (z), (l)),                                                  \
                vqdmulhq_s32(vmulq_laneq_s32((a), (zq), (l)), vdupq_n_s32(MLD_Q)))
 
+#ifdef MLD_NEON_BARRETT_EXPERIMENT
+// EXPERIMENT, not for main: each product of both transforms on Barrett's product, a * w - t * q
+// with t = round(a * wb / 2^31), where w is a twiddle factor in the normal domain and wb its
+// twist (mldsa_zetas_barrett.h). The product is congruent to the Montgomery one and under q, so
+// the coefficients differ from the loops' and only the N2 profile builds it.
+#include "mldsa_zetas_barrett.h"
+static inline lanes multiply_barrett(lanes a, lanes w, lanes wb) {
+    return vmlsq_s32(vmulq_s32(a, w), vqrdmulhq_s32(a, wb), vdupq_n_s32(MLD_Q));
+}
+#define multiply_twisted multiply_barrett
+#undef MULTIPLY_LANE
+#define MULTIPLY_LANE(a, w, wb, l)                                                                 \
+    vmlsq_s32(vmulq_laneq_s32((a), (w), (l)), vqrdmulhq_laneq_s32((a), (wb), (l)),                 \
+              vdupq_n_s32(MLD_Q))
+#define NTT_ZETAS MLD_ZETAS_BARRETT
+#define NTT_FACTORS MLD_ZETAS_BARRETT_TWIST
+#else
+#define NTT_ZETAS MLD_ZETAS
+#define NTT_FACTORS MLD_ZETAS_QINV
+#endif
+
 // The twiddle factors of z, each times q^-1 mod 2^32.
 static inline lanes twisted(lanes z) {
     return vmulq_s32(z, vdupq_n_s32((int32_t)MLD_QINV));
@@ -68,36 +89,6 @@ static inline void butterfly(lanes *lo, lanes *hi, lanes z, lanes zq) {
         (hi) = vsubq_s32((lo), t_);                                                                \
         (lo) = vaddq_s32((lo), t_);                                                                \
     } while (0)
-
-#ifdef MLD_NEON_BARRETT_EXPERIMENT
-// EXPERIMENT, not for main: the forward butterflies on Barrett's product, a * w - t * q with
-// t = round(a * wb / 2^31), where w is a twiddle factor in the normal domain and wb its twist
-// (mldsa_zetas_barrett.h). The product is congruent to the Montgomery one and under q, so the
-// coefficients differ from the loops' and only the N2 profile builds it.
-#include "mldsa_zetas_barrett.h"
-static inline lanes multiply_barrett(lanes a, lanes w, lanes wb) {
-    return vmlsq_s32(vmulq_s32(a, w), vqrdmulhq_s32(a, wb), vdupq_n_s32(MLD_Q));
-}
-static inline void butterfly_barrett(lanes *lo, lanes *hi, lanes w, lanes wb) {
-    lanes t = multiply_barrett(*hi, w, wb);
-    *hi = vsubq_s32(*lo, t);
-    *lo = vaddq_s32(*lo, t);
-}
-#define butterfly butterfly_barrett
-#undef BUTTERFLY_LANE
-#define BUTTERFLY_LANE(lo, hi, w, wb, l)                                                           \
-    do {                                                                                           \
-        lanes t_ = vmlsq_s32(vmulq_laneq_s32((hi), (w), (l)),                                      \
-                             vqrdmulhq_laneq_s32((hi), (wb), (l)), vdupq_n_s32(MLD_Q));            \
-        (hi) = vsubq_s32((lo), t_);                                                                \
-        (lo) = vaddq_s32((lo), t_);                                                                \
-    } while (0)
-#define FORWARD_ZETAS MLD_ZETAS_BARRETT
-#define FORWARD_FACTORS MLD_ZETAS_BARRETT_TWIST
-#else
-#define FORWARD_ZETAS MLD_ZETAS
-#define FORWARD_FACTORS MLD_ZETAS_QINV
-#endif
 
 // mld_poly_invntt_tomont's butterfly on four pairs: lo + hi, and
 // -zeta*(lo - hi), with zeta the twiddle factor before the loop negates it.
@@ -152,8 +143,8 @@ static inline lanes reversed(lanes v) {
 // The forward layers of span 128 to 16, with the loop's reduction of each
 // coefficient at the start.
 static void forward_strided(int32_t *w) {
-    const int32_t *zetas = table(FORWARD_ZETAS);
-    const int32_t *zetas_qinv = table(FORWARD_FACTORS);
+    const int32_t *zetas = table(NTT_ZETAS);
+    const int32_t *zetas_qinv = table(NTT_FACTORS);
     const lanes z[4] = {vld1q_s32(zetas), vld1q_s32(zetas + 4), vld1q_s32(zetas + 8),
                         vld1q_s32(zetas + 12)};
     const lanes zq[4] = {vld1q_s32(zetas_qinv), vld1q_s32(zetas_qinv + 4),
@@ -219,8 +210,8 @@ static void forward_blocks(int32_t *w, size_t first) {
     for (size_t k = 0; k < 16; k++) {
         v[k] = vld1q_s32(w + 4 * k);
     }
-    const int32_t *zetas = table(FORWARD_ZETAS);
-    const int32_t *zetas_qinv = table(FORWARD_FACTORS);
+    const int32_t *zetas = table(NTT_ZETAS);
+    const int32_t *zetas_qinv = table(NTT_FACTORS);
     lanes z8 = vld1q_s32(zetas + 16 + first);
     lanes zq8 = vld1q_s32(zetas_qinv + 16 + first);
     int32x4x2_t z4 = vld2q_s32(zetas + 32 + 2 * first);
@@ -269,8 +260,8 @@ static void forward_blocks(int32_t *w, size_t first) {
 // for the pairs of span 2. A load reads those in the ascending order, so
 // each such vector is reversed.
 static void inverse_blocks(int32_t *w, size_t first) {
-    const int32_t *zetas = table(MLD_ZETAS);
-    const int32_t *zetas_qinv = table(MLD_ZETAS_QINV);
+    const int32_t *zetas = table(NTT_ZETAS);
+    const int32_t *zetas_qinv = table(NTT_FACTORS);
     lanes v[16];
 #pragma GCC unroll 16
     for (size_t h = 0; h < 4; h++) {
@@ -284,10 +275,18 @@ static void inverse_blocks(int32_t *w, size_t first) {
         int32x4x2_t z1 = vld2q_s32(zetas + 248 - 8 * block);
         lanes low = reversed(z1.val[1]);
         lanes high = reversed(z1.val[0]);
+#ifdef MLD_NEON_BARRETT_EXPERIMENT
+        int32x4x2_t f1 = vld2q_s32(zetas_qinv + 248 - 8 * block);
+        butterfly_inverse(&b[0], &b[1], low, reversed(f1.val[1]));
+        butterfly_inverse(&b[2], &b[3], high, reversed(f1.val[0]));
+        lanes z2 = reversed(vld1q_s32(zetas + 124 - 4 * block));
+        lanes zq2 = reversed(vld1q_s32(zetas_qinv + 124 - 4 * block));
+#else
         butterfly_inverse(&b[0], &b[1], low, twisted(low));
         butterfly_inverse(&b[2], &b[3], high, twisted(high));
         lanes z2 = reversed(vld1q_s32(zetas + 124 - 4 * block));
         lanes zq2 = twisted(z2);
+#endif
         butterfly_inverse(&b[0], &b[2], z2, zq2);
         butterfly_inverse(&b[1], &b[3], z2, zq2);
         transpose(b);
@@ -351,16 +350,23 @@ static inline lanes finished(lanes v, enum inverse_finish finish) {
 // 351). Each coefficient is finished as it is stored.
 static inline __attribute__((always_inline)) void inverse_strided(int32_t *w,
                                                                   enum inverse_finish finish) {
-    const int32_t *zetas = table(MLD_ZETAS);
-    const int32_t *zetas_qinv = table(MLD_ZETAS_QINV);
+    const int32_t *zetas = table(NTT_ZETAS);
+    const int32_t *zetas_qinv = table(NTT_FACTORS);
     const lanes z[4] = {vld1q_s32(zetas), vld1q_s32(zetas + 4), vld1q_s32(zetas + 8),
                         vld1q_s32(zetas + 12)};
     const lanes zq[4] = {vld1q_s32(zetas_qinv), vld1q_s32(zetas_qinv + 4),
                          vld1q_s32(zetas_qinv + 8), vld1q_s32(zetas_qinv + 12)};
+#ifdef MLD_NEON_BARRETT_EXPERIMENT
+    const lanes factor = vdupq_n_s32(MLD_BARRETT_SCALE);
+    const lanes factor_q = vdupq_n_s32(MLD_BARRETT_SCALE_TWIST);
+    const lanes last = vdupq_n_s32(MLD_BARRETT_LAST);
+    const lanes last_q = vdupq_n_s32(MLD_BARRETT_LAST_TWIST);
+#else
     const lanes factor = vdupq_n_s32(41978);
     const lanes factor_q = twisted(factor);
     const lanes last = vdupq_n_s32(MLD_ZETA_LAST_SCALED);
     const lanes last_q = vdupq_n_s32(MLD_ZETA_LAST_SCALED_QINV);
+#endif
     for (size_t o = 0; o < 16; o += 4) {
         lanes v[16];
 #pragma GCC unroll 16

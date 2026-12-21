@@ -1,13 +1,18 @@
 // EXPERIMENT, not for main: the twiddle factors of mldsa_zetas.h in the normal domain,
-// w = zetas[k] * 2^-32 mod q in (-q/2, q/2], and each one's Barrett twist round(w * 2^31 / q),
-// for a NEON forward NTT on Barrett's product that the N2 profile times under
-// MLD_NEON_BARRETT_EXPERIMENT. No other build reads them.
+// w = zetas[k] * 2^-32 mod q in (-q/2, q/2], each one's Barrett twist round(w * 2^31 / q), and
+// the same pair for the inverse's last factors, 41978 and MLD_ZETA_LAST_SCALED. A NEON NTT and
+// inverse NTT on Barrett's product read them under MLD_NEON_BARRETT_EXPERIMENT, which the N2
+// profile alone defines.
 #ifndef CH_MLDSA_ZETAS_BARRETT_H
 #define CH_MLDSA_ZETAS_BARRETT_H
 
 #include <stdint.h>
 
 // clang-format off
+#define MLD_BARRETT_SCALE 16382
+#define MLD_BARRETT_SCALE_TWIST 4197891
+#define MLD_BARRETT_LAST -294725
+#define MLD_BARRETT_LAST_TWIST -75523344
 static const int32_t MLD_ZETAS_BARRETT[256] = {
     0, -3572223, 3765607, 3761513, -3201494, -2883726, -3145678, -3201430,
     -601683, 3542485, 2682288, 2129892, 3764867, -1005239, 557458, -1221177,
