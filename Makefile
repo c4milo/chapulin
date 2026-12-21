@@ -12053,7 +12053,10 @@ WIDEMUL_SPECS := \
 #   mlds_matrix_row falls from 11 to 10: a test of the entries the row
 #   before left, then one loop over the row's groups with one verdict and
 #   its back edge, in place of three calls with a verdict each. Each reads
-#   a count or an index of the public A, a bit of cpu or a verdict.
+#   a count or an index of the public A, a bit of cpu or a verdict. The step
+#   of expand_matrix by a whole group then takes mldsa_sign_steps.c@host to
+#   93: mlds_expand falls from 10 to 8, one test for the end of a row in
+#   place of two tests of the group's count.
 # A verification's UseHint on NEON on arm64 (docs/decisions.md 355), read
 #   by instruction under clang 23. mldsa_vector.c rises from 33 to 36, all
 #   three in mld_vector_use_hint: a CBZ of hint_count that skips the loop
@@ -12481,7 +12484,7 @@ MLDSA_SIGN_BRANCH_CEILING := \
   rv32imac-gcc/src/mldsa_sign_pack.c:27 \
   rv32ic-gcc/src/mldsa_signer.c:26 rv32ic-gcc/src/mldsa_sign_round.c:6 rv32ic-gcc/src/mldsa_sign_steps.c:28 \
   rv32ic-gcc/src/mldsa_sign_poly.c:24 rv32ic-gcc/src/mldsa_sign_pack.c:27 \
-  arm64/src/mldsa_signer.c@host:32 arm64/src/mldsa_sign_round.c@host:2 arm64/src/mldsa_sign_steps.c@host:95 \
+  arm64/src/mldsa_signer.c@host:32 arm64/src/mldsa_sign_round.c@host:2 arm64/src/mldsa_sign_steps.c@host:93 \
   arm64/src/mldsa_sign_poly.c@host:39 arm64/src/mldsa_sign_pack.c@host:51 \
   x86-64/src/mldsa_signer.c@host:23 x86-64/src/mldsa_sign_round.c@host:2 \
   x86-64/src/mldsa_sign_steps.c@host:98 x86-64/src/mldsa_sign_poly.c@host:38 \

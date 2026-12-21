@@ -28703,8 +28703,11 @@ does nothing more.
       leaves. `bench/results-insn-host-x86_64.csv` and `bench/results-insn-host-arm64.csv` hold
       the new counts.
     - **Branches.** Under clang 23 for arm64, `mldsa_neon.c` holds 13 conditional branches where
-      it held 12, and `mldsa_sign_steps.c`'s host copy 95 where it held 100. The Makefile reads
-      each one. Each reads a count or an index of the public A, a bit of cpu or a verdict.
+      it held 12, and `mldsa_sign_steps.c`'s host copy 93 where it held 100. The Makefile reads
+      each one. Each reads a count or an index of the public A, a bit of cpu or a verdict. The
+      first form held the host copy at 95. Commit 77b0f8b0's step by a whole group took
+      `mlds_expand` from 10 to 8: one test for the end of a row in place of two tests of the
+      group's count.
     - **What holds it.** `bin/keccak_neon_equiv_test` holds `mld_sample_ntt_neon` to
       `mld_sample_ntt` at each place of A and each count from 1 to 3 that stays inside A,
       under the EOR3 bit and under the SHA-3 bit. `bin/mldsa_runtime_test` requires 18 calls of
