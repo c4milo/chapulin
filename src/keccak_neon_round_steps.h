@@ -9,6 +9,8 @@
 //   kn_rax1(x, y)      x ^ rotate_left(y, 1), each lane: RAX1.
 //   kn_xar(x, y, r)    rotate_left(x ^ y, r), each lane, for r from 1 to 63: XAR by 64 - r.
 //   kn_bcax(x, y, z)   x ^ (y & ~z), each lane: BCAX.
+//   kn_bic_xor(x, y, z) the same value, for the even lanes of chi: BCAX, or BIC and EOR where
+//                      the file names it so.
 //   kn_xor(x, y)       x ^ y, each lane.
 //   kn_iota(x, round)  x ^ RC[round], each lane.
 //
@@ -19,7 +21,11 @@
 //     rotate_left(c[x + 1], 1).
 //   rho and pi: kn_xar is theta's XOR of d into a lane and rho's rotation of it, at once. The
 //     sources and the offsets are sha3.c's 25 lines.
-//   chi: kn_bcax(b[x], b[x + 2], b[x + 1]) is b[x] ^ (~b[x + 1] & b[x + 2]).
+//   chi: kn_bcax(b[x], b[x + 2], b[x + 1]) is b[x] ^ (~b[x + 1] & b[x + 2]). The 13 lanes of
+//     even index take kn_bic_xor in its place, and the 12 of odd index kn_bcax. On a Neoverse N2
+//     BCAX runs on the vector pipe V0 alone, and BIC and EOR run on V0 or V1, so the SHA-3 form
+//     of three states runs the even lanes as BIC and EOR and gives V1 part of V0's work
+//     (docs/decisions.md 358).
 //   iota: an exclusive OR of the round constant into lane 0.
 //
 // The five values of d are computed in the order that reads each parity for the last time as
@@ -64,31 +70,31 @@
     KN_LANE b18 = kn_xar(KN_A(17), d2, 15);
     KN_LANE b20 = kn_xar(KN_A(2), d2, 62);
 
-    KN_A(0) = kn_bcax(b0, b2, b1);
+    KN_A(0) = kn_bic_xor(b0, b2, b1);
     KN_A(1) = kn_bcax(b1, b3, b2);
-    KN_A(2) = kn_bcax(b2, b4, b3);
+    KN_A(2) = kn_bic_xor(b2, b4, b3);
     KN_A(3) = kn_bcax(b3, b0, b4);
-    KN_A(4) = kn_bcax(b4, b1, b0);
+    KN_A(4) = kn_bic_xor(b4, b1, b0);
     KN_A(5) = kn_bcax(b5, b7, b6);
-    KN_A(6) = kn_bcax(b6, b8, b7);
+    KN_A(6) = kn_bic_xor(b6, b8, b7);
     KN_A(7) = kn_bcax(b7, b9, b8);
-    KN_A(8) = kn_bcax(b8, b5, b9);
+    KN_A(8) = kn_bic_xor(b8, b5, b9);
     KN_A(9) = kn_bcax(b9, b6, b5);
-    KN_A(10) = kn_bcax(b10, b12, b11);
+    KN_A(10) = kn_bic_xor(b10, b12, b11);
     KN_A(11) = kn_bcax(b11, b13, b12);
-    KN_A(12) = kn_bcax(b12, b14, b13);
+    KN_A(12) = kn_bic_xor(b12, b14, b13);
     KN_A(13) = kn_bcax(b13, b10, b14);
-    KN_A(14) = kn_bcax(b14, b11, b10);
+    KN_A(14) = kn_bic_xor(b14, b11, b10);
     KN_A(15) = kn_bcax(b15, b17, b16);
-    KN_A(16) = kn_bcax(b16, b18, b17);
+    KN_A(16) = kn_bic_xor(b16, b18, b17);
     KN_A(17) = kn_bcax(b17, b19, b18);
-    KN_A(18) = kn_bcax(b18, b15, b19);
+    KN_A(18) = kn_bic_xor(b18, b15, b19);
     KN_A(19) = kn_bcax(b19, b16, b15);
-    KN_A(20) = kn_bcax(b20, b22, b21);
+    KN_A(20) = kn_bic_xor(b20, b22, b21);
     KN_A(21) = kn_bcax(b21, b23, b22);
-    KN_A(22) = kn_bcax(b22, b24, b23);
+    KN_A(22) = kn_bic_xor(b22, b24, b23);
     KN_A(23) = kn_bcax(b23, b20, b24);
-    KN_A(24) = kn_bcax(b24, b21, b20);
+    KN_A(24) = kn_bic_xor(b24, b21, b20);
 
     KN_A(0) = kn_iota(KN_A(0), round);
 }

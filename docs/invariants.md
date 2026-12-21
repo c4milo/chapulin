@@ -1891,6 +1891,8 @@ last `ROLE=server` stub, as the entry said it would.
   clang, and each stream is the one `sha3.c` squeezes. It runs the pair on `keccak_neon_permute_x3`,
   whose EOR3, RAX1, XAR and BCAX the SHA-3 bit states the timing of,
   exactly where the session's value holds `CH_CPU_CONSTANT_TIME_SHA3`.
+  That form runs chi's 13 even lanes as BIC and EOR, and its 12 odd lanes
+  as BCAX, which is the same value (decision 358).
   Under `CH_CPU_CONSTANT_TIME_EOR3` alone it runs the pair on
   `keccak_neon_permute_x3_eor3`, which runs EOR3 and no other SHA-3
   instruction, since that bit states the timing of EOR3 alone (decisions
@@ -1998,7 +2000,8 @@ last `ROLE=server` stub, as the entry said it would.
   other source in src/ but `mldsa_neon.h` to include `keccak_neon.h` or
   call its entries. It requires the entry's body to call both forms of
   the three states, and the form of EOR3 and plain NEON to hold EOR3 and
-  no RAX1, XAR or BCAX in clang's assembly. The Semgrep rule
+  no RAX1, XAR or BCAX in clang's assembly. It requires the SHA-3 form to
+  hold 12 BCAX and 13 BIC of vectors there (decision 358). The Semgrep rule
   `inv-17-secret-keccak-body-in-entry` admits the body inside its entry
   alone, and `inv-69-keccak-neon-sha3-form-public` admits a call of
   `keccak_neon_permute_x3` in the choice of the form and in the three
@@ -2027,8 +2030,11 @@ last `ROLE=server` stub, as the entry said it would.
   `mlk_shake256_neon`. For ML-DSA-87's groups of A in row order, it
   keeps a group's entry in its row past the row's last column, or starts
   each row's groups at its first column in a key generation or a
-  verification. The
-  thirty-nine `inv69-*` violations are these. Seventeen fail
+  verification. In the SHA-3 form's even lanes of chi, it exchanges the
+  operands of the held BIC, lets the compiler join the BIC and the EOR
+  into BCAX, or names BCAX in their place, and it gives the third state
+  or the two-state forms a wrong step for those lanes (decision 358). The
+  forty-four `inv69-*` violations are these. Twenty fail
   `test/docker-aes-runtime-qemu.sh keccak-neon`, which builds
   `bin/keccak_neon_equiv_test` and `bin/mldsa_runtime_test` for arm64 and
   runs them under qemu, so an x86-64 runner checks them too. Ten fail
@@ -2036,7 +2042,7 @@ last `ROLE=server` stub, as the entry said it would.
   `bin/mlkem_hw_equiv_test` and its ML-KEM-1024 copy with clang
   (decision 339), one fails its `arm64-hash-count` part, which builds
   `bin/hash_runtime_test` with gcc, three fail its `mldsa-vector` part,
-  which builds `bin/mldsa_runtime_test` for arm64 (decision 354), seven
+  which builds `bin/mldsa_runtime_test` for arm64 (decision 354), nine
   fail `test/mlkem-builds.sh`, and one fails the Semgrep rules. The four
   `inv17-keccak-neon-*` violations drop the wipe of the states, the wipe
   below or the wipe of the registers, or shorten the wipe below, and fail
@@ -2045,7 +2051,7 @@ last `ROLE=server` stub, as the entry said it would.
   dropped. The two `inv17-mlkem-noise-neon-*` violations drop the wipe of
   the noise source or wipe its streams alone, and fail the `keccak` part.
 - See [decisions: Engineering](decisions.md#engineering), entries 198,
-  339, 343, 346, 347 and 357.
+  339, 343, 346, 347, 357 and 358.
 
 ### INV-70 — the arm64 P-256 field gives the wide files' bytes, and runs a secret only under the multiply bit
 

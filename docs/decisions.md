@@ -28958,3 +28958,59 @@ does nothing more.
       keep no stream between draws, in smaller frames. That changes the text that a device object
       and the x86-64 copy share, and each loop needs a case for the nonces left over.
     - **Three states for the last nonce too.** One state takes less time than three.
+
+358. **The SHA-3 form of three Keccak states runs chi's even lanes as BIC and EOR.** Profile run
+     50817689134 annotated ML-KEM-768's decapsulation on the Neoverse N2 under gcc 16.2 at 0x3067.
+     `keccak_neon_permute_x3` took 13,793 cycles for the public matrix, whose three calls run
+     nine permutations but where a stream needs a fourth block: about 1,530 cycles each, or 64
+     cycles a round. llvm-mca 23's model of the N2 runs EOR3, RAX1,
+     XAR and BCAX on the vector pipe V0 alone, a shift on V1 alone, and EOR, BIC and MOV on
+     either pipe. The pair's round runs 64 SHA-3 instructions, so V0 sets the 64 cycles, and V1
+     runs about 5 instructions a round. Camilo ruled on 2026-12-21 to give V1 part of chi.
+
+    - **The form.** `keccak_neon_round_steps.h` names chi's 13 lanes of even index
+      `kn_bic_xor`, and its 12 of odd index `kn_bcax`. In `keccak_neon_permute_x3`,
+      `kn_bic_xor` is `kn_bic_xor_held`: BIC, an empty asm that holds the result in a NEON
+      register, and EOR. The asm emits no instruction. Without it, clang and gcc join the two
+      into BCAX, since the function's target has FEAT_SHA3. Every other form names
+      `kn_bic_xor` as its own `kn_bcax`: both forms of two states, the third state in general
+      registers, and the EOR3 form, which runs each lane as BIC and EOR already.
+    - **The count.** Each lane moved off BCAX takes one instruction from V0 and adds one to the
+      round. The N2 dispatches five instructions a cycle, and gcc 13.3's loop held 244 a round. At
+      13 lanes, V0 runs about 51 instructions a round and dispatch takes about 51 cycles, so
+      neither bound sets the round alone.
+    - **Timing.** BIC and EOR are plain NEON, which every session runs. The form adds no branch
+      and no address that a lane's value decides, and runs where the SHA-3 form ran: the public
+      matrices under either bit, and the secret streams under the SHA-3 bit (decision 347).
+    - **The model.** llvm-mca 23 for the N2 gives gcc 13.3's loop 58 cycles a round where it
+      gave 64, and clang 23's 53 where it gave 64. The model sends most of the instructions
+      that may run on either pipe to V0, and leaves V0 at 53 to 58 and V1 at 34 to 38. So the
+      N2 may run the round faster than the model gives.
+    - **What holds it.** `bin/keccak_neon_equiv_test` holds the three-way loop's streams to
+      `sha3.c`'s and its pair to the plain two-state permutation. `test/mlkem-builds.sh`
+      requires clang's arm64 assembly of `keccak_neon_permute_x3` to hold 12 BCAX and 13 BIC of
+      vectors, so a compiler that joins a held BIC into BCAX fails it, though every stream stays
+      the same.
+    - **Mutations.** Each `.violation` below was applied and its catches line run:
+      - `inv69-keccak-neon-held-chi-operands-exchanged`: the held BIC reads z & ~y. CAUGHT by
+        the qemu lane's `keccak-neon` part, by a three-state SHAKE128 stream.
+      - `inv69-keccak-neon-held-chi-joined-into-bcax`: no empty asm. CAUGHT by
+        `test/mlkem-builds.sh`, by the count.
+      - `inv69-keccak-neon-sha3-form-chi-all-bcax`: the SHA-3 form names `kn_bic_xor` BCAX.
+        CAUGHT by `test/mlkem-builds.sh`, by the count.
+      - `inv69-keccak-neon-third-state-even-chi-wrong`: the third state runs the even lanes as
+        x ^ y ^ z. CAUGHT by the `keccak-neon` part, by a three-state stream.
+      - `inv69-keccak-neon-two-state-even-chi-wrong`: both forms of two states do the same.
+        CAUGHT by the `keccak-neon` part, by a two-state stream.
+      - `inv69-keccak-neon-chi-neighbours-exchanged`, re-anchored on `kn_bic_xor`. CAUGHT by the
+        `keccak-neon` part.
+
+    Alternatives it beat:
+
+    - **BIC and EOR on all 25 lanes.** V0 then runs 39 instructions a round, but the round holds
+      269, which dispatch takes 54 cycles to issue. The model gives 61 cycles under gcc.
+    - **Rotations in plain NEON.** SHL and SRI run on V1 alone, but each rotation moved off XAR
+      adds two instructions to the round for each one it takes from V0.
+    - **SVE2's XAR and BCAX for the secret streams.** Under `CH_CPU_SVE2` the EOR3 form could
+      take the same split, from about 93 cycles a round. That widens what the bit picks
+      (decision 242), so it waits on a ruling of its own.

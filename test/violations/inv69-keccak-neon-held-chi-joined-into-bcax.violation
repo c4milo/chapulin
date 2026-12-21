@@ -1,0 +1,16 @@
+invariant: INV-69
+file: src/keccak_neon.c
+catches: test/mlkem-builds.sh
+reason: kn_bic_xor_held drops the empty asm, so clang and gcc join its BIC and
+  EOR into BCAX, and every lane of chi in the SHA-3 form of three states
+  runs on the vector pipe V0 alone on a Neoverse N2 (docs/decisions.md
+  358). Every stream stays the same. The script reads the function's arm64
+  assembly and requires 12 BCAX and 13 BIC of vectors.
+
+--- old
+    uint64x2_t kept = vbicq_u64(y, z);
+    __asm__("" : "+w"(kept));
+    return veorq_u64(x, kept);
+--- new
+    uint64x2_t kept = vbicq_u64(y, z);
+    return veorq_u64(x, kept);

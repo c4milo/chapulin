@@ -8382,7 +8382,9 @@ vectors, in two forms: plain NEON, and FEAT_SHA3's EOR3, RAX1, XAR and
 BCAX where clang compiled the object (decision 198). `keccak_neon.c`
 also runs three states in one loop: two in NEON on the SHA-3
 instructions and one in general registers, from the round that
-`keccak_neon_round_steps.h` writes once. `mlkem_neon.c` samples the three
+`keccak_neon_round_steps.h` writes once. Its SHA-3 form runs chi's 13
+even lanes as BIC and EOR in place of BCAX, which gives the same value
+(decision 358). `mlkem_neon.c` samples the three
 entries of a row of ML-KEM's matrix on it, and `mldsa_neon.c` three
 entries of a row of ML-DSA-87's A, in every arm64 host object, under gcc
 or clang, for a value that holds `CH_CPU_CONSTANT_TIME_SHA3` or
@@ -8511,7 +8513,10 @@ the portable stream and not this one, and the `mldsa_poly` harness proves
   `mld_sample_groups_neon` and `mldsa_poly.c`'s `mld_sample_ntt_cpu`. It
   requires the body of `keccak_neon_shake256` to call both forms of the
   three states, and the form of EOR3 and plain NEON to hold EOR3 and no
-  RAX1, XAR or BCAX in clang's assembly. The Semgrep rule
+  RAX1, XAR or BCAX in clang's assembly. It requires the SHA-3 form to
+  hold 12 BCAX and 13 BIC of vectors there, so a compiler that joins a
+  held BIC and its EOR into BCAX fails it, though every stream stays the
+  same (decision 358). The Semgrep rule
   `inv-69-keccak-neon-sha3-form-public` admits a call of the SHA-3 form
   in the choice of the form and in the three functions that hand it the
   streams of rho alone.

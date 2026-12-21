@@ -389,7 +389,9 @@ Home: github.com/c4milo.
   holds the second form to the first; and three states in one loop, two
   in NEON and one in general registers, from the one round text of
   `keccak_neon_round_steps.h`, in two forms: `keccak_neon_permute_x3`
-  with the pair on EOR3, RAX1, XAR and BCAX, and
+  with the pair on EOR3, RAX1, XAR and BCAX, but chi's 13 even lanes on
+  BIC and EOR, which an N2 runs on either vector pipe, docs/decisions.md
+  358, and
   `keccak_neon_permute_x3_eor3` with the pair on EOR3 and plain NEON,
   whose EOR3 is assembly in a function whose target has no FEAT_SHA3, so
   the compiler writes no BCAX of its own, docs/decisions.md 347),

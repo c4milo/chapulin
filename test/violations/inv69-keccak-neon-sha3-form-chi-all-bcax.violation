@@ -1,0 +1,12 @@
+invariant: INV-69
+file: src/keccak_neon.c
+catches: test/mlkem-builds.sh
+reason: The SHA-3 form of three states names kn_bic_xor BCAX, so all 25 lanes of
+  chi run on BCAX, on the vector pipe V0 alone on a Neoverse N2
+  (docs/decisions.md 358). Every stream stays the same. The script counts
+  the function's BCAX and BIC of vectors in its arm64 assembly.
+
+--- old
+#define kn_bic_xor kn_bic_xor_held
+--- new
+#define kn_bic_xor vbcaxq_u64

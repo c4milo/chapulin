@@ -6,6 +6,8 @@
 //   KN_PERMUTE_X3      the name of the function this file defines.
 //   kn_xor3, kn_rax1, kn_xar and kn_bcax, the pair's operations, as keccak_neon_round.h
 //                      names them.
+//   kn_bic_xor         the pair's operation for the even lanes of chi, as
+//                      keccak_neon_round_steps.h names it.
 //   the scalar operations kn_xor3_scalar, kn_rax1_scalar, kn_xar_scalar, kn_bcax_scalar,
 //                      kn_xor_scalar and kn_iota_scalar, for the third state.
 //
@@ -83,6 +85,7 @@ __attribute__((noinline)) void KN_PERMUTE_X3(keccak_x3 *s) {
 #undef kn_rax1
 #undef kn_xar
 #undef kn_bcax
+#undef kn_bic_xor
 #undef kn_xor
 #undef kn_iota
 #define KN_LANE uint64_t
@@ -91,6 +94,7 @@ __attribute__((noinline)) void KN_PERMUTE_X3(keccak_x3 *s) {
 #define kn_rax1 kn_rax1_scalar
 #define kn_xar kn_xar_scalar
 #define kn_bcax kn_bcax_scalar
+#define kn_bic_xor kn_bcax_scalar
 #define kn_xor kn_xor_scalar
 #define kn_iota kn_iota_scalar
 #include "keccak_neon_round_steps.h"
@@ -154,5 +158,6 @@ __attribute__((noinline)) void KN_PERMUTE_X3(keccak_x3 *s) {
 #undef kn_rax1
 #undef kn_xar
 #undef kn_bcax
+#undef kn_bic_xor
 #undef kn_xor
 #undef kn_iota

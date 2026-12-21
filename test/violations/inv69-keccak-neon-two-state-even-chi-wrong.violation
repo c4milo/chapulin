@@ -1,0 +1,12 @@
+invariant: INV-69
+file: src/keccak_neon_round.h
+catches: test/docker-aes-runtime-qemu.sh keccak-neon
+reason: Both forms of two states run the even lanes of chi as x ^ y ^ z, through
+  the name kn_bic_xor that keccak_neon_round_steps.h reads
+  (docs/decisions.md 358). bin/keccak_neon_equiv_test compares both forms'
+  streams with sha3.c's.
+
+--- old
+#define kn_bic_xor kn_bcax
+--- new
+#define kn_bic_xor kn_xor3

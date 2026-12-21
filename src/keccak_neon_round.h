@@ -9,6 +9,8 @@
 //   kn_xar(x, y, r)    rotate_left(x ^ y, r), each lane, for r from 1 to 63: XAR by 64 - r.
 //   kn_bcax(x, y, z)   x ^ (y & ~z), each lane: BCAX.
 //
+// Both forms run every lane of chi on kn_bcax, so this file names kn_bic_xor so too.
+//
 // Lane i of both states is the vector a<i>, and a round is keccak_neon_round_steps.h on those
 // vectors. The state stays in 25 registers through the 24 rounds. No include guard: the file is
 // read twice on purpose.
@@ -17,6 +19,7 @@
 #define KN_A(n) a##n
 #define kn_xor veorq_u64
 #define kn_iota(x, r) veorq_u64((x), vld1q_dup_u64(&RC[(r)]))
+#define kn_bic_xor kn_bcax
 
 void KN_PERMUTE(keccak_x2 *s) {
     uint64x2_t a0 = vld1q_u64(s->lane[0]);
@@ -80,3 +83,4 @@ void KN_PERMUTE(keccak_x2 *s) {
 #undef KN_A
 #undef kn_xor
 #undef kn_iota
+#undef kn_bic_xor

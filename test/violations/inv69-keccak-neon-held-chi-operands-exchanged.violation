@@ -1,0 +1,12 @@
+invariant: INV-69
+file: src/keccak_neon.c
+catches: test/docker-aes-runtime-qemu.sh keccak-neon
+reason: kn_bic_xor_held computes x ^ (z & ~y), the operands of its BIC
+  exchanged, so the even lanes of chi in the SHA-3 form of three states
+  read their two neighbours in the wrong order (docs/decisions.md 358).
+  bin/keccak_neon_equiv_test compares the pair's streams with sha3.c's.
+
+--- old
+    uint64x2_t kept = vbicq_u64(y, z);
+--- new
+    uint64x2_t kept = vbicq_u64(z, y);

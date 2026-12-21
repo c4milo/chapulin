@@ -1,0 +1,12 @@
+invariant: INV-69
+file: src/keccak_neon_x3.h
+catches: test/docker-aes-runtime-qemu.sh keccak-neon
+reason: The third state of both forms of three states, in general registers,
+  runs the even lanes of chi as x ^ y ^ z (docs/decisions.md 358).
+  bin/keccak_neon_equiv_test compares the third state's streams with
+  sha3.c's.
+
+--- old
+#define kn_bic_xor kn_bcax_scalar
+--- new
+#define kn_bic_xor kn_xor3_scalar

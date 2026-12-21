@@ -27,6 +27,17 @@ static inline uint64x2_t kn_bcax_plain(uint64x2_t x, uint64x2_t y, uint64x2_t z)
 
 #define KN_ROTATE_PLAIN(t, r) vsriq_n_u64(vshlq_n_u64((t), (r)), (t), 64 - (r))
 
+// x ^ (y & ~z) as BIC and then EOR, for the even lanes of chi in the SHA-3 form of three states.
+// The empty asm holds the BIC's result in a NEON register and emits no instruction, so a
+// compiler whose target has FEAT_SHA3 cannot join the two into BCAX. On a Neoverse N2 the four
+// SHA-3 instructions run on the vector pipe V0 alone, and BIC and EOR run on V0 or V1, so the
+// even lanes give V1 part of a round's work (docs/decisions.md 358).
+static inline uint64x2_t kn_bic_xor_held(uint64x2_t x, uint64x2_t y, uint64x2_t z) {
+    uint64x2_t kept = vbicq_u64(y, z);
+    __asm__("" : "+w"(kept));
+    return veorq_u64(x, kept);
+}
+
 #define KN_PERMUTE keccak_neon_permute
 #define kn_xor3 kn_xor3_plain
 #define kn_rax1 kn_rax1_plain
@@ -94,6 +105,7 @@ static inline uint64_t kn_iota_scalar(uint64_t x, int round) {
 #undef KN_PERMUTE
 #endif
 
+#define kn_bic_xor kn_bic_xor_held
 #define KN_PERMUTE_X3 keccak_neon_permute_x3
 #include "keccak_neon_x3.h"
 #undef KN_PERMUTE_X3
@@ -125,6 +137,7 @@ static inline uint64x2_t kn_xor3_eor3(uint64x2_t x, uint64x2_t y, uint64x2_t z) 
 #define kn_rax1 kn_rax1_plain
 #define kn_xar(x, y, r) KN_ROTATE_PLAIN(veorq_u64((x), (y)), r)
 #define kn_bcax kn_bcax_plain
+#define kn_bic_xor kn_bcax_plain
 #define KN_PERMUTE_X3 keccak_neon_permute_x3_eor3
 #include "keccak_neon_x3.h"
 #undef KN_PERMUTE_X3
