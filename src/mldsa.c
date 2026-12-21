@@ -128,11 +128,13 @@ static int mld_sample_room(uint32_t cpu, mld_poly room[MLD_ROW_ROOM],
         return mld_sample_ntt_wide(cpu, room, pk, i, first, count);
     }
 #endif
-    for (unsigned k = 0, row = i, column = first; k < count; k++) {
+    for (unsigned k = 0; k < count; k++) {
+        unsigned row = i;
+        unsigned column = first + k;
+        mld_group_place(&row, &column, MLD_ROW_ROOM);
         if (!mld_sample_ntt_cpu(cpu, &room[k], pk, (uint8_t)column, (uint8_t)row)) {
             return 0;
         }
-        mld_next_entry(&row, &column);
     }
     return 1;
 }
@@ -157,7 +159,7 @@ static int mld_row_sum(uint32_t cpu, mld_poly minus_c_and_room[1 + MLD_ROW_ROOM]
     mld_poly_unpack_t1_shifted(w, pk + MLD_RHO_BYTES + (size_t)i * MLD_T1_BYTES);
     mld_ntt(cpu, w);
     unsigned first = 0;
-#if MLD_L % MLD_ROW_ROOM != 0
+#ifdef MLD_WIDE_CROSSES_ROWS
     _Static_assert(MLD_ROW_ROOM < MLD_L, "a row's held entries do not end it");
     unsigned held = i * MLD_L % MLD_ROW_ROOM;
     if (held != 0) {
@@ -171,7 +173,7 @@ static int mld_row_sum(uint32_t cpu, mld_poly minus_c_and_room[1 + MLD_ROW_ROOM]
         if (!mld_sample_room(cpu, room, pk, i, first, count)) {
             return 0;
         }
-        take = MLD_L - first < count ? MLD_L - first : count;
+        take = mld_group_take(first, count, MLD_ROW_ROOM);
         unsigned last = first + take == MLD_L ? MLD_ROW_LAST : 0U;
         if (first == 0) {
             mld_row(cpu, w, wide, minus_c_and_room, w_and_z, 1 + take, MLD_ROW_FIRST | last);

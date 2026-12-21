@@ -11,7 +11,7 @@ reason: key generation's rows of A run on sha3.c under every value, so a
 
 --- old
     if (mld_wide_runs(cpu)) {
-#if MLDS_KEYGEN_ROOM > 1
+        return mlds_matrix_row_wide(cpu, row, sums, room, rho, i, v_hat);
 --- new
     if (cpu & 0U) {
-#if MLDS_KEYGEN_ROOM > 1
+        return mlds_matrix_row_wide(cpu, row, sums, room, rho, i, v_hat);

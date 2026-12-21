@@ -63,6 +63,9 @@ unsigned mld_sample_groups_avx2(mld_poly *p, unsigned j, const uint8_t *buf, siz
 // arm64 (docs/decisions.md 198): the entries one call samples at most, whether a session runs
 // the sampler, and the call. Here a session whose cpu holds CH_CPU_AVX2 runs it.
 #define MLD_WIDE_ENTRIES MLD_AVX2_ENTRIES
+// A row is one group, so no group runs on into the next row, and this header defines no
+// MLD_WIDE_CROSSES_ROWS, as mldsa_neon.h does (docs/decisions.md 354).
+_Static_assert(MLD_L % MLD_WIDE_ENTRIES == 0, "a row is a whole number of groups");
 
 static inline int mld_wide_runs(uint32_t cpu) {
     return (cpu & CH_CPU_AVX2) != 0;

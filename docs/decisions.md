@@ -28651,9 +28651,18 @@ does nothing more.
       The room keeps the entries a group left for the next row, so no caller holds more of A.
     - **x86-64.** A group of `MLD_WIDE_ENTRIES` there is seven entries, a whole row. So the
       groups never cross a row, and `mldsa_avx2.c` keeps its contract inside one row.
-      `MLDS_KEYGEN_ROOM` is 1 there and in a device object, as `entry` was.
-    - **Frames.** At -O2 for arm64, under clang 23 and gcc 13.3, `challenge` keeps 14,832 and
-      14,896 bytes. `keygen` in `mldsa_signer.c` grows by the room of three entries: from
+      `mldsa_neon.h` defines `MLD_WIDE_CROSSES_ROWS` and `mldsa_avx2.h` does not, each beside a
+      static assertion of MLD_L mod `MLD_WIDE_ENTRIES`. `MLDS_KEYGEN_ROOM` is 1 without it, as
+      `entry` was, and the room of a whole row stays in `mlds_matrix_row_wide`'s frame. Where
+      the width divides MLD_L, `mld_group_take` gives the group's count and `mld_group_place`
+      does nothing, so a row's loop steps by a constant, as before. The first form stepped by a
+      count it computed and stepped each index with a test. gcc then wrote `mld_row` out of line
+      and kept `mlds_matrix_row_sum` out of `mlds_matrix_row`, and CI run 50696097683 counted up
+      to 333 more instructions in each ML-DSA-87 call on x86-64. Under gcc 13.3 under callgrind,
+      key generation and verification now run the counts of commit 9509efa under 0x1 and 0xf,
+      and a signature 173 and 7,229 fewer.
+    - **Frames.** At -O2 for arm64, `challenge` holds 14,816 bytes under clang 23, where it
+      held 14,832, and keeps 14,896 under gcc 13.3. `keygen` in `mldsa_signer.c` grows by the room of three entries: from
       14,816 to 16,864 bytes under clang, and from 14,832 to 16,880 under gcc. The room leaves
       `mlds_matrix_row`, whose frame falls from 3,184 to 112 bytes under clang. Under gcc
       `mlds_matrix_row_wide`'s 3,200 bytes go. So key generation's deepest path falls by about
@@ -28665,6 +28674,21 @@ does nothing more.
       entries about 10 of one state. From the figures above, that is about 4,700 fewer cycles
       under gcc each time a call samples A: 0.8% of a signature, which samples A twice, and
       1.6% of a verification. This is an estimate from those figures, not a measurement.
+    - **Cycles.** Profile run 50696095261 measured commit c2b25df1 against 9509efaa in one job on
+      the N2. The median cycles of a call:
+
+      | build | keygen | sign | verify |
+      |---|---|---|---|
+      | gcc 16.2, 0x3067 | 387,201 → 379,974 (−1.9%) | 1,160,797 → 1,143,409 (−1.5%) | 288,188 → 281,634 (−2.3%) |
+      | gcc 16.2, 0x30e7 | 371,460 → 364,587 (−1.9%) | 1,132,008 → 1,113,826 (−1.6%) | 287,758 → 281,151 (−2.3%) |
+      | clang 23, 0x3067 | 380,524 → 370,696 (−2.6%) | 1,119,422 → 1,096,929 (−2.0%) | 289,534 → 278,882 (−3.7%) |
+      | clang 23, 0x30e7 | 413,460 → 381,670 (−7.7%) | 1,213,838 → 1,148,615 (−5.4%) | 339,290 → 307,333 (−9.4%) |
+
+      Each call gains under both compilers, by more than the estimate. Under clang and 0x30e7 a
+      lone entry runs on `sha3_hw.c`, one state on the SHA-3 instructions, which decision 240
+      found slower on the N2. So six fewer lone entries save more there. The fold of the x86-64
+      loops, described above, came after this run. On arm64 it computes the same counts and
+      places as c2b25df1.
     - **Branches.** Under clang 23 for arm64, `mldsa_neon.c` holds 13 conditional branches where
       it held 12, and `mldsa_sign_steps.c`'s host copy 95 where it held 100. The Makefile reads
       each one. Each reads a count or an index of the public A, a bit of cpu or a verdict.
@@ -28673,15 +28697,20 @@ does nothing more.
       under the EOR3 bit and under the SHA-3 bit. `bin/mldsa_runtime_test` requires 18 calls of
       the three states for each time a call samples A. The `mldsa_sign_expanded` harness's stub
       of the sampler asserts that each group lies inside A. The `mldsa`,
-      `mldsa_sign_keygen_row`, `mldsa_sign_keygen_row0`, `mldsa_signer_keygen` and
-      `mldsa_sign_expanded` proofs pass, the last on its x86-64 arm in 618 s.
-    - **Violations.** Seven new violations, each caught. `bin/mldsa_signer_test_host` catches
+      `mldsa_sign_keygen_row`, `mldsa_sign_keygen_row0` and `mldsa_signer_keygen` proofs pass.
+      So do `mldsa_sign_expanded` and `mldsa_sign_expanded_commit` on both arms. The arm64 arm
+      runs on an x86-64 machine too, through proof/run.sh with `CBMC` naming a script that runs
+      `cbmc --arch arm64`, and a `gcc` first on the path that runs aarch64-linux-gnu-gcc, since
+      cbmc preprocesses its input with `gcc -E`. There the two proofs checked 935 and 931
+      properties, where the x86-64 arms check 910 and 906.
+    - **Violations.** Nine new violations, each caught. `bin/mldsa_signer_test_host` catches
       `inv62-mldsa-next-entry-stays-in-row`, and `bin/mldsa_avx2_equiv_test` catches
       `inv62-mldsa-host-matrix-groups-misplaced`. The qemu lane's `mldsa-vector` part catches
-      the other five. They sample
-      the held entries again, drop -NTT(c) from the verifier's held sum, start that sum from the
-      kept sum, and read the room from its start in key generation. Five earlier violations
-      are edited to the new text, each caught.
+      the other seven. They sample the held entries again, drop -NTT(c) from the verifier's held
+      sum, start that sum from the kept sum, and read the room from its start in key generation.
+      They also keep an entry of a group in its row past the row's last column, and give a row
+      the whole of its last group. Five earlier violations are edited to the new text, each
+      caught.
 
     Rejected:
 

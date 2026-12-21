@@ -275,6 +275,28 @@ static inline unsigned mld_group_count(unsigned at, unsigned width) {
     return MLD_ENTRIES % width == 0 || left >= width ? width : left;
 }
 
+// The entries of a group, count of them, that a row takes from column first on: count, or the
+// entries left in the row where fewer are left. Where width divides MLD_L no group leaves its
+// row, so the call gives count, which folds to width. A loop over a row's groups then steps by
+// a constant on x86-64, as it did before groups crossed rows on arm64 (docs/decisions.md 354).
+static inline unsigned mld_group_take(unsigned first, unsigned count, unsigned width) {
+    if (MLD_L % width == 0) {
+        return count;
+    }
+    return MLD_L - first < count ? MLD_L - first : count;
+}
+
+// Moves A[*row][*column] into the next row when *column has passed the row's last column, for
+// an entry of a group of width entries whose column is the group's first column plus an offset
+// under width. Where width divides MLD_L no group leaves its row, so the call does nothing and
+// folds away (docs/decisions.md 354).
+static inline void mld_group_place(unsigned *row, unsigned *column, unsigned width) {
+    if (MLD_L % width != 0 && *column >= MLD_L) {
+        *column -= MLD_L;
+        *row += 1;
+    }
+}
+
 // RejNTTPoly's step over groups three-byte groups at buf (FIPS 204
 // Algorithm 14, CoeffFromThreeBytes): each group whose 23-bit value is
 // under q becomes coefficient j of p, then j + 1, until p holds 256.

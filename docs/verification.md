@@ -8397,8 +8397,10 @@ row to `mld_sample_ntt`, `bin/mldsa_runtime_test` holds the keys and the
 verdicts to the call that takes no value and counts the 18 starts, and
 the `mldsa_sign_expanded` harness proves that `mlds_expand` asks for
 each group inside the matrix. CI runs that harness's x86-64 arm, where a
-group is a whole row; its arm64 arm, where groups run on into the next
-row, runs on an arm64 machine through `proof/run.sh`. The input of the
+group is a whole row. Its arm64 arm, where groups run on into the next
+row, runs through `proof/run.sh` on an arm64 machine, or on an x86-64 one
+with `CBMC` naming `cbmc --arch arm64` and a `gcc` on the path that runs
+aarch64-linux-gnu-gcc (decision 354). The input of the
 matrix entries
 is public: the matrix's seed and indices. `mldsa_neon.c` also squeezes ML-DSA-87's
 streams of y, s1 and s2 three at a time on `keccak_neon_shake256` in the

@@ -110,12 +110,9 @@ typedef struct {
 // entry otherwise (docs/decisions.md 354). So it is MLD_WIDE_ENTRIES, three, in an arm64 host
 // object, and one in every other object. An x86-64 host object samples a whole row at a time on
 // a frame of its own (mldsa_sign_steps.c).
-#ifdef MLD_WIDE_ENTRIES
-#if MLD_L % MLD_WIDE_ENTRIES != 0
+#ifdef MLD_WIDE_CROSSES_ROWS
 #define MLDS_KEYGEN_ROOM MLD_WIDE_ENTRIES
-#endif
-#endif
-#ifndef MLDS_KEYGEN_ROOM
+#else
 #define MLDS_KEYGEN_ROOM 1
 #endif
 

@@ -42,6 +42,10 @@ int mld_sample_ntt_neon(uint32_t cpu, mld_poly *e, const uint8_t rho[MLD_RHO_BYT
 // Neoverse N2, whose caller sets the EOR3 bit alone, takes the three states too
 // (docs/decisions.md 343).
 #define MLD_WIDE_ENTRIES MLD_NEON_ENTRIES
+// A row of MLD_L entries is not a whole number of groups, so a group may run on into the next
+// row, and a caller holds a group's last entries for that row (docs/decisions.md 354).
+#define MLD_WIDE_CROSSES_ROWS 1
+_Static_assert(MLD_L % MLD_WIDE_ENTRIES != 0, "a row is not a whole number of groups");
 
 static inline int mld_wide_runs(uint32_t cpu) {
     return keccak_neon_runs_x3(cpu);

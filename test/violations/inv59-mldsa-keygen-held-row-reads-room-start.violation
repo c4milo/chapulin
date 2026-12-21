@@ -11,6 +11,6 @@ reason: an arm64 host object's key generation sums a row's held entries
   then reports unguarded rather than caught.
 
 --- old
-        mlds_row(cpu, row, sums, &room[held], v_hat, first, MLD_ROW_FIRST);
+        mlds_row(cpu, row, sums, &group[held], v_hat, first, MLD_ROW_FIRST);
 --- new
-        mlds_row(cpu, row, sums, room, v_hat, first, MLD_ROW_FIRST);
+        mlds_row(cpu, row, sums, group, v_hat, first, MLD_ROW_FIRST);

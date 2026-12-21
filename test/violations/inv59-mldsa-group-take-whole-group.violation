@@ -1,0 +1,19 @@
+invariant: INV-59
+file: src/mldsa_poly.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: a row takes every entry of its last group, even the ones that
+  belong to the next row. On arm64 a group of three may run on into the
+  next row (docs/decisions.md 354), so key generation's and the
+  verifier's last call of a row adds products of the next row's entries
+  and of vector entries past the row's last column. On x86-64 a group is
+  a whole row, so the call gives the same count and no test there
+  notices. A signature is verified before it leaves, so the calls that
+  take no value sign nothing, and bin/mldsa_runtime_test fails under
+  qemu-aarch64.
+
+--- old
+    if (MLD_L % width == 0) {
+        return count;
+--- new
+    if (MLD_L % width != MLD_L) {
+        return count;

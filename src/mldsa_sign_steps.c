@@ -136,31 +136,37 @@ static unsigned row_flags(unsigned first, unsigned count) {
 // The sum mlds_matrix_row computes before its inverse NTT, with A's entries sampled
 // MLD_WIDE_ENTRIES at a time in row order into room (docs/decisions.md 354): on the eight-way or
 // the four-way Keccak on x86-64 (mldsa_avx2.h) and on the three Keccak states on arm64
-// (mldsa_neon.h). On x86-64 a group is a whole row, so one call of mlds_row sums it, and its sums
-// stay in registers. On arm64 a group of three may run on into the next row. Row i then first
-// sums the entries that the call for row i - 1 sampled last, from room[held] on, and its own last
-// group may leave entries in room for row i + 1. sums holds the sums between the calls. Returns
-// 1, or 0 when an entry stops at its sampling bound. The entries are public, so room is not
-// wiped.
+// (mldsa_neon.h). On x86-64 a group is a whole row, so one call of mlds_row sums it, its sums
+// stay in registers, and its room is this frame's: room is not read. On arm64 a group of three may
+// run on into the next row. Row i then first sums the entries that the call for row i - 1 sampled
+// last, from room[held] on, and its own last group may leave entries in room for row i + 1. sums
+// holds the sums between the calls. Returns 1, or 0 when an entry stops at its sampling bound. The
+// entries are public, so room is not wiped.
 static int mlds_matrix_row_wide(uint32_t cpu, mld_poly *row, mld_row_sums *sums,
-                                mld_poly room[MLD_WIDE_ENTRIES], const uint8_t rho[MLD_RHO_BYTES],
+                                mld_poly room[MLDS_KEYGEN_ROOM], const uint8_t rho[MLD_RHO_BYTES],
                                 unsigned i, const mld_poly v_hat[MLD_L]) {
     unsigned first = 0;
-#if MLDS_KEYGEN_ROOM > 1
+#if MLDS_KEYGEN_ROOM == 1
+    // A row is a whole number of groups here, so no entry is left for the next row, and the
+    // group's room is this frame's.
+    (void)room;
+    mld_poly group[MLD_WIDE_ENTRIES];
+#else
+    mld_poly *group = room;
     _Static_assert(MLD_WIDE_ENTRIES < MLD_L, "a row's held entries do not end it");
     unsigned held = i * MLD_L % MLD_WIDE_ENTRIES;
     if (held != 0) {
         first = MLD_WIDE_ENTRIES - held;
-        mlds_row(cpu, row, sums, &room[held], v_hat, first, MLD_ROW_FIRST);
+        mlds_row(cpu, row, sums, &group[held], v_hat, first, MLD_ROW_FIRST);
     }
 #endif
     for (unsigned take = 0; first < MLD_L; first += take) {
         unsigned count = mld_group_count(i * MLD_L + first, MLD_WIDE_ENTRIES);
-        if (!mld_sample_ntt_wide(cpu, room, rho, i, first, count)) {
+        if (!mld_sample_ntt_wide(cpu, group, rho, i, first, count)) {
             return 0;
         }
-        take = MLD_L - first < count ? MLD_L - first : count;
-        mlds_row(cpu, row, sums, room, &v_hat[first], take, row_flags(first, take));
+        take = mld_group_take(first, count, MLD_WIDE_ENTRIES);
+        mlds_row(cpu, row, sums, group, &v_hat[first], take, row_flags(first, take));
     }
     return 1;
 }
@@ -174,13 +180,7 @@ static int mlds_matrix_row_sum(uint32_t cpu, mld_poly *row, mld_poly room[MLDS_K
                                const mld_poly v_hat[MLD_L]) {
 #ifdef MLD_WIDE_ENTRIES
     if (mld_wide_runs(cpu)) {
-#if MLDS_KEYGEN_ROOM > 1
         return mlds_matrix_row_wide(cpu, row, sums, room, rho, i, v_hat);
-#else
-        // A row is a whole number of groups here, so no entry is left for the next row.
-        mld_poly wide[MLD_WIDE_ENTRIES];
-        return mlds_matrix_row_wide(cpu, row, sums, wide, rho, i, v_hat);
-#endif
     }
 #endif
     for (unsigned j = 0; j < MLD_L; j++) {
