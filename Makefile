@@ -12495,19 +12495,19 @@ P256_SCALAR_BRANCH_CEILING := \
   m3/src/p256_scalar.c:15 mips32r2/src/p256_scalar.c:14 rv32imac/src/p256_scalar.c:14 m3-gcc/src/p256_scalar.c:12 \
   mips32r2-gcc/src/p256_scalar.c:18 mips32r2-gcc-O2/src/p256_scalar.c:20 rv32imac-gcc/src/p256_scalar.c:18 rv32ic-gcc/src/p256_scalar.c:18
 MLDSA_SIGN_BRANCH_CEILING := \
-  m3/src/mldsa_signer.c:27 m3/src/mldsa_sign_round.c:5 m3/src/mldsa_sign_steps.c:33 m3/src/mldsa_sign_poly.c:31 \
+  m3/src/mldsa_signer.c:27 m3/src/mldsa_sign_round.c:5 m3/src/mldsa_sign_steps.c:33 m3/src/mldsa_sign_poly.c:30 \
   m3/src/mldsa_sign_pack.c:39 \
   mips32r2/src/mldsa_signer.c:26 mips32r2/src/mldsa_sign_round.c:5 mips32r2/src/mldsa_sign_steps.c:23 \
-  mips32r2/src/mldsa_sign_poly.c:26 mips32r2/src/mldsa_sign_pack.c:35 \
+  mips32r2/src/mldsa_sign_poly.c:25 mips32r2/src/mldsa_sign_pack.c:35 \
   rv32imac/src/mldsa_signer.c:26 rv32imac/src/mldsa_sign_round.c:5 rv32imac/src/mldsa_sign_steps.c:23 \
-  rv32imac/src/mldsa_sign_poly.c:26 rv32imac/src/mldsa_sign_pack.c:36 \
+  rv32imac/src/mldsa_sign_poly.c:25 rv32imac/src/mldsa_sign_pack.c:36 \
   m3-gcc/src/mldsa_signer.c:28 m3-gcc/src/mldsa_sign_round.c:5 m3-gcc/src/mldsa_sign_steps.c:25 \
   m3-gcc/src/mldsa_sign_poly.c:24 m3-gcc/src/mldsa_sign_pack.c:24 \
   mips32r2-gcc/src/mldsa_signer.c:30 mips32r2-gcc/src/mldsa_sign_round.c:6 \
   mips32r2-gcc/src/mldsa_sign_steps.c:26 mips32r2-gcc/src/mldsa_sign_poly.c:24 \
   mips32r2-gcc/src/mldsa_sign_pack.c:24 \
   mips32r2-gcc-O2/src/mldsa_signer.c:30 mips32r2-gcc-O2/src/mldsa_sign_round.c:6 \
-  mips32r2-gcc-O2/src/mldsa_sign_steps.c:27 mips32r2-gcc-O2/src/mldsa_sign_poly.c:27 \
+  mips32r2-gcc-O2/src/mldsa_sign_steps.c:27 mips32r2-gcc-O2/src/mldsa_sign_poly.c:26 \
   mips32r2-gcc-O2/src/mldsa_sign_pack.c:40 \
   rv32imac-gcc/src/mldsa_signer.c:26 rv32imac-gcc/src/mldsa_sign_round.c:6 \
   rv32imac-gcc/src/mldsa_sign_steps.c:28 rv32imac-gcc/src/mldsa_sign_poly.c:24 \
@@ -12515,9 +12515,9 @@ MLDSA_SIGN_BRANCH_CEILING := \
   rv32ic-gcc/src/mldsa_signer.c:26 rv32ic-gcc/src/mldsa_sign_round.c:6 rv32ic-gcc/src/mldsa_sign_steps.c:28 \
   rv32ic-gcc/src/mldsa_sign_poly.c:24 rv32ic-gcc/src/mldsa_sign_pack.c:27 \
   arm64/src/mldsa_signer.c@host:32 arm64/src/mldsa_sign_round.c@host:2 arm64/src/mldsa_sign_steps.c@host:93 \
-  arm64/src/mldsa_sign_poly.c@host:39 arm64/src/mldsa_sign_pack.c@host:51 \
+  arm64/src/mldsa_sign_poly.c@host:38 arm64/src/mldsa_sign_pack.c@host:51 \
   x86-64/src/mldsa_signer.c@host:23 x86-64/src/mldsa_sign_round.c@host:2 \
-  x86-64/src/mldsa_sign_steps.c@host:98 x86-64/src/mldsa_sign_poly.c@host:38 \
+  x86-64/src/mldsa_sign_steps.c@host:98 x86-64/src/mldsa_sign_poly.c@host:37 \
   x86-64/src/mldsa_sign_pack.c@host:58
 # quic_packet_open_application's INV-81 check added one branch to every
 # spec, CH_ASSERT(previous_installed <= 1), which reads the caller's own
