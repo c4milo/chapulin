@@ -28809,3 +28809,60 @@ does nothing more.
       transforms do in every session.
     - **AVX2 on x86-64.** The ruling named NEON. A session with CH_CPU_AVX2 and without
       CH_CPU_AVX512 keeps the loop.
+
+356. **On arm64 the round's high bits take SQDMULH.** Profile run 50735621596 annotated a signature
+     on the Neoverse N2 under gcc 16.2 at 0x3067. `mld_vector_low_check` took 33,209 cycles and
+     `mld_vector_hints` 39,143. mldsa-native's decompose loop took 9,558 and its norm check
+     6,649. Its loop runs 6 vector operations for four coefficients: SQDMULH, SRSHR, CMGT, MLS,
+     BIC and ADD. `round_high_bits` ran about 15, most of them shifts, and four of its callers
+     run in each row of a round. Camilo ruled on 2026-12-21 to move the high bits to SQDMULH,
+     and to change no other step.
+
+    - **The form.** `round_high_bits` in `mldsa_round_neon.h` multiplies r by
+      `ROUND_HIGH_MULTIPLIER`, 1074791359, with SQDMULH, and shifts the product right by 18 with
+      rounding. That gives r / (2 gamma2) rounded, which is FIPS 204 Algorithm 36's r1 up to
+      31 gamma2. MLS gives r0. Above 31 gamma2 the quotient is 16, the case r - r0 = q - 1: the
+      mask of CMGT clears r1 with BIC and adds -1 to r0. A search over each multiplier near
+      2^49 / (2 gamma2) found that every one from 1074791293 to 1074791425 gives
+      `mlds_decompose`'s r1 and r0 for each r in [0, q), and the constant is the middle one.
+      The scalar `mlds_decompose` and the x86-64 lanes do not change.
+    - **The callers.** The low check, the hints, w1Encode in the commit, and UseHint in a
+      verification and in the signer's check before release. The hints and w1Encode read r1
+      alone, so the compiler drops the MLS and the ADD there.
+    - **Timing.** The signer's lanes run only under CH_CPU_CONSTANT_TIME_MULTIPLY, where the
+      freeze's MLS already multiplies a coefficient, and the NEON NTT already runs SQDMULH under
+      the same bit. A verification's UseHint runs in every session on public values, as
+      decision 355 states. The form adds no branch and no address that a coefficient decides.
+    - **Code size.** Under gcc 13 for arm64 the low check went from 208 to 176 bytes, the hints
+      from 436 to 404, UseHint from 768 to 652 and w1Encode from 188 to 140. Under clang 23 they
+      went from 220 to 196, 412 to 400, 764 to 676 and 160 to 164.
+    - **Tests.** `bin/mldsa_vector_equiv_test` now runs every r in [0, q) through w1Encode,
+      through UseHint with a hint at each of the 256 positions, which reads the sign of each r0,
+      and through the low check's verdict, which reads each |r0| against gamma2 - beta. Each
+      call of the low check holds 256 values that pass, or one value that fails among zeros,
+      so each verdict tests each value. The sweep runs on every arm of the lanes.
+    - **Mutations.** Each `.violation` below was applied and its catches line run under
+      `test/aes-runtime-qemu.sh mldsa-vector`:
+      - `inv67-mldsa-round-neon-high-bits-multiplier-below`: 1074791292. CAUGHT.
+      - `inv67-mldsa-round-neon-high-bits-multiplier-above`: 1074791426. CAUGHT.
+      - `inv67-mldsa-round-neon-high-bits-truncated`: shifts without the rounding. CAUGHT.
+      - `inv67-mldsa-round-neon-high-bits-r1-unwrapped`: returns 16 above 31 gamma2. CAUGHT.
+      - `inv67-mldsa-round-neon-high-bits-r0-unwrapped`: keeps r0 one too large there. CAUGHT,
+        by the sweep of the low check alone: one value differs, r = q - (gamma2 - beta).
+      - `inv67-mldsa-round-neon-high-bits-wrap-bound`: takes r = 31 gamma2 as the case
+        r - r0 = q - 1. CAUGHT.
+
+    Alternatives it beat:
+
+    - **A cheaper freeze in the low check.** One conditional add and one conditional subtract
+      of q in place of the reduction would save about 3 more operations for four coefficients.
+      It rests on a bound of c s2 that the change would have to state and test. The ruling kept
+      the change to the high bits.
+    - **The same form on x86-64.** AVX2 and AVX-512 have no 32-bit multiply that keeps the high
+      half. Each SQDMULH would take two widening multiplies and a shuffle.
+    - **The form in the scalar reference.** A device object would multiply 32 bits by 32 on
+      `ct.h`'s pieces, where the reference now shifts and adds. The tests hold the lanes to
+      the reference as it is.
+    - **The hint from r0 and c t0.** The Dilithium reference computes a hint from the low bits
+      and c t0 with three compares, and decomposes once. That equals FIPS 204's MakeHint only in
+      a round whose checks pass, so it needs a decision of its own.

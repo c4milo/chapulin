@@ -1,14 +1,15 @@
 // The round's lanes for arm64 (MLD_VECTOR_ROUND, docs/decisions.md 322):
 // the six calls of mldsa_vector.h's round section on NEON's four 32-bit
-// lanes, step for step as the AVX2 lanes compute them. mldsa_vector.c alone
-// includes this file, in its NEON arm, after its `lanes` type and its
+// lanes, step for step as the AVX2 lanes compute them, but for the high
+// bits, which take SQDMULH here (docs/decisions.md 356). mldsa_vector.c
+// alone includes this file, in its NEON arm, after its `lanes` type and its
 // reduce32, which the freeze reads. The signer calls these where
 // mld_vector_runs holds for a secret, so under CH_CPU_CONSTANT_TIME_MULTIPLY:
-// reduce32's MLS multiplies a coefficient. Each call reads and writes four
-// coefficients at a time, and each verdict and count is an OR or a sum of
-// lanes, so no branch and no address depends on a coefficient. The file
-// also holds the verifier's UseHint, mld_vector_use_hint, on the same
-// steps (docs/decisions.md 355).
+// reduce32's MLS and the high bits' SQDMULH and MLS multiply a coefficient.
+// Each call reads and writes four coefficients at a time, and each verdict
+// and count is an OR or a sum of lanes, so no branch and no address depends
+// on a coefficient. The file also holds the verifier's UseHint,
+// mld_vector_use_hint, on the same steps (docs/decisions.md 355).
 #ifndef CH_MLDSA_ROUND_NEON_H
 #define CH_MLDSA_ROUND_NEON_H
 
@@ -36,17 +37,23 @@ static inline lanes round_center(lanes a) {
     return vsubq_s32(r, vandq_s32(above, vdupq_n_s32(MLD_Q)));
 }
 
-// mlds_decompose(r, r0) in each lane, for r in [0, q): returns r1 and
-// writes r0. The products by 1025 and by 2 * gamma2 = 2^19 - 2^9 are
-// shifts and sums, and each value fits 32 bits, as in the scalar function.
+// The multiplier of round_high_bits: about 2^49 / (2 * gamma2). SQDMULH by
+// it writes r * 2^18 / (2 * gamma2) truncated, and every multiplier from
+// 1074791293 to 1074791425 gives mlds_decompose's r1 and r0 for each r in
+// [0, q). This one is the middle of that range.
+#define ROUND_HIGH_MULTIPLIER 1074791359
+
+// mlds_decompose(r, r0) in each lane, for r in [0, q) (FIPS 204 Algorithm
+// 36): returns r1 and writes r0. SQDMULH and a shift right by 18 that
+// rounds give r / (2 * gamma2) rounded, which is r1 up to 31 * gamma2.
+// Above it the quotient is 16, the case r - r0 = q - 1, where r1 is 0 and
+// r0 is one less: the mask of the compare clears r1 and adds -1 to r0.
+// bin/mldsa_vector_equiv_test runs every r in [0, q) through each caller.
 static inline lanes round_high_bits(lanes r, lanes *r0) {
-    lanes r1 = vshrq_n_s32(vaddq_s32(r, vdupq_n_s32(127)), 7);
-    r1 = vaddq_s32(vaddq_s32(vshlq_n_s32(r1, 10), r1), vdupq_n_s32(1 << 21));
-    r1 = vandq_s32(vshrq_n_s32(r1, 22), vdupq_n_s32(15));
-    lanes low = vsubq_s32(r, vsubq_s32(vshlq_n_s32(r1, 19), vshlq_n_s32(r1, 9)));
-    lanes above = vshrq_n_s32(vsubq_s32(vdupq_n_s32((MLD_Q - 1) / 2), low), 31);
-    *r0 = vsubq_s32(low, vandq_s32(above, vdupq_n_s32(MLD_Q)));
-    return r1;
+    lanes r1 = vrshrq_n_s32(vqdmulhq_s32(r, vdupq_n_s32(ROUND_HIGH_MULTIPLIER)), 18);
+    lanes wrap = vreinterpretq_s32_u32(vcgtq_s32(r, vdupq_n_s32(31 * MLD_GAMMA2)));
+    *r0 = vaddq_s32(vmlsq_s32(r, r1, vdupq_n_s32(2 * MLD_GAMMA2)), wrap);
+    return vbicq_s32(r1, wrap);
 }
 
 // mlds_at_least(a, bound) in each lane: 1 when |a| >= bound, and 0

@@ -1764,11 +1764,16 @@ last `ROLE=server` stub, as the entry said it would.
   Each AVX2 entry ends with VZEROALL (INV-17). On arm64 a verification's
   UseHint runs on NEON in every session, `mld_vector_use_hint` in
   `mldsa_round_neon.h`, and writes `mld_poly_use_hint`'s bytes of w1 for
-  every w and every list in increasing order (decision 355).
+  every w and every list in increasing order (decision 355). On NEON the
+  high bits of a coefficient take SQDMULH by `ROUND_HIGH_MULTIPLIER` and a
+  rounding shift, which give `mlds_decompose`'s r1 and r0 for every value
+  in [0, q) (decision 356).
 - **Check.** `bin/mldsa_vector_equiv_test` compares each function on the
   lanes with both loops over edge, single-coefficient and random inputs
   from all of int32, and the row sums over each count from 1 to 8 under
   each flag, at the bounds of their operands (`test/mldsa_row_cases.h`).
+  It runs every value in [0, q) through w1, through UseHint with a hint at
+  each position, and through the low check's verdict (decision 356).
   On x86-64 it reads ymm0 to ymm15 back as zero after each entry. `bin/mldsa_runtime_test` counts the calls into the
   lanes under every value the defined bits make, against bits it states
   itself. `make check` runs both on the host's instruction set and `make
@@ -1803,9 +1808,14 @@ last `ROLE=server` stub, as the entry said it would.
   files break a step of the NEON UseHint, which `bin/mldsa_vector_equiv_test`
   catches, and `inv67-mldsa-use-hint-neon-under-multiply-bit` runs it under
   the multiply bit alone, which `bin/mldsa_runtime_test` catches by its counts.
-  The qemu lane's `mldsa-vector` part runs the seven.
+  Six `inv67-mldsa-round-neon-high-bits-*` files break a step of the NEON
+  high bits: a multiplier one outside its range on either side, the
+  rounding, either half of the case r - r0 = q - 1, and its bound. The
+  sweep over [0, q) in `bin/mldsa_vector_equiv_test` catches each, and it
+  alone catches the r0 half, which changes one value. The
+  qemu lane's `mldsa-vector` part runs the thirteen.
 - See [decisions: Engineering](decisions.md#engineering), entries 172,
-  174 and 355.
+  174, 355 and 356.
 
 ### INV-68 — the x86-64 RSA signer's multiplication gives rsa_mont64.c's words, and runs only under its two bits
 

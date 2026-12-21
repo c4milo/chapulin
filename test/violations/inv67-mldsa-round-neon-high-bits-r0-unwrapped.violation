@@ -1,0 +1,15 @@
+invariant: INV-67
+file: src/mldsa_round_neon.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: NEON's high bits clear r1 above 31 * gamma2 but keep r0 one too large,
+  where Decompose takes one from r0 for the case r - r0 = q - 1 (FIPS 204
+  Algorithm 36, docs/decisions.md 356). The low check then passes r = q -
+  (gamma2 - beta), whose r0 is -(gamma2 - beta). That value alone
+  differs, so the sweep catches this and the random draws do not.
+  bin/mldsa_vector_equiv_test runs every r in [0, q) through w1, UseHint
+  and the low check. Only an arm64 compiler reads the line, so the script
+  builds the binary for arm64 and runs it under qemu-aarch64.
+--- old
+    *r0 = vaddq_s32(vmlsq_s32(r, r1, vdupq_n_s32(2 * MLD_GAMMA2)), wrap);
+--- new
+    *r0 = vmlsq_s32(r, r1, vdupq_n_s32(2 * MLD_GAMMA2));

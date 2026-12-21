@@ -240,6 +240,89 @@ static void use_hint_cases(const char *name, use_hint_call use_hint) {
     }
 }
 
+// The polynomial of the 256 values from first, each below q, and 0 past
+// q - 1.
+static void sweep_values(mld_poly *p, int32_t first) {
+    for (size_t n = 0; n < MLD_N; n++) {
+        int32_t r = first + (int32_t)n;
+        p->coeffs[n] = r < MLD_Q ? r : 0;
+    }
+}
+
+// w1 and UseHint with a hint at each position, over every r in [0, q):
+// w1 holds each r1, and UseHint moves r1 up where r0 is above 0 and down
+// elsewhere, so it reads the sign of each r0.
+static void sweep_w1_and_use_hint(const char *use_hint_name, use_hint_call use_hint) {
+    static mld_poly w;
+    mld_poly loop;
+    uint8_t lanes_out[MLD_W1_BYTES];
+    uint8_t loop_out[MLD_W1_BYTES];
+    uint8_t every[MLD_N];
+    int32_t r0 = 0;
+    for (size_t n = 0; n < MLD_N; n++) {
+        every[n] = (uint8_t)n;
+    }
+    for (int32_t first = 0; first < MLD_Q; first += MLD_N) {
+        sweep_values(&w, first);
+        mld_vector_w1(lanes_out, &w);
+        for (size_t n = 0; n < MLD_N; n++) {
+            loop.coeffs[n] = mlds_decompose(w.coeffs[n], &r0);
+        }
+        mlds_pack(loop_out, &loop, 4, 0);
+        compare_round("mld_vector_w1 over [0, q)",
+                      memcmp(lanes_out, loop_out, sizeof loop_out) == 0);
+        if (use_hint != NULL) {
+            use_hint(lanes_out, &w, every, MLD_N);
+            mld_poly_use_hint(loop_out, &w, every, MLD_N);
+            compare_round(use_hint_name, memcmp(lanes_out, loop_out, sizeof loop_out) == 0);
+        }
+    }
+}
+
+// One call of a low check on w with c s2 at 0, against the loop's verdict.
+static void sweep_low_check_call(const round_calls *calls, const mld_poly *w, uint32_t expected) {
+    mld_poly lanes = *w;
+    static const mld_poly zero;
+    compare_part(calls->low_check_name, "verdict over [0, q)",
+                 calls->low_check(&lanes, &zero) == expected);
+}
+
+// The low check's verdict over every r in [0, q), which reads |r0| against
+// gamma2 - beta. A call holds 256 values that pass, or one value that
+// fails among zeros, which pass, so each verdict tests each value.
+static void sweep_low_check(const round_calls *calls) {
+    static mld_poly passing;
+    static mld_poly failing;
+    size_t held = 0;
+    int32_t r0 = 0;
+    for (int32_t r = 0; r < MLD_Q; r++) {
+        (void)mlds_decompose(r, &r0);
+        if (mlds_at_least(r0, MLD_GAMMA2 - MLD_BETA) != 0) {
+            failing.coeffs[(size_t)r % MLD_N] = r;
+            sweep_low_check_call(calls, &failing, 1);
+            failing.coeffs[(size_t)r % MLD_N] = 0;
+            continue;
+        }
+        passing.coeffs[held++] = r;
+        if (held == MLD_N) {
+            sweep_low_check_call(calls, &passing, 0);
+            held = 0;
+        }
+    }
+    memset(passing.coeffs + held, 0, (MLD_N - held) * sizeof passing.coeffs[0]);
+    sweep_low_check_call(calls, &passing, 0);
+}
+
+// Every r in [0, q) through each call that takes the high bits of a
+// coefficient (docs/decisions.md 356). A fault in the case r - r0 = q - 1
+// can change r0 at one value alone, which the random draws miss.
+static void high_bits_sweep(use_hint_call use_hint) {
+    sweep_w1_and_use_hint("UseHint with every hint over [0, q)", use_hint);
+    for (size_t k = 0; k < round_calls_run(); k++) {
+        sweep_low_check(&ROUND_CALLS[k]);
+    }
+}
+
 // The round's calls on the lanes, and UseHint on the lanes: NEON's on arm64, and on x86-64 the
 // sixteen lanes' where paths is 4.
 static void round_cases(void) {
@@ -248,8 +331,10 @@ static void round_cases(void) {
     if (paths == 4) {
         use_hint_cases("mld_avx512_use_hint", mld_avx512_use_hint);
     }
+    high_bits_sweep(paths == 4 ? mld_avx512_use_hint : NULL);
 #else
     use_hint_cases("mld_vector_use_hint", mld_vector_use_hint);
+    high_bits_sweep(mld_vector_use_hint);
 #endif
 }
 #endif // MLD_VECTOR_ROUND
