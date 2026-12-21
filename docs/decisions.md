@@ -28951,6 +28951,24 @@ does nothing more.
         `keccak` part, by the search of the stack.
       - `inv17-mlkem-noise-neon-keeps-inputs`: it wipes the streams alone. CAUGHT by the
         `keccak` part, which finds the seed.
+    - **Figures.** Profile run 50811166297 timed commit 0d8f6fe2 against 7298db79 on the
+      Neoverse N2. At 0x30e7, under the SHA-3 bit, gcc 16.2 took key generation from 43,564 to
+      42,344 cycles (-2.8%), encapsulation from 47,845 to 46,600 (-2.6%) and decapsulation from
+      55,249 to 53,951 (-2.3%). clang 23 took them from 53,467 to 47,784 (-10.6%), 58,622 to
+      52,920 (-9.7%) and 65,112 to 59,519 (-8.6%). At 0x3067, under the EOR3 bit alone, clang
+      took them 1.8%, 1.5% and 1.2% lower: from 43,180 to 42,400, 47,632 to 46,934 and 54,119 to
+      53,447. gcc took them 0.8%, 0.5% and 0.2% higher: from 43,525 to 43,891, 47,838 to 48,100
+      and 55,362 to 55,499. Its key generation's samples gave `keccak_neon_permute_x3_eor3`
+      4,192 cycles and `keccak_neon_shake256_squeeze` 1,045 for the two calls, where
+      `keccak_f1600_deferred` lost 5,071 for six nonces. Decision 347 took the same small loss
+      under gcc for ML-DSA-87's key generation, and Camilo ruled on 2026-12-21 to keep the change
+      under both bits. Profile run 50817689134 then found the EOR3 form at about 93 cycles a
+      round under gcc, held by the two vector pipes together.
+    - **Counts.** CI run 50811454432 counted ML-KEM-768 at the four values that Valgrind runs,
+      none of which holds either bit. Key generation took 438 more instructions, and
+      encapsulation and decapsulation 337 more each: 0.12% to 0.22%. The source's tests and its
+      wipe at the end cost them, and the three states never run there. Each hybrid handshake
+      took 1,544 more. `bench/results-insn-host-arm64.csv` holds the new counts.
 
     Alternatives it beat:
 
@@ -28984,8 +29002,8 @@ does nothing more.
       matrices under either bit, and the secret streams under the SHA-3 bit (decision 347).
     - **The model.** llvm-mca 23 for the N2 gives gcc 13.3's loop 58 cycles a round where it
       gave 64, and clang 23's 53 where it gave 64. The model sends most of the instructions
-      that may run on either pipe to V0, and leaves V0 at 53 to 58 and V1 at 34 to 38. So the
-      N2 may run the round faster than the model gives.
+      that may run on either pipe to V0, and leaves V0 at 53 to 58 and V1 at 34 to 38. The N2
+      ran gcc's loop as the model gives, and clang's slower (the rounds, below).
     - **What holds it.** `bin/keccak_neon_equiv_test` holds the three-way loop's streams to
       `sha3.c`'s and its pair to the plain two-state permutation. `test/mlkem-builds.sh`
       requires clang's arm64 assembly of `keccak_neon_permute_x3` to hold 12 BCAX and 13 BIC of
@@ -29004,6 +29022,22 @@ does nothing more.
         CAUGHT by the `keccak-neon` part, by a two-state stream.
       - `inv69-keccak-neon-chi-neighbours-exchanged`, re-anchored on `kn_bic_xor`. CAUGHT by the
         `keccak-neon` part.
+    - **Figures.** Profile runs 50827517922 and 50827532676 timed commit 305d7940 against
+      0d8f6fe2 on the Neoverse N2. Under gcc 16.2 at 0x3067, ML-KEM-768's key generation fell
+      from 43,847 to 42,320 cycles (-3.5%), its encapsulation from 48,111 to 46,534 (-3.3%) and
+      its decapsulation from 55,472 to 53,882 (-2.9%). At 0x30e7, where the secret streams run
+      the form too, they fell 4.6%, 4.1% and 3.7%, and under clang 23 2.0% to 2.8%. ML-DSA-87's
+      verification fell 6.1% under gcc at both values, from 275,530 to 258,713 cycles at
+      0x3067. Its key generation fell 4.4% and 5.7%, and its signature 3.0% and 3.8%. Under
+      clang a verification fell 4.1% and 3.8%, a key generation 3.1% and 3.7%, and a signature
+      2.0% and 2.5%.
+    - **The rounds.** `keccak_neon_permute_x3` took 12,641 cycles of a decapsulation under gcc
+      at 0x3067, where it took 14,273: about 58 cycles a round, as the model gives. Under clang
+      it took 12,879, where it took 14,194: about 59 cycles a round, where the model gives 53.
+      In a verification under gcc it took 126,123 cycles for A's 18 groups, where it took
+      151,955.
+    - **Counts.** The values that Valgrind runs hold neither bit and run no SHA-3 form, so the
+      instruction gate holds no count of this form.
 
     Alternatives it beat:
 
