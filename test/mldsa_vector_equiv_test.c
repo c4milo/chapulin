@@ -142,6 +142,17 @@ static int paths = 2;
 static const char *const PATH_NAMES[] = {"the verifier's loop", "the signer's loop", "the lanes",
                                          "the sixteen lanes"};
 
+static int coefficient_matches(enum operation op, int path, int32_t got, int32_t want) {
+#ifdef MLD_NEON_BARRETT_EXPERIMENT // Not for main: mod q, within mld_reduce32's bound + 8 (q - 1).
+    if (op == NTT && path == 2) {
+        return ((int64_t)got - want) % MLD_Q == 0 && labs(got) <= 6283008 + 8 * (MLD_Q - 1);
+    }
+#endif
+    (void)op;
+    (void)path;
+    return got == want;
+}
+
 // Runs op on every path from the same inputs and compares each result with
 // the verifier's loop.
 static void compare(const char *what, enum operation op, const mld_poly *a, const mld_poly *b) {
@@ -152,7 +163,7 @@ static void compare(const char *what, enum operation op, const mld_poly *a, cons
         run(path, op, &got, a, b);
         compared++;
         for (size_t i = 0; i < MLD_N; i++) {
-            if (got.coeffs[i] != want.coeffs[i]) {
+            if (!coefficient_matches(op, path, got.coeffs[i], want.coeffs[i])) {
                 failures++;
                 (void)fprintf(stderr,
                               "mldsa vector equivalence: %s %s: coefficient %zu is %d on %s and "

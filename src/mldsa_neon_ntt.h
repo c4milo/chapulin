@@ -69,6 +69,36 @@ static inline void butterfly(lanes *lo, lanes *hi, lanes z, lanes zq) {
         (lo) = vaddq_s32((lo), t_);                                                                \
     } while (0)
 
+#ifdef MLD_NEON_BARRETT_EXPERIMENT
+// EXPERIMENT, not for main: the forward butterflies on Barrett's product, a * w - t * q with
+// t = round(a * wb / 2^31), where w is a twiddle factor in the normal domain and wb its twist
+// (mldsa_zetas_barrett.h). The product is congruent to the Montgomery one and under q, so the
+// coefficients differ from the loops' and only the N2 profile builds it.
+#include "mldsa_zetas_barrett.h"
+static inline lanes multiply_barrett(lanes a, lanes w, lanes wb) {
+    return vmlsq_s32(vmulq_s32(a, w), vqrdmulhq_s32(a, wb), vdupq_n_s32(MLD_Q));
+}
+static inline void butterfly_barrett(lanes *lo, lanes *hi, lanes w, lanes wb) {
+    lanes t = multiply_barrett(*hi, w, wb);
+    *hi = vsubq_s32(*lo, t);
+    *lo = vaddq_s32(*lo, t);
+}
+#define butterfly butterfly_barrett
+#undef BUTTERFLY_LANE
+#define BUTTERFLY_LANE(lo, hi, w, wb, l)                                                           \
+    do {                                                                                           \
+        lanes t_ = vmlsq_s32(vmulq_laneq_s32((hi), (w), (l)),                                      \
+                             vqrdmulhq_laneq_s32((hi), (wb), (l)), vdupq_n_s32(MLD_Q));            \
+        (hi) = vsubq_s32((lo), t_);                                                                \
+        (lo) = vaddq_s32((lo), t_);                                                                \
+    } while (0)
+#define FORWARD_ZETAS MLD_ZETAS_BARRETT
+#define FORWARD_FACTORS MLD_ZETAS_BARRETT_TWIST
+#else
+#define FORWARD_ZETAS MLD_ZETAS
+#define FORWARD_FACTORS MLD_ZETAS_QINV
+#endif
+
 // mld_poly_invntt_tomont's butterfly on four pairs: lo + hi, and
 // -zeta*(lo - hi), with zeta the twiddle factor before the loop negates it.
 // The loop multiplies lo - hi by -zeta, and this one multiplies hi - lo by
@@ -122,8 +152,8 @@ static inline lanes reversed(lanes v) {
 // The forward layers of span 128 to 16, with the loop's reduction of each
 // coefficient at the start.
 static void forward_strided(int32_t *w) {
-    const int32_t *zetas = table(MLD_ZETAS);
-    const int32_t *zetas_qinv = table(MLD_ZETAS_QINV);
+    const int32_t *zetas = table(FORWARD_ZETAS);
+    const int32_t *zetas_qinv = table(FORWARD_FACTORS);
     const lanes z[4] = {vld1q_s32(zetas), vld1q_s32(zetas + 4), vld1q_s32(zetas + 8),
                         vld1q_s32(zetas + 12)};
     const lanes zq[4] = {vld1q_s32(zetas_qinv), vld1q_s32(zetas_qinv + 4),
@@ -189,8 +219,8 @@ static void forward_blocks(int32_t *w, size_t first) {
     for (size_t k = 0; k < 16; k++) {
         v[k] = vld1q_s32(w + 4 * k);
     }
-    const int32_t *zetas = table(MLD_ZETAS);
-    const int32_t *zetas_qinv = table(MLD_ZETAS_QINV);
+    const int32_t *zetas = table(FORWARD_ZETAS);
+    const int32_t *zetas_qinv = table(FORWARD_FACTORS);
     lanes z8 = vld1q_s32(zetas + 16 + first);
     lanes zq8 = vld1q_s32(zetas_qinv + 16 + first);
     int32x4x2_t z4 = vld2q_s32(zetas + 32 + 2 * first);
