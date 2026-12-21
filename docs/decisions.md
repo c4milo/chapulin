@@ -29090,11 +29090,12 @@ does nothing more.
       lanes write zero. So the lanes hold zero after each step, and the wipe of v0 to v31 leaves no
       value in any SVE register. The form writes no predicate register. No test reads those lanes:
       this rests on the architecture's rule.
-    - **The model.** llvm-mca 23 for the N2 gives clang 23's loop 64 cycles a round and gcc 14's
+    - **The model.** llvm-mca 23 for the N2 gives clang 23's loop 63 cycles a round and gcc 14's
       65, where the EOR3 form ran about 93. Both vector pipes are full. SVE's XAR and BCAX write
-      over their first operand, so the compilers add 17 to 26 copies to the loop, of lanes a later
-      step reads, and RAX1 takes SHL and SRI. The estimate of 58 cycles offered with the ruling
-      counted neither.
+      over their first operand, so the compilers copy each lane that a later step reads: clang's
+      loop holds 30 vector copies where its SHA-3 form holds 5, and gcc's holds 19 where it holds
+      6. RAX1 takes SHL and SRI. The estimate of 58 cycles offered with the ruling counted
+      neither.
     - **Timing.** The form adds no branch and no address that a lane's value decides. Valgrind
       runs no SVE2 (decision 242), so the taint lane and the instruction gate do not run the form.
     - **What holds it.** On a CPU with SVE2, `bin/keccak_neon_equiv_test` runs the cases of the
@@ -29126,6 +29127,28 @@ does nothing more.
         by the `keccak-neon` part, by the counts under 0x2001.
       - `inv69-keccak-neon-sve2-even-chi-on-bcax`: the even lanes of chi take SVE2's BCAX. CAUGHT
         by `test/mlkem-builds.sh`, by the count.
+    - **Figures.** Profile runs 50843692426 and 50843696847 timed commit 6eb67135 against
+      a5b79b3a on the Neoverse N2. Under gcc 16.2 at 0x3067, ML-KEM-768's key generation fell
+      from 42,317 to 40,515 cycles (-4.3%), its encapsulation from 46,489 to 44,792 (-3.7%) and
+      its decapsulation from 53,861 to 52,179 (-3.1%). Under clang 23 they fell 2.3%, 2.3% and
+      2.0%. ML-DSA-87's key generation fell 5.0% under gcc, from 363,062 to 345,010 cycles, and
+      3.0% under clang. Its signature fell 3.1% and 1.9%. A verification runs no secret stream,
+      and it moved 0.2% at most. At 0x30e7 the secret streams run the SHA-3 form, and no
+      operation moved more than 0.2%. Under gcc at 0x3067 an ML-KEM-768 key generation now takes
+      40,515 cycles, and at 0x30e7 it takes 40,402.
+    - **The rounds.** A key generation, an encapsulation and a decapsulation of ML-KEM-768 each draw
+      their noise in two permutations of three states, 48 rounds. Under gcc the SVE2 form took
+      2,844, 2,929 and 2,520 cycles of them: about 58 cycles a round, where the model of gcc 14's
+      loop gives 65 and the EOR3 form took about 96. Under clang it took 3,300, 3,442 and 3,271:
+      about 70 cycles a round, where the model gives 63 and the EOR3 form took about 92. Under gcc
+      the secret streams now run at the round of the public matrices' SHA-3 form (decision 358).
+      perf names 1,681 cycles of clang's verification `keccak_neon_permute_x3_sve2`, which a
+      verification does not call, as `bin/mldsa_runtime_test` counts. The base profile names about
+      as many `keccak_neon_block_x3`, which the head's does not list, so perf likely put those
+      samples under the wrong name.
+    - **Counts.** The arm64 job of CI run 50843688084 passed the instruction gate. The values that
+      Valgrind runs hold neither the EOR3 bit nor the SHA-3 bit, so they run no form of three
+      states, and no count moved.
 
     Alternatives it beat:
 
