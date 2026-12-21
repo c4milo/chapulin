@@ -4,7 +4,7 @@
 // the two-way Keccak once for each form of its permutation: plain NEON, and the form on the
 // SHA-3 instructions where the object holds it (CH_KECCAK_INSTRUCTIONS) and the CPU has them.
 // It runs the checks of the three states, which every arm64 host object holds, where the CPU has
-// the SHA-3 instructions.
+// the SHA-3 instructions, and under CH_CPU_SVE2 too where it also has SVE2 (docs/decisions.md 359).
 //
 // It also holds mlk_sample_groups_neon, the rejection step on NEON that mlk_sample_ntt and
 // mlkem_neon.c run in an arm64 host object, to mlk_sample_groups, which CBMC proves
@@ -35,9 +35,10 @@
 //     mlk_sample_ntt's; and each entry mld_sample_ntt_neon samples, one to three a call, from
 //     each entry of ML-DSA-87's A in row order, calls that run on into the next row among them,
 //     with mld_sample_ntt's, and the result each call returns (docs/decisions.md 354);
-//   - in the SHA-3 form's pass, which alone holds the entry, the two SHAKE256 streams
-//     keccak_neon_shake256 squeezes on secret input, with sha3.c's SHAKE256 over the same
-//     bytes, for inputs of 0 to 135 bytes and 1 to 6 blocks (docs/decisions.md 309). Then it sets
+//   - in the pass of the three states, under the EOR3 bit, the SHA-3 bit and, on a CPU with SVE2,
+//     the EOR3 bit with CH_CPU_SVE2: the three SHAKE256 streams keccak_neon_shake256 squeezes on
+//     secret input, with sha3.c's SHAKE256 over the same bytes, for inputs of 0 to 135 bytes and
+//     1 to 6 blocks (docs/decisions.md 309). Then it sets
 //     every bit of v0 to v31, calls keccak_neon_shake256 and reads the registers back
 //     (test/neon_registers.h): each word must hold zero, but the lower half of v8 to v15, which the
 //     call restores to the caller's ones. It also searches the stack below the call for a byte that
@@ -49,13 +50,15 @@
 //
 // On another architecture this binary says so and passes. On a CPU without the SHA-3
 // instructions it runs the plain form alone, unless CH_REQUIRE_HASH_INSTRUCTIONS is 1
-// (test/hash_instructions_cpu.h).
+// (test/hash_instructions_cpu.h). On a CPU without SVE2 it skips the values with CH_CPU_SVE2,
+// unless CH_REQUIRE_SVE2 is 1 (test/sve2_cpu.h).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "hash_instructions_cpu.h"
 #include "sha3.h"
+#include "sve2_cpu.h"
 
 #ifndef CH_CPU_RUNTIME
 #error "bin/keccak_neon_equiv_test links a host object's Keccak sources: -DCH_CPU_RUNTIME"
@@ -81,6 +84,9 @@ int main(void) {
 #define SAMPLE_CASES 40
 // The value the three states run under in a session: the EOR3 bit, as on an Arm Neoverse N2.
 #define CPU_X3 (CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_EOR3)
+// The same with CH_CPU_SVE2, as an N2's caller states it too, under which the secret streams run
+// keccak_neon_permute_x3_sve2 where the object holds it (docs/decisions.md 359).
+#define CPU_X3_SVE2 (CPU_X3 | CH_CPU_SVE2)
 // The most blocks of one stream a sampler reads: the tenth carries the last of
 // mlk_sample_ntt's MLK_SAMPLE_GROUPS groups, and MLD_SAMPLE_BLOCKS is smaller.
 #define STREAM_BLOCKS 10
@@ -99,6 +105,8 @@ static void rng_bytes(uint8_t *out, size_t n) {
 
 static int failures = 0;
 static unsigned long compared = 0;
+// Whether this CPU runs SVE2, so the cases of the three states run under CPU_X3_SVE2 too.
+static int sve2_present = 0;
 
 static void check(int same, const char *what, uint32_t cpu) {
     compared++;
@@ -315,6 +323,16 @@ int main(void) {
         (void)fprintf(stderr, "keccak neon equivalence: the SHA-3 instructions cannot run here, "
                               "and CH_REQUIRE_HASH_INSTRUCTIONS is 1\n");
         return 1;
+    }
+    sve2_present = cpu_has_sve2();
+    if (!sve2_present && sve2_required()) {
+        (void)fprintf(stderr, "keccak neon equivalence: this CPU lacks SVE2, and CH_REQUIRE_SVE2 "
+                              "is 1\n");
+        return 1;
+    }
+    if (!sve2_present) {
+        (void)printf("SKIP keccak neon equivalence: the three states under CH_CPU_SVE2, whose "
+                     "form runs SVE2 instructions this CPU lacks\n");
     }
     table_cases();
     block_cases();

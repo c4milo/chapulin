@@ -1,0 +1,14 @@
+invariant: INV-69
+file: src/keccak_neon.c
+catches: test/mlkem-builds.sh
+reason: The SVE2 form of three states names kn_bic_xor SVE2's BCAX, so all 25
+  lanes of chi run on BCAX, on the vector pipe V0 alone on a Neoverse N2
+  (docs/decisions.md 358 and 359). Every stream stays the same. The script
+  counts the function's BCAX on SVE registers in its arm64 assembly.
+
+--- old
+#define kn_bic_xor kn_bcax_plain
+#define KN_PERMUTE_X3 keccak_neon_permute_x3_sve2
+--- new
+#define kn_bic_xor kn_bcax_sve2
+#define KN_PERMUTE_X3 keccak_neon_permute_x3_sve2

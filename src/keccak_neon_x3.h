@@ -1,7 +1,8 @@
-// The body of keccak_neon.c's two permutations of three states, keccak_neon_permute_x3 and
-// keccak_neon_permute_x3_eor3 (docs/decisions.md 343 and 347). keccak_neon.c includes this file
-// twice, inside the pragma that turns FEAT_SHA3 on, and only the four operations on the pair
-// differ. Before each include keccak_neon.c defines:
+// The body of keccak_neon.c's permutations of three states, keccak_neon_permute_x3,
+// keccak_neon_permute_x3_eor3 and, where the object holds it, keccak_neon_permute_x3_sve2
+// (docs/decisions.md 343, 347 and 359). keccak_neon.c includes this file once for each, the first
+// inside the pragma that turns FEAT_SHA3 on and the others after it, and only the five operations
+// on the pair differ. Before each include keccak_neon.c defines:
 //
 //   KN_PERMUTE_X3      the name of the function this file defines.
 //   kn_xor3, kn_rax1, kn_xar and kn_bcax, the pair's operations, as keccak_neon_round.h

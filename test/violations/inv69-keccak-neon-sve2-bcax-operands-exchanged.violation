@@ -1,0 +1,13 @@
+invariant: INV-69
+file: src/keccak_neon.c
+catches: test/docker-aes-runtime-qemu.sh keccak-neon
+reason: kn_bcax_sve2's text for clang hands BCAX its second and third
+  operands exchanged, so the odd lanes of chi in the SVE2 form of three
+  states compute x ^ (z & ~y) (docs/decisions.md 359).
+  bin/keccak_neon_equiv_test, built with clang, compares the pair's streams
+  under the EOR3 bit and CH_CPU_SVE2 with sha3.c's.
+
+--- old
+bcax %z0.d, %z0.d, %z1.d, %z2.d"
+--- new
+bcax %z0.d, %z0.d, %z2.d, %z1.d"

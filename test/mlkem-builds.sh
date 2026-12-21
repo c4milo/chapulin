@@ -62,10 +62,13 @@
 #     (docs/decisions.md 309 and 347), and mlkem_neon.c must call it too, and
 #     mlkem.c must call mlk_shake256_neon for its noise (docs/decisions.md
 #     357); keccak_neon_shake256's body must call
-#     both forms of the three states, and the form of EOR3 and plain NEON
+#     the three forms of the three states, and the form of EOR3 and plain NEON
 #     must run EOR3 and no RAX1, XAR or BCAX (docs/decisions.md 244 and
 #     347), and the SHA-3 form must run 12 lanes of chi as BCAX and 13 as
-#     BIC and EOR (docs/decisions.md 358); for x86-64 the three files of the multi-state Keccak must
+#     BIC and EOR (docs/decisions.md 358), and the SVE2 form must run 24
+#     XAR and 12 BCAX on SVE registers, 13 lanes of chi as BIC and EOR,
+#     EOR3 on NEON and no other SHA-3 or SVE instruction, and keep no SVE
+#     register in memory (docs/decisions.md 359); for x86-64 the three files of the multi-state Keccak must
 #     define no symbol;
 #     and no other source in src/ may include keccak_neon.h or call its
 #     entries (docs/decisions.md 198 and 343);
@@ -326,10 +329,11 @@ nm "$work/cross.o" | awk '$2 == "T" { print $3 }' | grep -qx mld_sample_groups_n
 cross_object aarch64-none-elf src/keccak_neon.c
 defined=$(nm "$work/cross.o" | awk '$2 == "T" { print $3 }' | sed 's/^_//')
 for symbol in keccak_neon_shake128_absorb keccak_neon_permute keccak_neon_permute_sha3 \
-    "${keccak_neon_x3_entries[@]}" keccak_neon_permute_x3_eor3 keccak_neon_block keccak_neon_shake256; do
+    "${keccak_neon_x3_entries[@]}" keccak_neon_permute_x3_eor3 keccak_neon_permute_x3_sve2 keccak_neon_block \
+    keccak_neon_shake256; do
     grep -qx "$symbol" <<< "$defined" || fail "src/keccak_neon.c for arm64 does not define $symbol"
 done
-# The secret streams' two forms (docs/decisions.md 347). CH_CPU_CONSTANT_TIME_EOR3 states the timing
+# The secret streams' forms (docs/decisions.md 347 and 359). CH_CPU_CONSTANT_TIME_EOR3 states the timing
 # of EOR3 alone (docs/decisions.md 244), so the form it picks runs no other SHA-3 instruction, and
 # the body reaches each form through keccak_neon_permute_x3_cpu's one branch.
 "$clang_rv" -target aarch64-none-elf -ffreestanding -nostdlibinc -Itools/freestanding -std=c11 -O2 \
@@ -339,7 +343,7 @@ function_body() { # $1 = a function of $work/cross.s
     awk -v name="$1:" '$1 == name { body = 1; next } body && /^\.Lfunc_end/ { exit } body' "$work/cross.s"
 }
 squeeze=$(function_body keccak_neon_shake256_squeeze)
-for symbol in keccak_neon_permute_x3 keccak_neon_permute_x3_eor3; do
+for symbol in keccak_neon_permute_x3 keccak_neon_permute_x3_eor3 keccak_neon_permute_x3_sve2; do
     grep -qE "^[[:space:]]+bl[[:space:]]+$symbol\$" <<< "$squeeze" ||
         fail "src/keccak_neon.c's keccak_neon_shake256_squeeze for arm64 does not call $symbol; the secret streams run the form each bit states"
 done
@@ -355,6 +359,23 @@ sha3_form=$(function_body keccak_neon_permute_x3)
 { [ "$(grep -cE '^[[:space:]]+bcax[[:space:]]' <<< "$sha3_form")" = 12 ] &&
     [ "$(grep -cE '^[[:space:]]+bic[[:space:]]+v' <<< "$sha3_form")" = 13 ]; } ||
     fail "src/keccak_neon.c's keccak_neon_permute_x3 for arm64 does not run 12 lanes of chi as BCAX and 13 as BIC and EOR"
+# The SVE2 form (docs/decisions.md 359) runs rho's 24 lanes as XAR and chi's 12 odd lanes as BCAX
+# on SVE registers, and chi's 13 even lanes as BIC and EOR. Its EOR3 is NEON's, the one SHA-3
+# instruction CH_CPU_CONSTANT_TIME_EOR3 states the timing of, and it runs no other on NEON. It
+# runs no SVE instruction but those two, and keeps no SVE register in memory, so no slot of its
+# frame grows with the vector length.
+sve2_form=$(function_body keccak_neon_permute_x3_sve2)
+{ [ "$(grep -cE '^[[:space:]]+xar[[:space:]]+z[0-9]+\.d' <<< "$sve2_form")" = 24 ] &&
+    [ "$(grep -cE '^[[:space:]]+bcax[[:space:]]+z[0-9]+\.d' <<< "$sve2_form")" = 12 ] &&
+    [ "$(grep -cE '^[[:space:]]+bic[[:space:]]+v' <<< "$sve2_form")" = 13 ]; } ||
+    fail "src/keccak_neon.c's keccak_neon_permute_x3_sve2 for arm64 does not run 24 lanes of rho as XAR and 12 of chi as BCAX on SVE registers, and 13 of chi as BIC and EOR"
+grep -qE '^[[:space:]]+eor3[[:space:]]+v' <<< "$sve2_form" ||
+    fail "src/keccak_neon.c's keccak_neon_permute_x3_sve2 for arm64 runs no EOR3 on NEON"
+grep -qE '^[[:space:]]+(rax1|xar|bcax)[[:space:]]+v' <<< "$sve2_form" &&
+    fail "src/keccak_neon.c's keccak_neon_permute_x3_sve2 for arm64 runs RAX1, XAR or BCAX on NEON, whose timing CH_CPU_CONSTANT_TIME_EOR3 does not state"
+grep -vE '^[[:space:]]+(xar|bcax)[[:space:]]+z' <<< "$sve2_form" |
+    grep -qE '[[:space:],]([zp][0-9]+(\.[bhsdq])?|addvl|addpl|rdvl)([[:space:],]|$)' &&
+    fail "src/keccak_neon.c's keccak_neon_permute_x3_sve2 for arm64 runs an SVE instruction other than XAR and BCAX, or keeps an SVE register in memory"
 for src in src/keccak_neon.c src/mlkem_neon.c src/mldsa_neon.c; do
     cross_object x86_64-unknown-linux-gnu "$src"
     nm "$work/cross.o" | grep -qE '[[:space:]][A-TV-Z][[:space:]]' &&
@@ -377,4 +398,4 @@ others=$(cd src && git ls-files -- '*.c' '*.h' | grep -vxE 'keccak_avx2\.[ch]|ke
 [ -z "$others" ] ||
     fail "$(tr '\n' ' ' <<< "$others")reach the four-way Keccak, which src/mlkem_avx2.c's row sampler and src/mldsa_avx2.c alone may call: its entries but one take public input alone"
 
-echo "mlkem-builds: a device object's src/mlkem.c calls src/mlkem_poly.c's loops alone, a host object's src/mlkem.c and its copy call the eight vector entries and none of the loops, and the x86-64 copy and ML-DSA-87's matrix sample their rows on the four-way Keccak, in either of its forms, which an arm64 object does not hold, the copy squeezes its noise on it, both keep their candidates on AVX2, the copy reads its ByteDecode12 fields on AVX2, an arm64 object samples ML-KEM's matrix and ML-DSA-87's A on the three Keccak states and squeezes the signer's secret streams and K-PKE's noise on them, whose form for the EOR3 bit runs EOR3 alone of the SHA-3 instructions and whose SHA-3 form runs 12 lanes of chi as BCAX and 13 as BIC and EOR, and its samplers keep ML-KEM's and ML-DSA-87's candidates on NEON"
+echo "mlkem-builds: a device object's src/mlkem.c calls src/mlkem_poly.c's loops alone, a host object's src/mlkem.c and its copy call the eight vector entries and none of the loops, and the x86-64 copy and ML-DSA-87's matrix sample their rows on the four-way Keccak, in either of its forms, which an arm64 object does not hold, the copy squeezes its noise on it, both keep their candidates on AVX2, the copy reads its ByteDecode12 fields on AVX2, an arm64 object samples ML-KEM's matrix and ML-DSA-87's A on the three Keccak states and squeezes the signer's secret streams and K-PKE's noise on them, whose form for the EOR3 bit runs EOR3 alone of the SHA-3 instructions, whose SHA-3 form runs 12 lanes of chi as BCAX and 13 as BIC and EOR, and whose SVE2 form runs XAR and BCAX on SVE registers and keeps none in memory, and its samplers keep ML-KEM's and ML-DSA-87's candidates on NEON"

@@ -142,6 +142,84 @@ static inline uint64x2_t kn_xor3_eor3(uint64x2_t x, uint64x2_t y, uint64x2_t z) 
 #include "keccak_neon_x3.h"
 #undef KN_PERMUTE_X3
 
+#ifdef CH_KECCAK_SVE2
+// SVE2's XAR and BCAX as assembly on NEON values, for the pair of keccak_neon_permute_x3_sve2. A
+// NEON register is the low 128 bits of the SVE register with the same number, and the operand
+// modifier names that SVE register: %z under clang and %Z under gcc 14 and later. Each operand is
+// a NEON value, so the compiler keeps no SVE register in memory. Where the vector length is
+// longer than 128 bits, each instruction also writes the lanes above bit 127. A write of a NEON
+// register sets those lanes to zero, and XAR and BCAX of zero lanes write zero, so they hold zero
+// at every vector length. Both instructions write over their first operand, so the compiler
+// copies a lane that a later step reads (docs/decisions.md 359).
+#ifdef __clang__
+#define KN_SVE_REGISTER "z"
+#else
+#define KN_SVE_REGISTER "Z"
+#endif
+
+// rotate_left(x ^ y, r) as one XAR, which rotates right by 64 - r. XAR takes its rotation as an
+// immediate, so the file defines one function for each of rho's 24 counts, and kn_xar names the
+// one for its count.
+#define KN_XAR_SVE2(r)                                                                             \
+    static inline uint64x2_t kn_xar_sve2_##r(uint64x2_t x, uint64x2_t y) {                         \
+        __asm__(".arch_extension sve2\n\txar %" KN_SVE_REGISTER "0.d, %" KN_SVE_REGISTER           \
+                "0.d, %" KN_SVE_REGISTER "1.d, #%2"                                                \
+                : "+w"(x)                                                                          \
+                : "w"(y), "i"(64 - (r)));                                                          \
+        return x;                                                                                  \
+    }
+KN_XAR_SVE2(1)
+KN_XAR_SVE2(2)
+KN_XAR_SVE2(3)
+KN_XAR_SVE2(6)
+KN_XAR_SVE2(8)
+KN_XAR_SVE2(10)
+KN_XAR_SVE2(14)
+KN_XAR_SVE2(15)
+KN_XAR_SVE2(18)
+KN_XAR_SVE2(20)
+KN_XAR_SVE2(21)
+KN_XAR_SVE2(25)
+KN_XAR_SVE2(27)
+KN_XAR_SVE2(28)
+KN_XAR_SVE2(36)
+KN_XAR_SVE2(39)
+KN_XAR_SVE2(41)
+KN_XAR_SVE2(43)
+KN_XAR_SVE2(44)
+KN_XAR_SVE2(45)
+KN_XAR_SVE2(55)
+KN_XAR_SVE2(56)
+KN_XAR_SVE2(61)
+KN_XAR_SVE2(62)
+#undef KN_XAR_SVE2
+
+// x ^ (y & ~z) as one BCAX. Each compiler's text is a whole string, so Semgrep parses the
+// function (tools/semgrep-parse.py).
+static inline uint64x2_t kn_bcax_sve2(uint64x2_t x, uint64x2_t y, uint64x2_t z) {
+#ifdef __clang__
+    __asm__(".arch_extension sve2\n\tbcax %z0.d, %z0.d, %z1.d, %z2.d" : "+w"(x) : "w"(y), "w"(z));
+#else
+    __asm__(".arch_extension sve2\n\tbcax %Z0.d, %Z0.d, %Z1.d, %Z2.d" : "+w"(x) : "w"(y), "w"(z));
+#endif
+    return x;
+}
+
+// The same three states with the pair on SVE2's XAR and BCAX, and on EOR3, RAX1 and chi's even
+// lanes as in keccak_neon_permute_x3_eor3: EOR3 as assembly, the rest on plain NEON. It runs
+// under the EOR3 bit with CH_CPU_SVE2, which states SVE2's presence alone (docs/decisions.md 242
+// and 359), outside the pragma that turns FEAT_SHA3 on, so the compiler writes no NEON BCAX, XAR
+// or RAX1 of its own.
+#define kn_xor3 kn_xor3_eor3
+#define kn_rax1 kn_rax1_plain
+#define kn_xar(x, y, r) kn_xar_sve2_##r((x), (y))
+#define kn_bcax kn_bcax_sve2
+#define kn_bic_xor kn_bcax_plain
+#define KN_PERMUTE_X3 keccak_neon_permute_x3_sve2
+#include "keccak_neon_x3.h"
+#undef KN_PERMUTE_X3
+#endif // CH_KECCAK_SVE2
+
 // Eight bytes as one lane, least significant byte first (FIPS 202 §3.1.2), named one by one,
 // as sha3.c's lane_from_bytes reads them.
 static uint64_t lane_from_bytes(const uint8_t b[8]) {

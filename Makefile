@@ -12088,6 +12088,12 @@ WIDEMUL_SPECS := \
 #   draw's fifth, a TBNZ of the SHA-3 bit in mlk_noise, was there before.
 #   Each reads a nonce, a count the call fixes or a bit of cpu, and none
 #   reads a byte of a seed or of a stream.
+# The SVE2 form of the three Keccak states on arm64 (docs/decisions.md
+#   359), read by instruction under clang 23. keccak_neon.c rises from 11
+#   to 13: keccak_neon_permute_x3_sve2's back edge over its 24 rounds, and
+#   in keccak_neon_shake256_squeeze a TBNZ on bit 12 of cpu, CH_CPU_SVE2,
+#   beside the TBNZ on bit 7 that picks the SHA-3 form. Each reads a round
+#   index or a bit of cpu, and none reads a lane.
 # sha256_hw.c, 6 and 10; sha512_hw.c, 17 and 13; sha256.c@host, 13 and 16:
 #   an update's tests of n and of the count of buffered bytes, the loop
 #   over whole blocks, a final's tests of where the padding ends and its
@@ -12965,7 +12971,7 @@ BRANCH_CEILING := \
   arm64/src/keccak_avx2.c:0 x86-64/src/keccak_avx2.c:12 arm64/src/keccak_avx512.c:0 x86-64/src/keccak_avx512.c:20 \
   arm64/src/mlkem_avx2.c:0 x86-64/src/mlkem_avx2.c:50 \
   arm64/src/mldsa_avx2.c:0 x86-64/src/mldsa_avx2.c:41 \
-  arm64/src/keccak_neon.c:11 x86-64/src/keccak_neon.c:0 arm64/src/mlkem_neon.c:13 x86-64/src/mlkem_neon.c:0 \
+  arm64/src/keccak_neon.c:13 x86-64/src/keccak_neon.c:0 arm64/src/mlkem_neon.c:13 x86-64/src/mlkem_neon.c:0 \
   arm64/src/mldsa_neon.c:13 x86-64/src/mldsa_neon.c:0 \
   arm64/src/avx512_wipe.c:0 x86-64/src/avx512_wipe.c:0 \
   arm64/src/rsa_ifma_sign.c:0 x86-64/src/rsa_ifma_sign.c:62 arm64/src/rsa_ifma_sign.c@512:0 \

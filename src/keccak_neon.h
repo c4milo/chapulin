@@ -12,10 +12,12 @@
 // C names (docs/decisions.md 99).
 //
 // keccak_neon_shake256 takes secret input: ML-DSA-87's signer squeezes the streams of y, s1
-// and s2 on it, three at a time, on the three states (mldsa_neon.h). After its body it wipes the
-// three states, KECCAK_NEON_BELOW_LEN bytes of the stack below the body, and v0 to v31, so no lane
-// stays where the body put it (docs/decisions.md 309 and 347). ML-KEM's noise and its hashes, and
-// ML-DSA-87's other hashes, stay on sha3.c and sha3_hw.c.
+// and s2 on it, three at a time, on the three states (mldsa_neon.h), and K-PKE squeezes its noise
+// streams on it three at a time (mlkem_neon.h, docs/decisions.md 357). After its body it wipes
+// the three states, KECCAK_NEON_BELOW_LEN bytes of the stack below the body, and v0 to v31, so no
+// lane stays where the body put it (docs/decisions.md 309 and 347). Its form for CH_CPU_SVE2
+// writes SVE registers too, and their bits above 128 hold zero after it (docs/decisions.md 359).
+// ML-KEM's hashes and ML-DSA-87's other hashes stay on sha3.c and sha3_hw.c.
 //
 // The file holds two forms of the permutation:
 //
@@ -127,21 +129,58 @@ void keccak_neon_permute_x3(keccak_x3 *s);
 // RAX1 of its own there. It requires a CPU with FEAT_SHA3.
 void keccak_neon_permute_x3_eor3(keccak_x3 *s);
 
+// Whether the object holds keccak_neon_permute_x3_sve2: an arm64 host object that clang or gcc
+// 14 and later builds, the compilers that build chacha20_sve2.c (chacha20_sve2.h). Each has an
+// operand modifier that names the SVE register of a NEON value in assembly, %z under clang and %Z
+// under gcc, and gcc 13 has neither. In an object gcc 13 built, CH_CPU_SVE2 picks no form of the
+// three states. The test names the compilers, as chacha20_sve2.h's does.
+#if defined(__clang__) || (defined(__GNUC__) && __GNUC__ >= 14)
+#define CH_KECCAK_SVE2
+#endif
+
+#ifdef CH_KECCAK_SVE2
+// The same permutation with the pair's rho on SVE2's XAR and chi's 12 odd lanes on SVE2's BCAX,
+// each on the low 128 bits of an SVE register, and EOR3, RAX1 and chi's 13 even lanes as in
+// keccak_neon_permute_x3_eor3 (docs/decisions.md 358). CH_CPU_SVE2 states SVE2's presence alone,
+// as for ChaCha20's XAR (docs/decisions.md 242 and 359). Each instruction is assembly on NEON
+// values, so the compiler keeps no SVE register in memory, and no slot of the frame grows with
+// the vector length. It requires a CPU with SVE2 and FEAT_SHA3.
+void keccak_neon_permute_x3_sve2(keccak_x3 *s);
+#endif
+
 // Whether keccak_neon_permute_x3_cpu runs the pair on all four SHA-3 instructions for cpu: where
 // the value holds CH_CPU_CONSTANT_TIME_SHA3, which states their timing. A value with the EOR3
-// bit alone takes keccak_neon_permute_x3_eor3.
+// bit alone takes keccak_neon_permute_x3_sve2 or keccak_neon_permute_x3_eor3.
 static inline int keccak_neon_x3_on_sha3(uint32_t cpu) {
     return (cpu & CH_CPU_CONSTANT_TIME_SHA3) != 0;
 }
 
+// Whether keccak_neon_permute_x3_cpu runs the pair on SVE2 for cpu, where the SHA-3 bit is clear:
+// where the value holds CH_CPU_SVE2 and the object holds the form (docs/decisions.md 359). A
+// value with the EOR3 bit and without this one takes keccak_neon_permute_x3_eor3.
+static inline int keccak_neon_x3_on_sve2(uint32_t cpu) {
+#ifdef CH_KECCAK_SVE2
+    return (cpu & CH_CPU_SVE2) != 0;
+#else
+    (void)cpu;
+    return 0;
+#endif
+}
+
 // The permutation of three states that keccak_neon_shake256 runs on a secret, in the form whose
-// instructions cpu states the timing of: one branch and no function pointer. Requires a value
-// where keccak_neon_runs_x3 holds.
+// instructions cpu states the timing of, or whose bit states their presence alone: two branches
+// and no function pointer. Requires a value where keccak_neon_runs_x3 holds.
 static inline void keccak_neon_permute_x3_cpu(keccak_x3 *s, uint32_t cpu) {
     if (keccak_neon_x3_on_sha3(cpu)) {
         keccak_neon_permute_x3(s);
         return;
     }
+#ifdef CH_KECCAK_SVE2
+    if (keccak_neon_x3_on_sve2(cpu)) {
+        keccak_neon_permute_x3_sve2(s);
+        return;
+    }
+#endif
     keccak_neon_permute_x3_eor3(s);
 }
 

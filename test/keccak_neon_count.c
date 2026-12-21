@@ -17,6 +17,9 @@ keccak_neon_calls keccak_neon_counted;
 void count_permute_plain(keccak_x2 *s);
 void count_permute_x3(keccak_x3 *s);
 void count_permute_x3_eor3(keccak_x3 *s);
+#ifdef CH_KECCAK_SVE2
+void count_permute_x3_sve2(keccak_x3 *s);
+#endif
 void count_shake128_absorb(keccak_x2 *s, const uint8_t seed[32], const uint8_t x0[2],
                            const uint8_t x1[2]);
 void count_shake128_absorb_x3(keccak_x3 *s, const uint8_t seed[32], const uint8_t x0[3],
@@ -31,6 +34,7 @@ void count_permute_sha3(keccak_x2 *s);
 #define keccak_neon_permute_sha3 count_permute_sha3
 #define keccak_neon_permute_x3 count_permute_x3
 #define keccak_neon_permute_x3_eor3 count_permute_x3_eor3
+#define keccak_neon_permute_x3_sve2 count_permute_x3_sve2
 #define keccak_neon_shake128_absorb count_shake128_absorb
 #define keccak_neon_shake128_absorb_x3 count_shake128_absorb_x3
 #define keccak_neon_shake256 count_shake256
@@ -39,6 +43,7 @@ void count_permute_sha3(keccak_x2 *s);
 #undef keccak_neon_permute_sha3
 #undef keccak_neon_permute_x3
 #undef keccak_neon_permute_x3_eor3
+#undef keccak_neon_permute_x3_sve2
 #undef keccak_neon_shake128_absorb
 #undef keccak_neon_shake128_absorb_x3
 #undef keccak_neon_shake256
@@ -84,6 +89,13 @@ void keccak_neon_permute_x3_eor3(keccak_x3 *s) {
     keccak_neon_counted.x3_eor3++;
     permute_x3_plain(s);
 }
+
+#ifdef CH_KECCAK_SVE2
+void keccak_neon_permute_x3_sve2(keccak_x3 *s) {
+    keccak_neon_counted.x3_sve2++;
+    permute_x3_plain(s);
+}
+#endif
 
 void keccak_neon_shake128_absorb_x3(keccak_x3 *s, const uint8_t seed[32], const uint8_t x0[3],
                                     const uint8_t x1[3]) {

@@ -89,16 +89,23 @@ static int streams_expected(uint32_t cpu) {
 
 #ifdef __aarch64__
 // Whether the secret streams ran the form of the three states that cpu
-// states the timing of, written apart from keccak_neon_x3_on_sha3: on the
-// four SHA-3 instructions under CH_CPU_CONSTANT_TIME_SHA3, so no
-// permutation on EOR3 and plain NEON, and under CH_CPU_CONSTANT_TIME_EOR3
-// alone on EOR3 and plain NEON, at least one permutation for each call. A
-// is public and runs on the SHA-3 instructions under either bit.
+// picks, written apart from keccak_neon_x3_on_sha3: on the four SHA-3
+// instructions under CH_CPU_CONSTANT_TIME_SHA3, so no permutation on
+// another form; on SVE2's XAR and BCAX under CH_CPU_SVE2 without it, where
+// the object holds that form (keccak_neon_count_on_sve2); and otherwise
+// under CH_CPU_CONSTANT_TIME_EOR3 on EOR3 and plain NEON. The form a value
+// picks runs at least one permutation for each call, and the other two run
+// none. A is public and runs on the SHA-3 instructions under either bit.
 static int neon_form_matches(uint32_t cpu, unsigned long calls) {
+    unsigned long eor3 = keccak_neon_counted.x3_eor3;
+    unsigned long sve2 = keccak_neon_counted.x3_sve2;
     if ((cpu & CH_CPU_CONSTANT_TIME_SHA3) != 0 || calls == 0) {
-        return keccak_neon_counted.x3_eor3 == 0;
+        return eor3 == 0 && sve2 == 0;
     }
-    return keccak_neon_counted.x3_eor3 >= calls;
+    if (keccak_neon_count_on_sve2(cpu)) {
+        return eor3 == 0 && sve2 >= calls;
+    }
+    return eor3 >= calls && sve2 == 0;
 }
 #endif
 
@@ -126,8 +133,9 @@ static int mldsa_streams_match(const char *row, uint32_t cpu, unsigned long keyg
         match = 0;
         (void)fprintf(stderr,
                       "mldsa runtime: %s under 0x%x ran %lu permutations of three on EOR3 and "
-                      "plain NEON for %lu calls\n",
-                      row, (unsigned)cpu, keccak_neon_counted.x3_eor3, calls);
+                      "plain NEON and %lu on SVE2 for %lu calls\n",
+                      row, (unsigned)cpu, keccak_neon_counted.x3_eor3, keccak_neon_counted.x3_sve2,
+                      calls);
     }
 #endif
     if (!match) {

@@ -3,7 +3,12 @@
 // test/keccak_neon_equiv_test.c alone includes this file, after it defines check, rng_bytes,
 // compared and failures, and includes it once. secret_cases runs them all, on a CPU with the
 // SHA-3 instructions, under each form of the pair: CH_CPU_CONSTANT_TIME_SHA3, which runs the
-// four SHA-3 instructions, and CH_CPU_CONSTANT_TIME_EOR3 alone, which runs EOR3 and plain NEON.
+// four SHA-3 instructions, CH_CPU_CONSTANT_TIME_EOR3 alone, which runs EOR3 and plain NEON, and on
+// a CPU with SVE2 that bit and CH_CPU_SVE2, which run SVE2's XAR and BCAX where the object holds
+// that form (docs/decisions.md 359). That form's XAR and BCAX write whole SVE registers. Each
+// input of one is a NEON value or the output of another, and a write of a NEON register sets the
+// bits above 128 of its SVE register to zero, so those bits hold zero at every vector length.
+// v0 to v31 are then all of the state that the check of the registers reads.
 #ifndef CH_TEST_KECCAK_NEON_SECRET_CASES_H
 #define CH_TEST_KECCAK_NEON_SECRET_CASES_H
 
@@ -118,17 +123,21 @@ static void secret_stack(uint32_t cpu) {
     rng_bytes(residue_input[0][0], sizeof residue_input);
     residue_cpu = cpu;
     compared++;
-    failures += secret_residue_check(
-        cpu == CPU_X3 ? "keccak neon equivalence: keccak_neon_shake256 "
-                        "under the EOR3 bit"
-                      : "keccak neon equivalence: keccak_neon_shake256 "
-                        "under the SHA-3 bit",
-        residue_load, residue_entry, residue_body_on_frame, residue_body, KECCAK_NEON_BELOW_LEN);
+    const char *what = "keccak neon equivalence: keccak_neon_shake256 under the SHA-3 bit";
+    if (cpu == CPU_X3) {
+        what = "keccak neon equivalence: keccak_neon_shake256 under the EOR3 bit";
+    } else if (cpu == CPU_X3_SVE2) {
+        what = "keccak neon equivalence: keccak_neon_shake256 under the EOR3 bit and CH_CPU_SVE2";
+    }
+    failures += secret_residue_check(what, residue_load, residue_entry, residue_body_on_frame,
+                                     residue_body, KECCAK_NEON_BELOW_LEN);
 }
 
 static void secret_cases(void) {
-    static const uint32_t forms[2] = {CPU_X3, CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_SHA3};
-    for (unsigned f = 0; f < 2; f++) {
+    static const uint32_t forms[3] = {CPU_X3, CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_SHA3,
+                                      CPU_X3_SVE2};
+    unsigned form_count = sve2_present ? 3 : 2;
+    for (unsigned f = 0; f < form_count; f++) {
         secret_stream_cases(forms[f]);
         secret_registers(forms[f]);
         secret_stack(forms[f]);

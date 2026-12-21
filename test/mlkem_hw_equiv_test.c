@@ -13,7 +13,8 @@
 //
 // The list holds 0 and CH_CPU_PROBED, which name sha3.c, and a value that names sha3_hw.c: the
 // SHA-3 bit on arm64, and CH_CPU_BMI1 with CH_CPU_BMI2_ADX on x86-64. On arm64 it also holds the
-// EOR3 bit, which names sha3.c for the hashes and the three Keccak states for the matrix. On an
+// EOR3 bit, which names sha3.c for the hashes and the three Keccak states for the matrix, with and
+// without CH_CPU_SVE2, which names the SVE2 form of the three states for the noise. On an
 // x86-64 CPU with AVX2 it also holds CH_CPU_AVX2 with and without the two bits, so mlkem_avx2.c's
 // copy runs too.
 //
@@ -28,10 +29,11 @@
 // MLKEM_K threes of streams on the three Keccak states, one a row, run at least three
 // permutations of them for each, and start no pair. Under the same bits each call must squeeze
 // its noise on keccak_neon_shake256, once for each three of its nonces and once for a last two,
-// with one permutation a call: on EOR3 and plain NEON under the EOR3 bit alone, and on the SHA-3
-// instructions under the SHA-3 bit (docs/decisions.md 347 and 357). Under any other value it must
-// make no call there: it samples one entry at a time and draws each nonce on one state in general
-// registers (docs/decisions.md 309). The count runs the plain form.
+// with one permutation a call: on EOR3 and plain NEON under the EOR3 bit alone, on SVE2's XAR and
+// BCAX under the EOR3 bit and CH_CPU_SVE2 where the object holds that form, and on the SHA-3
+// instructions under the SHA-3 bit (docs/decisions.md 347, 357 and 359). Under any other value it
+// must make no call there: it samples one entry at a time and draws each nonce on one state in
+// general registers (docs/decisions.md 309). The count runs the plain form.
 //
 // test/mlkem_noise_residue.h then searches the stack below each of the three calls for the PRF
 // streams of the noise and for their seed, under the value that names sha3_hw.c, under
@@ -169,28 +171,31 @@ static unsigned long noise_calls(unsigned nonces) {
 // The calls into keccak_neon.c since the last check, for a call that draws nonces noise
 // polynomials. Under a value that names the three states: MATRIX_STARTS threes and at least three
 // permutations for each, and noise_calls(nonces) calls of keccak_neon_shake256, each of one
-// permutation on the form of EOR3 and plain NEON under the EOR3 bit alone and on none under the
+// permutation on the SVE2 form under CH_CPU_SVE2 without the SHA-3 bit, where the object holds
+// it, on the form of EOR3 and plain NEON under the EOR3 bit otherwise, and on neither under the
 // SHA-3 bit. Without such a value, none. No pair starts under either. Then the counts start again.
 static void expect_form(const char *what, int at, uint32_t cpu, unsigned nonces) {
     const keccak_neon_calls *got = &keccak_neon_counted;
     unsigned long starts = names_x3(cpu) ? MATRIX_STARTS : 0;
     unsigned long streams = names_x3(cpu) ? noise_calls(nonces) : 0;
-    unsigned long eor3 = (cpu & CH_CPU_CONSTANT_TIME_SHA3) != 0 ? 0 : streams;
+    unsigned long secret = (cpu & CH_CPU_CONSTANT_TIME_SHA3) != 0 ? 0 : streams;
+    unsigned long sve2 = keccak_neon_count_on_sve2(cpu) ? secret : 0;
+    unsigned long eor3 = secret - sve2;
     int wrong =
         got->starts != 0 || got->plain != 0 || got->sha3 != 0 || (starts == 0 && got->x3 != 0);
     compared++;
     if (got->starts_x3 != starts || wrong || got->x3 < 3 * starts || got->shake256 != streams ||
-        got->x3_eor3 != eor3) {
+        got->x3_eor3 != eor3 || got->x3_sve2 != sve2) {
         failures++;
         (void)fprintf(stderr,
                       "mlkem sha3 route equivalence: case %d, %s under 0x%x started %lu threes "
                       "of streams, not %lu, ran %lu permutations of three states, and started "
                       "%lu pairs. It squeezed %lu threes of noise streams, not %lu, and ran %lu "
-                      "permutations on EOR3 and plain NEON, not %lu\n",
+                      "permutations on EOR3 and plain NEON, not %lu, and %lu on SVE2, not %lu\n",
                       at, what, (unsigned)cpu, got->starts_x3, starts, got->x3, got->starts,
-                      got->shake256, streams, got->x3_eor3, eor3);
+                      got->shake256, streams, got->x3_eor3, eor3, got->x3_sve2, sve2);
     }
-    keccak_neon_counted = (keccak_neon_calls){0, 0, 0, 0, 0, 0, 0};
+    keccak_neon_counted = (keccak_neon_calls){0, 0, 0, 0, 0, 0, 0, 0};
 }
 #else
 static void expect_form(const char *what, int at, uint32_t cpu, unsigned nonces) {
@@ -251,7 +256,7 @@ static void one_case(int at) {
     rng_bytes(z, sizeof z);
     rng_bytes(m, sizeof m);
     sha3_route_counted = (sha3_route_calls){0, 0};
-    keccak_neon_counted = (keccak_neon_calls){0, 0, 0, 0, 0, 0, 0};
+    keccak_neon_counted = (keccak_neon_calls){0, 0, 0, 0, 0, 0, 0, 0};
     for (size_t v = 0; v < value_count; v++) {
         run_value(at, values[v], widemul, tampered, d, z, m, &out[v]);
     }
@@ -307,6 +312,7 @@ int main(void) {
     values[value_count++] = CPU_SHA3_HW;
 #ifdef __aarch64__
     values[value_count++] = CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_EOR3;
+    values[value_count++] = CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_EOR3 | CH_CPU_SVE2;
 #endif
 #ifdef __x86_64__
     if (x86_cpu_has_avx2()) {

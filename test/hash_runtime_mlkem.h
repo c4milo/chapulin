@@ -15,11 +15,12 @@
 // row of each of the three matrices, three permutations of the three states or more for each, and
 // no pair of streams, under such a value, and no call into keccak_neon.c under any other. Under
 // such a value the noise of each of the three calls goes to keccak_neon_shake256 twice, one three
-// of nonces at a time, with one permutation a call, on EOR3 and plain NEON under the EOR3 bit alone
-// (docs/decisions.md 357). The
+// of nonces at a time, with one permutation a call, on EOR3 and plain NEON under the EOR3 bit
+// alone, and on SVE2's XAR and BCAX under the EOR3 bit and CH_CPU_SVE2 where the object holds that
+// form (docs/decisions.md 357 and 359). The
 // binary links test/keccak_neon_count.c in keccak_neon.c's place, so those permutations run on the
-// plain form, and no SHA-3 instruction runs. test/hash_runtime_test.c runs the row under the EOR3
-// bit too, which its 256 values do not hold.
+// plain form, and no SHA-3 or SVE2 instruction runs. test/hash_runtime_test.c runs the row under
+// the EOR3 bit too, with and without CH_CPU_SVE2, which its 256 values do not hold.
 //
 // On x86-64 the binary links no mlkem_avx2.c, whose code runs AVX2 instructions. The three
 // entries below stand in for its calls. Each runs mlkem.c's own entry with CH_CPU_AVX2 cleared,
@@ -66,18 +67,21 @@ static int x3_calls_ok(uint32_t cpu) {
     // The matrix is public, so it runs on the four SHA-3 instructions under either bit, and never
     // on the form of EOR3 and plain NEON that the secret streams take (docs/decisions.md 347). The
     // noise runs on that form under the EOR3 bit alone, one permutation a call.
-    unsigned long eor3 = (cpu & CH_CPU_CONSTANT_TIME_SHA3) != 0 ? 0 : streams;
+    // CH_CPU_SVE2 moves them to the SVE2 form where the object holds it (docs/decisions.md 359).
+    unsigned long secret = (cpu & CH_CPU_CONSTANT_TIME_SHA3) != 0 ? 0 : streams;
+    unsigned long sve2 = keccak_neon_count_on_sve2(cpu) ? secret : 0;
+    unsigned long eor3 = secret - sve2;
     int ok = got->starts_x3 == starts && got->x3 >= 3 * starts && (starts != 0 || got->x3 == 0) &&
-             got->shake256 == streams && got->x3_eor3 == eor3 && got->starts == 0 &&
-             got->plain == 0 && got->sha3 == 0;
+             got->shake256 == streams && got->x3_eor3 == eor3 && got->x3_sve2 == sve2 &&
+             got->starts == 0 && got->plain == 0 && got->sha3 == 0;
     if (!ok) {
         (void)fprintf(stderr,
                       "hash runtime: ML-KEM-768 under ch_cfg.cpu 0x%x started %lu threes of "
                       "streams, not %lu, ran %lu permutations of three states on the SHA-3 "
-                      "instructions and %lu on EOR3 and plain NEON, not %lu, started %lu pairs, "
-                      "and squeezed %lu threes of noise streams, not %lu\n",
+                      "instructions, %lu on EOR3 and plain NEON, not %lu, and %lu on SVE2, not "
+                      "%lu, started %lu pairs, and squeezed %lu threes of noise streams, not %lu\n",
                       (unsigned)cpu, got->starts_x3, starts, got->x3, got->x3_eor3, eor3,
-                      got->starts, got->shake256, streams);
+                      got->x3_sve2, sve2, got->starts, got->shake256, streams);
     }
     return ok;
 }
@@ -142,7 +146,7 @@ static void check_mlkem(uint32_t cpu) {
     memset(output, 0, sizeof output);
     reset_calls();
 #ifdef __aarch64__
-    keccak_neon_counted = (keccak_neon_calls){0, 0, 0, 0, 0, 0, 0};
+    keccak_neon_counted = (keccak_neon_calls){0, 0, 0, 0, 0, 0, 0, 0};
 #endif
     row_mlkem(cpu);
     int on_hw = names_sha3(cpu);
@@ -172,10 +176,12 @@ static void check_mlkem(uint32_t cpu) {
 
 // The values beyond the 256 of test/hash_runtime_test.c that pick a path of ML-KEM's: on arm64
 // the EOR3 bit, above their eight bits, which picks the three Keccak states for the matrix
-// (docs/decisions.md 343).
+// (docs/decisions.md 343), and the EOR3 bit with CH_CPU_SVE2, which picks the SVE2 form of the
+// three states for the noise (docs/decisions.md 359).
 static void check_mlkem_more_values(void) {
 #ifdef __aarch64__
     check_mlkem(CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_EOR3);
+    check_mlkem(CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_EOR3 | CH_CPU_SVE2);
 #endif
 }
 

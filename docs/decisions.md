@@ -20272,7 +20272,9 @@ does nothing more.
       how would a caller know to set it? Linux reports SVE2 in `AT_HWCAP2` as `HWCAP2_SVE2`, and the
       bit states presence alone, as `CH_CPU_AVX2` does. `examples/cpu_probe.c` sets it from that
       report. On a Mac it asks sysctl for `hw.optional.arm.FEAT_SVE2`, which macOS 26 does not
-      define, so a Mac caller does not set it.
+      define, so a Mac caller does not set it. Entry 359 amends this bullet: beside the EOR3 bit
+      and without the SHA-3 bit, the bit also picks the SVE2 form of the three Keccak states for
+      their secret streams.
     - **The copy.** `chacha20_sve2.c` is `chacha20_vector.c` compiled once more under the name
       `chacha20_sve2_xor`, with SVE2 turned on for its own functions alone. The vector file names
       each XOR-and-rotate step `LANES_XOR_ROTATE_LEFT`, and the copy defines it as one XAR. The
@@ -29047,4 +29049,89 @@ does nothing more.
       adds two instructions to the round for each one it takes from V0.
     - **SVE2's XAR and BCAX for the secret streams.** Under `CH_CPU_SVE2` the EOR3 form could
       take the same split, from about 93 cycles a round. That widens what the bit picks
-      (decision 242), so it waits on a ruling of its own.
+      (decision 242), so it waits on a ruling of its own. Camilo ruled for it on 2026-12-21, and
+      decision 359 records it.
+
+359. **Under `CH_CPU_SVE2` the secret streams of the three Keccak states run on SVE2's XAR and
+     BCAX.** Profile run 50817689134 timed the EOR3 form of decision 347 on the Neoverse N2 at
+     about 93 cycles a round. That form is the one a caller on the N2 gets for its secret streams,
+     since it states the EOR3 bit and leaves the SHA-3 bit clear (decision 244). It rotates with
+     SHL and SRI and runs chi as BIC and EOR. Camilo ruled on 2026-12-21 for a third form under
+     `CH_CPU_SVE2`, which the N2's caller also states. This amends decision 242, whose bit picked
+     ChaCha20 alone.
+
+    - **The ruling.** `CH_CPU_SVE2` states SVE2's presence alone (decision 242). ChaCha20's copy
+      already runs its secret keystream on SVE2's XAR under it. XAR is an exclusive-or and a
+      rotation by a constant on every lane, and BCAX an AND with a complement and an
+      exclusive-or on every lane. So the form runs a secret on the kind of instruction the bit
+      admits for ChaCha20. The SHA-3 bit still takes the SHA-3 form first, and a value with the
+      EOR3 bit and without `CH_CPU_SVE2` keeps the EOR3 form.
+    - **The form.** `keccak_neon_permute_x3_sve2` is `keccak_neon_x3.h` once more. The pair runs
+      rho's 24 lanes as SVE2's XAR and chi's 12 odd lanes as its BCAX, on SVE registers. EOR3 stays
+      NEON's, as assembly, and RAX1 and chi's 13 even lanes run on plain NEON, as in the EOR3 form.
+      The third state runs in general registers. `keccak_neon_permute_x3_cpu` branches on the
+      SHA-3 bit, then on `CH_CPU_SVE2`.
+    - **Assembly on NEON values.** A first version on SVE types, through
+      `<arm_neon_sve_bridge.h>` as `chacha20_sve2.c` does, kept whole SVE registers on the
+      stack. clang 23 wrote ADDVL and stores of z registers at offsets in vector lengths, and
+      gcc 14 wrote 5 ADDVL and 11 SVE loads and stores, though each result went back to a NEON
+      value at once. Such a slot grows with the vector length, so at a long one it can pass
+      `KECCAK_NEON_BELOW_LEN`, the 1,024 bytes `keccak_neon_shake256` wipes below its body. So each
+      XAR and BCAX is a statement of assembly on NEON values, with the operand modifier that names
+      the SVE register of a NEON value: `%z` under clang and `%Z` under gcc. XAR takes its rotation
+      as an immediate, so `keccak_neon.c` defines one function for each of rho's 24 counts. The
+      compilers then keep 16-byte NEON slots alone: clang 23's frame is 352 bytes and gcc 14's
+      368.
+    - **Which compilers build it.** clang, and gcc 14 and later (`CH_KECCAK_SVE2`), the compilers
+      that build `chacha20_sve2.c`. gcc 13 has neither modifier, and in its object the bit picks no
+      form of the three states.
+    - **The bits above 128.** At a vector length past 128 bits, XAR and BCAX also write the lanes
+      above bit 127. A write of a NEON register sets those lanes to zero, and XAR and BCAX of zero
+      lanes write zero. So the lanes hold zero after each step, and the wipe of v0 to v31 leaves no
+      value in any SVE register. The form writes no predicate register. No test reads those lanes:
+      this rests on the architecture's rule.
+    - **The model.** llvm-mca 23 for the N2 gives clang 23's loop 64 cycles a round and gcc 14's
+      65, where the EOR3 form ran about 93. Both vector pipes are full. SVE's XAR and BCAX write
+      over their first operand, so the compilers add 17 to 26 copies to the loop, of lanes a later
+      step reads, and RAX1 takes SHL and SRI. The estimate of 58 cycles offered with the ruling
+      counted neither.
+    - **Timing.** The form adds no branch and no address that a lane's value decides. Valgrind
+      runs no SVE2 (decision 242), so the taint lane and the instruction gate do not run the form.
+    - **What holds it.** On a CPU with SVE2, `bin/keccak_neon_equiv_test` runs the cases of the
+      three states and of `keccak_neon_shake256` under the EOR3 bit and `CH_CPU_SVE2`: the
+      permutation against the plain pair, the streams against `sha3.c`, the registers, and the
+      stack below the call. The qemu lane runs it as clang builds it at SVE vector lengths of 16,
+      32, 64 and 256 bytes under `CH_REQUIRE_SVE2=1`. `bin/mldsa_runtime_test`,
+      `bin/mlkem_hw_equiv_test` and `bin/hash_runtime_test` require the SVE2 form under
+      `CH_CPU_SVE2` without the SHA-3 bit, through `keccak_neon_count_on_sve2`, which names the
+      compilers apart from `CH_KECCAK_SVE2`. The qemu lane's `keccak-neon` part now builds
+      `bin/mldsa_runtime_test` with clang too, since its cross gcc may be 13. `test/mlkem-builds.sh`
+      requires clang's arm64 assembly of the form to hold 24 XAR and 12 BCAX on SVE registers, 13
+      BIC of vectors and EOR3 on NEON, and no NEON RAX1, XAR or BCAX, no other SVE instruction and
+      no SVE register in memory. It requires the squeeze to call the form.
+    - **The branch count.** `keccak_neon.c` rises from 11 to 13 conditional branches on arm64
+      under clang 23: the form's back edge over its 24 rounds, and the TBNZ on bit 12 of cpu in
+      the squeeze.
+    - **Mutations.** Each `.violation` below was applied and its catches line run:
+      - `inv69-keccak-neon-sve2-xar-rotation-wrong`: XAR rotates right by 63 - r. CAUGHT by the
+        qemu lane's `keccak-neon` part, by a permutation of three states under 0x3001.
+      - `inv69-keccak-neon-sve2-bcax-operands-exchanged`: BCAX takes x ^ (z & ~y). CAUGHT by the
+        `keccak-neon` part, by a permutation under 0x3001.
+      - `inv69-keccak-neon-sve2-form-skipped`: the dispatch runs the EOR3 form under
+        `CH_CPU_SVE2`. CAUGHT by the `keccak-neon` part, by clang's ML-DSA-87 counts under 0x3001.
+        It was NOT CAUGHT while the part built those counts with the container's gcc 13 alone.
+      - `inv69-keccak-neon-sve2-ahead-of-sha3`: a value with both bits runs the SVE2 form. CAUGHT
+        by the `keccak-neon` part, by the counts under 0x1081.
+      - `inv69-keccak-neon-sve2-bit-wrong`: the test reads the EOR3 bit for `CH_CPU_SVE2`. CAUGHT
+        by the `keccak-neon` part, by the counts under 0x2001.
+      - `inv69-keccak-neon-sve2-even-chi-on-bcax`: the even lanes of chi take SVE2's BCAX. CAUGHT
+        by `test/mlkem-builds.sh`, by the count.
+
+    Alternatives it beat:
+
+    - **SVE types through the bridge header.** That form kept SVE registers on the stack (above).
+    - **All of chi on SVE2's BCAX.** V0 then runs 59 instructions a round before the copies, where
+      the split leaves it 46, and both pipes are full already.
+    - **SVE2's EOR3 and RAX1.** SVE2's EOR3 adds nothing to NEON's. RAX1 on SVE registers is
+      FEAT_SVE_SHA3's, an instruction of the SHA-3 extension whose timing the EOR3 bit does not
+      state.

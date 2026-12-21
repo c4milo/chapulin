@@ -1,7 +1,8 @@
 // The checks of keccak_neon.c's three states, of mlk_sample_x3_neon and of
 // mld_sample_ntt_neon for bin/keccak_neon_equiv_test (docs/decisions.md 343).
 // test/keccak_neon_equiv_test.c alone includes this file, after it defines check, rng_bytes,
-// shake128_entry, compare_mldsa, STREAM_CASES, SAMPLE_CASES, STREAM_BLOCKS and CPU_X3. cases_x3
+// shake128_entry, compare_mldsa, STREAM_CASES, SAMPLE_CASES, STREAM_BLOCKS, CPU_X3, CPU_X3_SVE2 and
+// sve2_present. cases_x3
 // runs them all, on a CPU with the SHA-3 instructions: ML-DSA-87's entries under CPU_X3 and
 // under CH_CPU_CONSTANT_TIME_SHA3, whose single entries run on sha3_hw.c where clang compiled
 // the object.
@@ -34,13 +35,17 @@ static void compare_streams_x3(const uint8_t seed[32], const uint8_t x0[3], cons
 
 // Each permutation of three states on three states of random lanes, against the plain form on
 // the pair and on a pair that holds the third state twice: keccak_neon_permute_x3_cpu under the
-// SHA-3 bit, which runs keccak_neon_permute_x3, and under the EOR3 bit alone, which runs
-// keccak_neon_permute_x3_eor3 (docs/decisions.md 347). A stream reads the 21 lanes of the rate,
-// so this compares the four lanes of the capacity as well.
+// SHA-3 bit, which runs keccak_neon_permute_x3, under the EOR3 bit alone, which runs
+// keccak_neon_permute_x3_eor3 (docs/decisions.md 347), and on a CPU with SVE2 under the EOR3 bit
+// and CH_CPU_SVE2, which runs keccak_neon_permute_x3_sve2 where the object holds it
+// (docs/decisions.md 359). A stream reads the 21 lanes of the rate, so this compares the four
+// lanes of the capacity as well.
 static void compare_permutation_x3(void) {
-    static const uint32_t forms[2] = {CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_SHA3, CPU_X3};
-    for (int c = 0; c < 2 * STREAM_CASES; c++) {
-        uint32_t cpu = forms[c % 2];
+    static const uint32_t forms[3] = {CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_SHA3, CPU_X3,
+                                      CPU_X3_SVE2};
+    int form_count = sve2_present ? 3 : 2;
+    for (int c = 0; c < form_count * STREAM_CASES; c++) {
+        uint32_t cpu = forms[c % form_count];
         keccak_x3 got;
         rng_bytes((uint8_t *)(void *)&got, sizeof got);
         keccak_x2 pair = got.pair;

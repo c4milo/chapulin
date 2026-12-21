@@ -1,0 +1,12 @@
+invariant: INV-69
+file: src/keccak_neon.c
+catches: test/docker-aes-runtime-qemu.sh keccak-neon
+reason: kn_xar_sve2_##r rotates right by 63 - r, one bit short, so each lane of
+  rho in the SVE2 form of three states lands one bit off (docs/decisions.md
+  359). bin/keccak_neon_equiv_test compares the pair's streams under the EOR3
+  bit and CH_CPU_SVE2 with sha3.c's.
+
+--- old
+                : "w"(y), "i"(64 - (r)));                                                          \
+--- new
+                : "w"(y), "i"(63 - (r)));                                                          \

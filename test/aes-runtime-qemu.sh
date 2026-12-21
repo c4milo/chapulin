@@ -857,11 +857,12 @@ fi
 if [ -z "$only" ] || [ "$only" = keccak-neon ]; then
     # The two-way Keccak, the three states, their samplers and the secret
     # streams against sha3.c, mlk_sample_ntt and mld_sample_ntt: on plain
-    # NEON, the three states in both forms and the secret streams as gcc
+    # NEON, the three states in each form and the secret streams as gcc
     # builds them, and on every form as clang builds it, under qemu's max
-    # model, which has FEAT_SHA3. Then ML-DSA-87's counts of the threes of
-    # streams each row starts, of the calls for the secret streams, and of
-    # the form of each permutation.
+    # model, which has FEAT_SHA3 and SVE2. Then ML-DSA-87's counts of the
+    # threes of streams each row starts, of the calls for the secret
+    # streams, and of the form of each permutation, as gcc and as clang
+    # build them.
     "$arm64_cc" "${flags[@]}" -DCH_CPU_RUNTIME -o "$arm64_out/keccak_neon_equiv_test" \
         test/keccak_neon_equiv_test.c "${keccak_neon_equiv_srcs[@]}" || exit 1
     CH_REQUIRE_HASH_INSTRUCTIONS=1 expect_arm64 max 0 \
@@ -870,17 +871,35 @@ if [ -z "$only" ] || [ "$only" = keccak-neon ]; then
     "$keccak_cc" --target=aarch64-linux-gnu "${flags[@]}" -DCH_CPU_RUNTIME \
         -o "$arm64_out/keccak_neon_equiv_clang_test" test/keccak_neon_equiv_test.c "${keccak_neon_equiv_srcs[@]}" ||
         exit 1
-    CH_REQUIRE_HASH_INSTRUCTIONS=1 expect_arm64 max 0 \
+    CH_REQUIRE_HASH_INSTRUCTIONS=1 CH_REQUIRE_SVE2=1 expect_arm64 max 0 \
         "a form of the two-way or the three-way Keccak, as clang builds it, disagrees with sha3.c or the proven samplers" \
         keccak_neon_equiv_clang_test
+    # The SVE2 form of the three states writes whole SVE registers, so its
+    # streams, the registers it leaves and the stack below its calls must
+    # hold at each vector length QEMU's max model takes, from 16 bytes to
+    # 256 (docs/decisions.md 359). The run above took the model's default.
+    for length in 16 32 256; do
+        CH_REQUIRE_HASH_INSTRUCTIONS=1 CH_REQUIRE_SVE2=1 expect_arm64 "max,sve-default-vector-length=$length" 0 \
+            "a form of the three-way Keccak, as clang builds it, disagrees with sha3.c or left a value at an SVE vector length of $length bytes" \
+            keccak_neon_equiv_clang_test
+    done
     "$arm64_cc" "${flags[@]}" -DCH_CPU_RUNTIME -DCH_MLDSA_SIGN_TEST -o "$arm64_out/mldsa_runtime_neon_test" \
         test/mldsa_runtime_test.c "${mldsa_runtime_srcs[@]}" || exit 1
     expect_arm64 max 0 \
         "an ML-DSA-87 row of A started other threes of streams on the three Keccak states, the signer made other calls for its secret streams, or a permutation ran on the wrong form" \
         mldsa_runtime_neon_test
+    # The same counts as clang builds the object, which holds the SVE2 form
+    # of the three states whatever the cross gcc's release: gcc 13 builds
+    # none, so there CH_CPU_SVE2 picks no form (docs/decisions.md 359).
+    "$keccak_cc" --target=aarch64-linux-gnu "${flags[@]}" -DCH_CPU_RUNTIME -DCH_MLDSA_SIGN_TEST \
+        -o "$arm64_out/mldsa_runtime_neon_clang_test" test/mldsa_runtime_test.c "${mldsa_runtime_srcs[@]}" ||
+        exit 1
+    expect_arm64 max 0 \
+        "as clang builds it, an ML-DSA-87 row of A started other threes of streams, the signer made other calls for its secret streams, or a permutation ran on the wrong form" \
+        mldsa_runtime_neon_clang_test
 fi
 if [ "$only" = keccak-neon ]; then
-    echo "aes-runtime-qemu: bin/keccak_neon_equiv_test held the two-way Keccak, the three states, their samplers and the secret streams to sha3.c and the proven samplers on every form for arm64, and bin/mldsa_runtime_test counted the threes of streams of A, the calls for the secret streams and the form of each permutation"
+    echo "aes-runtime-qemu: bin/keccak_neon_equiv_test held the two-way Keccak, the three states, their samplers and the secret streams to sha3.c and the proven samplers on every form for arm64, the SVE2 form at SVE vector lengths of 16, 32, 64 and 256 bytes, and bin/mldsa_runtime_test counted the threes of streams of A, the calls for the secret streams and the form of each permutation"
     exit 0
 fi
 

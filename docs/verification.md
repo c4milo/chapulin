@@ -71,7 +71,7 @@ The other 48 sources are in no such harness:
 | `keccak_avx2.c` | It runs Keccak-f[1600] on four states at once in AVX2 intrinsics, and has a body on x86-64 alone. | On a CPU with AVX2, `bin/mlkem_avx2_equiv_test` holds its four SHAKE128 streams to `sha3.c`'s proven code for ten blocks each, and `bin/mldsa_avx2_equiv_test` holds the four SHAKE256 streams of `keccak_avx2_shake256` to `sha3.c` and searches the stack and ymm0 to ymm15 after it ([The four-way Keccak](#the-four-way-keccak)). |
 | `keccak_avx512.c` | It runs the four-way Keccak's round in AVX-512VL intrinsics and the eight-way Keccak's in AVX-512F intrinsics, and has a body on x86-64 alone. | On a CPU with AVX-512VL, and in the nightly under Intel SDE, both equivalence tests hold its streams to `sha3.c`'s proven code, and `bin/mldsa_avx2_equiv_test` reads every vector register and k1 to k7 back as zero after each entry for secret input, and searches the stack below `keccak_avx512_shake256_x8` (decision 337, [The four-way Keccak](#the-four-way-keccak)). |
 | `mlkem_avx2.c` | It is `mlkem.c` compiled once more beside a row sampler and a noise source that call `keccak_avx2.c`, so it has a body on x86-64 alone. | The `mlkem` harness proves `mlkem.c`'s text but for `mlk_matvec_row` and the noise source, which the copy supplies, and `bin/mlkem_avx2_equiv_test` holds the copy's keys, ciphertexts and secrets to `mlkem.c`'s and searches the stack below its calls for the noise streams ([The four-way Keccak](#the-four-way-keccak)). |
-| `keccak_neon.c` | It runs Keccak-f[1600] on two states at once in NEON intrinsics, plain and on FEAT_SHA3's instructions, and on three states, two of them on FEAT_SHA3's instructions and one in general registers. It has a body on arm64 alone. | `bin/keccak_neon_equiv_test` holds both forms' two SHAKE128 streams and the three-way loop's three to `sha3.c`'s proven code for ten blocks each, the two forms and the three-way loop to each other on random states, and the three SHAKE256 streams of `keccak_neon_shake256` to `sha3.c` under each of its two forms, and searches the stack and v0 to v31 after it ([The two-way and three-way Keccak](#the-two-way-and-three-way-keccak)). |
+| `keccak_neon.c` | It runs Keccak-f[1600] on two states at once in NEON intrinsics, plain and on FEAT_SHA3's instructions, and on three states, two of them on FEAT_SHA3's instructions and one in general registers. It has a body on arm64 alone. | `bin/keccak_neon_equiv_test` holds both forms' two SHAKE128 streams and the three-way loop's three to `sha3.c`'s proven code for ten blocks each, the two forms and the three-way loop to each other on random states, and the three SHAKE256 streams of `keccak_neon_shake256` to `sha3.c` under each of its three forms, and searches the stack and v0 to v31 after it ([The two-way and three-way Keccak](#the-two-way-and-three-way-keccak)). |
 | `mlkem_neon.c` | It samples three entries of a row of ML-KEM's matrix on `keccak_neon.c`'s three states, and gives K-PKE's noise source its call of `keccak_neon_shake256`, so it has a body on arm64 alone. | It runs `mlk_sample_groups_neon` on each block, then `mlk_sample_groups`, which the `mlkem_poly` harness proves inside `mlk_sample_ntt`, on the groups the steps leave. `bin/keccak_neon_equiv_test` holds the step to `mlk_sample_groups` and each entry it samples to `mlk_sample_ntt`'s for every row, first entry and transpose at ranks 3 and 4 (decisions 342 and 343). |
 | `mldsa_neon.c` | It samples three entries of a row of ML-DSA-87's matrix A on `keccak_neon.c`'s three states, and one or two on one state each, so it has a body on arm64 alone. | The `mldsa_poly` harness proves `mld_sample_groups` inside `mld_sample_ntt`. `bin/keccak_neon_equiv_test` holds each entry and each result to `mld_sample_ntt`'s for every row, first entry and count, and `bin/mldsa_runtime_test` counts the threes of streams and their permutations under each `ch_cfg.cpu` value (decisions 198 and 343). |
 | `mldsa_avx2.c` | It samples up to four entries of a row of ML-DSA-87's matrix A on `keccak_avx2.c`'s four states, and keeps their candidates eight groups a step on AVX2, so it has a body on x86-64 alone. | The `mldsa_poly` harness proves `mld_sample_groups`, which runs the groups each step leaves, inside `mld_sample_ntt`. On a CPU with AVX2, `bin/mldsa_avx2_equiv_test` holds `mld_sample_groups_avx2` to `mld_sample_groups` over every pattern of kept candidates, each entry of `mldsa_rejection_table.h` to its rule, each entry it samples to `mld_sample_ntt`'s for every row, first entry and count, and the keys, signatures and verdicts of the calls that take `CH_CPU_AVX2` to those of the calls that take no value. `bin/mldsa_runtime_test` counts its calls under each `ch_cfg.cpu` value, and `test/mlkem-builds.sh` requires both callers to call it and its entry to read the table (decisions 178 and 314). |
@@ -8384,7 +8384,10 @@ also runs three states in one loop: two in NEON on the SHA-3
 instructions and one in general registers, from the round that
 `keccak_neon_round_steps.h` writes once. Its SHA-3 form runs chi's 13
 even lanes as BIC and EOR in place of BCAX, which gives the same value
-(decision 358). `mlkem_neon.c` samples the three
+(decision 358). Under the EOR3 bit and `CH_CPU_SVE2` the secret streams
+run a third form, with rho on SVE2's XAR and chi's 12 odd lanes on its
+BCAX, where clang or gcc 14 and later built the object (decision 359).
+`mlkem_neon.c` samples the three
 entries of a row of ML-KEM's matrix on it, and `mldsa_neon.c` three
 entries of a row of ML-DSA-87's A, in every arm64 host object, under gcc
 or clang, for a value that holds `CH_CPU_CONSTANT_TIME_SHA3` or
@@ -8459,11 +8462,11 @@ the portable stream and not this one, and the `mldsa_poly` harness proves
   `mld_sample_groups_neon` with `mld_sample_groups` on the same kinds of
   cases, through `test/mldsa_rejection_cases.h`, and each entry
   `mld_sample_ntt` samples with the entry `mld_sample_groups` gives from
-  `sha3.c`'s stream. Under the SHA-3 bit and under the EOR3 bit alone it
-  compares the three streams of `keccak_neon_shake256` with `sha3.c`'s
-  SHAKE256 for
-  100 random inputs of 0 to 135 bytes and 1 to 6 blocks, and holds both
-  forms of the three states to the plain pair on random states. It sets
+  `sha3.c`'s stream. Under the SHA-3 bit, under the EOR3 bit alone and,
+  on a CPU with SVE2, under the EOR3 bit and `CH_CPU_SVE2`, it compares
+  the three streams of `keccak_neon_shake256` with `sha3.c`'s SHAKE256
+  for 100 random inputs of 0 to 135 bytes and 1 to 6 blocks, and holds
+  each form of the three states to the plain pair on random states. It sets
   every bit of v0 to v31, calls the entry, and requires each register to read
   zero but the lower halves of v8 to v15, which the call restores to the
   caller's values (`test/neon_registers.h`). It searches the dead stack
@@ -8477,26 +8480,32 @@ the portable stream and not this one, and the `mldsa_poly` harness proves
   (decisions 339 and 343). Under either bit it requires the calls of
   `keccak_neon_shake256` that the noise source makes, one for each three
   nonces of a call and one for a last two, each of one permutation, on
-  EOR3 and plain NEON under the EOR3 bit alone and on the SHA-3 form
-  under the SHA-3 bit, and under another value none. It holds each key,
+  EOR3 and plain NEON under the EOR3 bit alone, on the SVE2 form under
+  the EOR3 bit and `CH_CPU_SVE2` where the object holds it, and on the
+  SHA-3 form under the SHA-3 bit, and under another value none. It holds each key,
   ciphertext and secret under both bits to the calls under 0, and
   searches the stack below the three calls for the noise streams and
   their seed under both bits (decision 357). Its ML-KEM-1024 copy, which
   the qemu lane's `keccak` part builds with clang, does the same at rank
-  4. `bin/hash_runtime_test` counts the same calls under the EOR3 bit.
+  4. `bin/hash_runtime_test` counts the same calls under the EOR3 bit,
+  with and without `CH_CPU_SVE2`.
 - `bin/mldsa_runtime_test` links the same count. Under the SHA-3 bit or
   the EOR3 bit it requires each row of A to start two threes of streams,
   every permutation of A on the three-way loop, and no pair of A. Under
   either bit it requires the counted calls of `keccak_neon_shake256`, no
-  permutation on EOR3 and plain NEON under the SHA-3 bit, and one for
-  each call at least under the EOR3 bit alone. Under every other
+  permutation on EOR3 and plain NEON or on SVE2 under the SHA-3 bit, one
+  for each call at least on the SVE2 form under `CH_CPU_SVE2` without
+  the SHA-3 bit where the object holds that form, and otherwise one for
+  each call at least on EOR3 and plain NEON under the EOR3 bit. Under every other
   `ch_cfg.cpu` value and in the calls that take no value, it requires
   none of either.
 - `test/aes-runtime-qemu.sh keccak-neon`, in CI's mips job, builds
-  `bin/keccak_neon_equiv_test` for arm64 with gcc and with clang and
-  `bin/mldsa_runtime_test` with gcc, and runs them under qemu's `max`
-  model, so an x86-64 machine runs both forms, the three-way loop and the
-  secret streams too. Its `keccak` part
+  `bin/keccak_neon_equiv_test` and `bin/mldsa_runtime_test` for arm64
+  with gcc and with clang, and runs them under qemu's `max` model, so an
+  x86-64 machine runs both forms, the three-way loop and the secret
+  streams too. It runs clang's `bin/keccak_neon_equiv_test` at SVE vector
+  lengths of 16, 32, 64 and 256 bytes under `CH_REQUIRE_SVE2=1`, so the
+  SVE2 form's streams, registers and stack hold at each (decision 359). Its `keccak` part
   builds `bin/mldsa_runtime_test` with clang, where the SHA-3 form runs.
 - `test/mlkem-builds.sh` requires `mlkem.c` for arm64 to call both
   `mlk_sample_x3_neon` and `mlk_sample_ntt`, `mldsa.c` and
@@ -8516,18 +8525,26 @@ the portable stream and not this one, and the `mldsa_poly` harness proves
   RAX1, XAR or BCAX in clang's assembly. It requires the SHA-3 form to
   hold 12 BCAX and 13 BIC of vectors there, so a compiler that joins a
   held BIC and its EOR into BCAX fails it, though every stream stays the
-  same (decision 358). The Semgrep rule
+  same (decision 358). It requires the SVE2 form to hold 24 XAR and 12
+  BCAX on SVE registers, 13 BIC of vectors, EOR3 on NEON, no RAX1, XAR
+  or BCAX on NEON, no other SVE instruction and no SVE register in
+  memory, so no slot of its frame grows with the vector length (decision
+  359). The Semgrep rule
   `inv-69-keccak-neon-sha3-form-public` admits a call of the SHA-3 form
   in the choice of the form and in the three functions that hand it the
   streams of rho alone.
-- `make lint-wide-multiply` holds `keccak_neon.c` at 9 conditional
-  branches on arm64, `mlkem_neon.c` at 13 and `mldsa_neon.c` at 12, each
+- `make lint-wide-multiply` holds `keccak_neon.c` at 13 conditional
+  branches on arm64, `mlkem_neon.c` at 13 and `mldsa_neon.c` at 13, each
   on a count, a loop, a state's index, a sampler's verdict or a public
   candidate. The Makefile reads each one.
 
 What none of this shows: a sampler at its cap, where a stream gives its
 last group or block without 256 coefficients. No seed reaches it in
-practice, so no test runs it.
+practice, so no test runs it. No test reads the bits above 128 of an SVE
+register after the SVE2 form either: that they hold zero rests on the
+architecture's rule that a write of a NEON register clears them, and on
+XAR and BCAX of zero lanes writing zero. Valgrind runs no SVE2, so the
+taint lane does not run that form (decision 242).
 
 ### The x86-64 kernels
 

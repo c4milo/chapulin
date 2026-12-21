@@ -1,0 +1,12 @@
+invariant: INV-69
+file: src/keccak_neon.h
+catches: test/docker-aes-runtime-qemu.sh keccak-neon
+reason: keccak_neon_permute_x3_cpu runs keccak_neon_permute_x3_eor3 where the
+  value holds CH_CPU_SVE2, so the secret streams never take the SVE2 form
+  (docs/decisions.md 359). Every stream stays the same. bin/mldsa_runtime_test
+  counts the permutations of each form under each value.
+
+--- old
+        keccak_neon_permute_x3_sve2(s);
+--- new
+        keccak_neon_permute_x3_eor3(s);

@@ -212,18 +212,25 @@
 // CH_CPU_CONSTANT_TIME_EOR3 says an arm64 CPU has FEAT_SHA3 and states that EOR3, one of its
 // four instructions, runs in constant time in the thread's mode, as the SHA-3 bit states for all
 // four. Beside CH_CPU_CONSTANT_TIME_AES it runs AES-GCM on gcm_arm64_eor3.c, as the SHA-3 bit does.
-// It and the SHA-3 bit also run ML-KEM's matrix on keccak_neon.c's three states, in every arm64
-// host object: two in NEON on all four instructions and one in general registers. The matrix
-// comes from the public seed rho, so that path needs the instructions and no timing statement
-// (docs/decisions.md 343). The bit picks nothing else. So a caller on an Arm Neoverse N2, whose
-// SHA-3 instructions run one Keccak state 1.8 times slower than its general registers, sets this
-// bit and leaves the SHA-3 bit clear: every other Keccak runs in general registers, and AES-GCM
-// keeps EOR3 (docs/decisions.md 240 and 244).
+// It and the SHA-3 bit also run ML-KEM's matrix and ML-DSA-87's A on keccak_neon.c's three
+// states, in every arm64 host object: two in NEON on all four instructions and one in general
+// registers. Each matrix comes from a public seed, so that path needs the instructions and no
+// timing statement (docs/decisions.md 343). Without the SHA-3 bit, this bit also runs the secret
+// streams of ML-DSA-87's signer and of K-PKE's noise on the three states, in the form whose one
+// SHA-3 instruction is EOR3 (docs/decisions.md 347 and 357), or with CH_CPU_SVE2 in the form of
+// CH_CPU_SVE2's paragraph below. The bit picks nothing else. So a caller on an Arm Neoverse N2,
+// whose SHA-3 instructions run one Keccak state 1.8 times slower than its general registers, sets
+// this bit and leaves the SHA-3 bit clear: every other Keccak runs in general registers, and
+// AES-GCM keeps EOR3 (docs/decisions.md 240 and 244).
 //
 // CH_CPU_SVE2 says an arm64 CPU has SVE2, which Linux reports in AT_HWCAP2 as HWCAP2_SVE2. Like
 // CH_CPU_AVX2 it states presence alone and no timing. A session with it runs ChaCha20 on
 // chacha20_sve2.c, the NEON path with each XOR and rotation as one XAR, where clang or gcc 14 and
-// later built the object (CH_CHACHA20_SVE2, chacha20_sve2.h, docs/decisions.md 242).
+// later built the object (CH_CHACHA20_SVE2, chacha20_sve2.h, docs/decisions.md 242). Beside
+// CH_CPU_CONSTANT_TIME_EOR3 and without the SHA-3 bit, it runs the secret streams of the three
+// Keccak states on keccak_neon_permute_x3_sve2: rho on SVE2's XAR and half of chi on its BCAX,
+// where the same compilers built the object (CH_KECCAK_SVE2, keccak_neon.h, docs/decisions.md
+// 359). The bit picks nothing else.
 //
 // CH_CPU_DEFINED holds the bits this object defines for its architecture. Every init call and
 // ch_srv_check refuse a value with any other bit: CH_CPU_AVX2, CH_CPU_VAES, CH_CPU_AVX512_IFMA,

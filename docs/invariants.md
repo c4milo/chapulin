@@ -1896,7 +1896,12 @@ last `ROLE=server` stub, as the entry said it would.
   Under `CH_CPU_CONSTANT_TIME_EOR3` alone it runs the pair on
   `keccak_neon_permute_x3_eor3`, which runs EOR3 and no other SHA-3
   instruction, since that bit states the timing of EOR3 alone (decisions
-  244 and 347). When it returns,
+  244 and 347). Under that bit and `CH_CPU_SVE2`, in an object that clang
+  or gcc 14 and later built, it runs the pair on
+  `keccak_neon_permute_x3_sve2`. That form runs rho as SVE2's XAR and
+  chi's 12 odd lanes as its BCAX, and EOR3 is the one SHA-3 instruction it
+  runs. `CH_CPU_SVE2` states SVE2's presence alone (decisions 242 and
+  359). When it returns,
   its three states, `KECCAK_NEON_BELOW_LEN` bytes of the stack below its
   body, and v0 to v31 hold no value it computed, but the lower halves of
   v8 to v15, which hold the caller's own values (decision 309). The third
@@ -1916,15 +1921,20 @@ last `ROLE=server` stub, as the entry said it would.
   `keccak_neon.c` compiles it twice under the four operations of each
   form. `keccak_neon_x3.h`, the three-way loop, includes the text twice
   in each pass: once on the pair and once on 64-bit lanes in general
-  registers. `keccak_neon.c` includes it twice: under the SHA-3 form's
-  four operations inside the pragma that turns FEAT_SHA3 on, and under
-  EOR3 and the plain form's operations outside it. There EOR3 is a
-  statement of assembly, so the compiler writes no BCAX, XAR or RAX1 of
-  its own: inside the pragma clang and gcc both join a BIC and an EOR
-  into BCAX. `keccak_neon.h`'s
+  registers. `keccak_neon.c` includes it three times: under the SHA-3
+  form's four operations inside the pragma that turns FEAT_SHA3 on, under
+  EOR3 and the plain form's operations outside it, and under EOR3 with
+  SVE2's XAR and BCAX outside it where `CH_KECCAK_SVE2` holds. There EOR3
+  is a statement of assembly, so the compiler writes no BCAX, XAR or RAX1
+  of its own: inside the pragma clang and gcc both join a BIC and an EOR
+  into BCAX. XAR and BCAX are statements of assembly too, on NEON values,
+  so the compiler keeps no SVE register in memory. A write of a NEON
+  register sets the bits above 128 of its SVE register to zero, and XAR
+  and BCAX of zero lanes write zero, so those bits hold zero after each
+  step at every vector length (decision 359). `keccak_neon.h`'s
   `keccak_neon_permute_cpu` branches once on `keccak_neon_runs_sha3`, and
-  `keccak_neon_permute_x3_cpu`, which the secret streams call, once on
-  `keccak_neon_x3_on_sha3`. The
+  `keccak_neon_permute_x3_cpu`, which the secret streams call, on
+  `keccak_neon_x3_on_sha3` and then on `keccak_neon_x3_on_sve2`. The
   samplers run each block of each stream through `mlk_sample_groups_neon`
   or `mld_sample_groups_neon`, the NEON step of the rejection rule each
   proven sampler runs, until
@@ -1960,9 +1970,11 @@ last `ROLE=server` stub, as the entry said it would.
   `bin/hash_runtime_test` and `bin/mldsa_runtime_test` link a count in
   `keccak_neon.c`'s place and require the streams each call starts, the
   calls of `keccak_neon_shake256`, and the form of every permutation:
-  for the secret streams none on EOR3 and plain NEON under the SHA-3 bit,
-  and one for each call at least under the EOR3 bit alone, and for the
-  matrices none on that form. For ML-KEM's noise the first two require
+  for the secret streams none on EOR3 and plain NEON or on SVE2 under the
+  SHA-3 bit, and one for each call at least on the SVE2 form under the
+  EOR3 bit and `CH_CPU_SVE2` where the object holds that form, and on the
+  form of EOR3 and plain NEON under the EOR3 bit otherwise, and for the
+  matrices none on either form. For ML-KEM's noise the first two require
   one call for each three nonces of a call and one for a last two, and
   `bin/hash_runtime_test` six for ML-KEM-768's three calls.
   `bin/mlkem_hw_equiv_test` also searches the stack below ML-KEM's three
@@ -1975,7 +1987,11 @@ last `ROLE=server` stub, as the entry said it would.
   (`test/neon_registers.h`), and runs the entry and its body three times
   each with two secret inputs: no byte of the dead stack below the entry
   may depend on the input, and the body must write within
-  `KECCAK_NEON_BELOW_LEN` (`test/keccak_secret_residue.h`). The clang of
+  `KECCAK_NEON_BELOW_LEN` (`test/keccak_secret_residue.h`). Where the CPU
+  has SVE2 it runs the same cases of the three states and of the entry
+  under the EOR3 bit and `CH_CPU_SVE2`, and the qemu lane runs them as
+  clang builds them at SVE vector lengths of 16, 32, 64 and 256 bytes
+  under `CH_REQUIRE_SVE2=1` (decision 359). The clang of
   the qemu lane keeps every lane of the SHA-3 form in registers, and Apple
   clang leaves 32 bytes below the entry where the wipe below is dropped.
   So the test also requires a run of zero bytes below the entry at least
@@ -2001,7 +2017,10 @@ last `ROLE=server` stub, as the entry said it would.
   call its entries. It requires the entry's body to call both forms of
   the three states, and the form of EOR3 and plain NEON to hold EOR3 and
   no RAX1, XAR or BCAX in clang's assembly. It requires the SHA-3 form to
-  hold 12 BCAX and 13 BIC of vectors there (decision 358). The Semgrep rule
+  hold 12 BCAX and 13 BIC of vectors there (decision 358). It requires the
+  SVE2 form to hold 24 XAR and 12 BCAX on SVE registers, 13 BIC of
+  vectors, EOR3 on NEON, no RAX1, XAR or BCAX on NEON, no other SVE
+  instruction and no SVE register in memory (decision 359). The Semgrep rule
   `inv-17-secret-keccak-body-in-entry` admits the body inside its entry
   alone, and `inv-69-keccak-neon-sha3-form-public` admits a call of
   `keccak_neon_permute_x3` in the choice of the form and in the three
@@ -2033,16 +2052,20 @@ last `ROLE=server` stub, as the entry said it would.
   verification. In the SHA-3 form's even lanes of chi, it exchanges the
   operands of the held BIC, lets the compiler join the BIC and the EOR
   into BCAX, or names BCAX in their place, and it gives the third state
-  or the two-state forms a wrong step for those lanes (decision 358). The
-  forty-four `inv69-*` violations are these. Twenty fail
-  `test/docker-aes-runtime-qemu.sh keccak-neon`, which builds
-  `bin/keccak_neon_equiv_test` and `bin/mldsa_runtime_test` for arm64 and
-  runs them under qemu, so an x86-64 runner checks them too. Ten fail
+  or the two-state forms a wrong step for those lanes (decision 358). In
+  the SVE2 form, it rotates rho one bit short, exchanges BCAX's operands,
+  runs the EOR3 form in its place, takes it ahead of the SHA-3 form, reads
+  the EOR3 bit for `CH_CPU_SVE2`, or names SVE2's BCAX for chi's even
+  lanes (decision 359). The fifty `inv69-*` violations are these.
+  Twenty-five fail `test/docker-aes-runtime-qemu.sh keccak-neon`, which
+  builds `bin/keccak_neon_equiv_test` and `bin/mldsa_runtime_test` for
+  arm64 with gcc and with clang and runs them under qemu, so an x86-64
+  runner checks them too. Ten fail
   its `keccak` part, which builds `bin/mldsa_runtime_test`,
   `bin/mlkem_hw_equiv_test` and its ML-KEM-1024 copy with clang
   (decision 339), one fails its `arm64-hash-count` part, which builds
   `bin/hash_runtime_test` with gcc, three fail its `mldsa-vector` part,
-  which builds `bin/mldsa_runtime_test` for arm64 (decision 354), nine
+  which builds `bin/mldsa_runtime_test` for arm64 (decision 354), ten
   fail `test/mlkem-builds.sh`, and one fails the Semgrep rules. The four
   `inv17-keccak-neon-*` violations drop the wipe of the states, the wipe
   below or the wipe of the registers, or shorten the wipe below, and fail
@@ -2051,7 +2074,7 @@ last `ROLE=server` stub, as the entry said it would.
   dropped. The two `inv17-mlkem-noise-neon-*` violations drop the wipe of
   the noise source or wipe its streams alone, and fail the `keccak` part.
 - See [decisions: Engineering](decisions.md#engineering), entries 198,
-  339, 343, 346, 347, 357 and 358.
+  242, 339, 343, 346, 347, 357, 358 and 359.
 
 ### INV-70 — the arm64 P-256 field gives the wide files' bytes, and runs a secret only under the multiply bit
 
@@ -7451,7 +7474,11 @@ last `ROLE=server` stub, as the entry said it would.
   either (decision 121). On arm64 a session whose caller set
   `CH_CPU_SVE2` computes it on `chacha20_sve2.c`'s copy of the 128-bit
   path, whose XAR is an exclusive-or and a fixed rotation on every lane,
-  which states no timing either (decision 242).
+  which states no timing either (decision 242). Beside the EOR3 bit and
+  without the SHA-3 bit, that bit also runs the secret streams of the
+  three Keccak states on SVE2's XAR and BCAX, an exclusive-or with a fixed
+  rotation and an AND with a complement and an exclusive-or, on every lane
+  (INV-69, decision 359).
   A host object's vector Poly1305 multiplies on NEON's UMULL and UMLAL or
   SSE2's PMULUDQ, so it runs only for a session whose caller set
   `CH_CPU_CONSTANT_TIME_MULTIPLY`, which states that every widening

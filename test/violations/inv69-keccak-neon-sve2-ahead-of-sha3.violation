@@ -1,0 +1,15 @@
+invariant: INV-69
+file: src/keccak_neon.h
+catches: test/docker-aes-runtime-qemu.sh keccak-neon
+reason: keccak_neon_permute_x3_cpu takes the SHA-3 form only where the value
+  holds the SHA-3 bit and not CH_CPU_SVE2, so a value with both runs the SVE2
+  form (docs/decisions.md 359). Every stream stays the same.
+  bin/mldsa_runtime_test counts no permutation of another form under the
+  SHA-3 bit.
+
+--- old
+    if (keccak_neon_x3_on_sha3(cpu)) {
+        keccak_neon_permute_x3(s);
+--- new
+    if (keccak_neon_x3_on_sha3(cpu) && !keccak_neon_x3_on_sve2(cpu)) {
+        keccak_neon_permute_x3(s);

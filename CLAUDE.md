@@ -388,13 +388,17 @@ Home: github.com/c4milo.
   FEAT_SHA3, which no library call runs, and `bin/keccak_neon_equiv_test`
   holds the second form to the first; and three states in one loop, two
   in NEON and one in general registers, from the one round text of
-  `keccak_neon_round_steps.h`, in two forms: `keccak_neon_permute_x3`
+  `keccak_neon_round_steps.h`, in three forms: `keccak_neon_permute_x3`
   with the pair on EOR3, RAX1, XAR and BCAX, but chi's 13 even lanes on
   BIC and EOR, which an N2 runs on either vector pipe, docs/decisions.md
-  358, and
+  358,
   `keccak_neon_permute_x3_eor3` with the pair on EOR3 and plain NEON,
   whose EOR3 is assembly in a function whose target has no FEAT_SHA3, so
-  the compiler writes no BCAX of its own, docs/decisions.md 347),
+  the compiler writes no BCAX of its own, docs/decisions.md 347, and
+  `keccak_neon_permute_x3_sve2`, the same form with rho on SVE2's XAR and
+  chi's 12 odd lanes on its BCAX, each as assembly on NEON values, so no
+  SVE register goes to the stack, where clang or gcc 14 and later builds
+  the object, docs/decisions.md 359),
   with `mlkem_neon.[ch]` and `mldsa_neon.[ch]` (the three entries of a row
   of ML-KEM's matrix, three entries of a row of ML-DSA-87's A,
   ML-DSA-87's secret streams of y, s1 and s2 three at a time through
@@ -409,7 +413,8 @@ Home: github.com/c4milo.
   `keccak_neon_permute_x3` under the SHA-3 bit and
   `keccak_neon_permute_x3_eor3` under the EOR3 bit alone, which states the
   timing of EOR3 and of no other SHA-3 instruction (docs/decisions.md 244
-  and 347). `keccak_neon_shake256` wipes the three states,
+  and 347), or `keccak_neon_permute_x3_sve2` under the EOR3 bit and
+  CH_CPU_SVE2 (docs/decisions.md 359). `keccak_neon_shake256` wipes the three states,
   `KECCAK_NEON_BELOW_LEN` bytes of the stack below its body, and v0 to
   v31, but for the low 64 bits of v8 to v15, which hold the caller's
   values, docs/decisions.md 198 and 309)
@@ -930,7 +935,9 @@ Home: github.com/c4milo.
   `__ARM_NEON` nor `__SSE2__` stops at an `#error` (docs/decisions.md 82
   and 86). On arm64 `CH_CPU_SVE2` runs those passes on `chacha20_sve2.c`,
   the same text with each XOR and rotation as one XAR. The bit states
-  presence alone, as CH_CPU_AVX2 does (docs/decisions.md 242). ML-KEM's NTT and base multiplication run on `mlkem_vector.c`'s
+  presence alone, as CH_CPU_AVX2 does (docs/decisions.md 242). Beside the
+  EOR3 bit and without the SHA-3 bit it also runs the secret streams of
+  the three Keccak states on SVE2's XAR and BCAX (docs/decisions.md 359). ML-KEM's NTT and base multiplication run on `mlkem_vector.c`'s
   eight 16-bit lanes in every session of a host object the same way:
   their multiplies are 16x16, the size of `ct.h`'s pieces, so no bit
   picks them, and `mlkem_poly.c`'s loops stay the reference and a device
