@@ -77,6 +77,7 @@ unsigned long mldsa_round_counted;
 unsigned long mldsa_round_avx512_counted;
 unsigned mldsa_round_avx512_kinds;
 unsigned long mldsa_use_hint_avx512_counted;
+unsigned long mldsa_use_hint_neon_counted;
 unsigned long mldsa_invntt_finish_counted;
 unsigned long mldsa_center_freeze_counted;
 
@@ -86,14 +87,13 @@ int mldsa_round_as_expected(uint32_t cpu, unsigned long signer, unsigned long hi
     unsigned kinds = signer != 0 && wide ? 7U : 0U;
     return (mldsa_round_counted != 0) == (signer != 0) && mldsa_round_avx512_kinds == kinds &&
            mldsa_use_hint_avx512_counted == (wide ? hint_rows : 0UL) &&
-           mldsa_invntt_finish_counted == 0;
+           mldsa_use_hint_neon_counted == 0 && mldsa_invntt_finish_counted == 0;
 }
 #elif MLD_VECTOR_ROUND
 int mldsa_round_as_expected(uint32_t cpu, unsigned long signer, unsigned long hint_rows) {
     (void)cpu;
-    (void)hint_rows;
     return (mldsa_round_counted != 0) == (signer != 0) && mldsa_round_avx512_kinds == 0 &&
-           mldsa_use_hint_avx512_counted == 0 &&
+           mldsa_use_hint_avx512_counted == 0 && mldsa_use_hint_neon_counted == hint_rows &&
            (mldsa_invntt_finish_counted != 0) == (signer != 0) && mldsa_center_freeze_counted == 0;
 }
 #else
@@ -102,7 +102,7 @@ int mldsa_round_as_expected(uint32_t cpu, unsigned long signer, unsigned long hi
     (void)signer;
     (void)hint_rows;
     return mldsa_round_counted == 0 && mldsa_round_avx512_kinds == 0 &&
-           mldsa_use_hint_avx512_counted == 0;
+           mldsa_use_hint_avx512_counted == 0 && mldsa_use_hint_neon_counted == 0;
 }
 #endif
 
@@ -176,6 +176,14 @@ void mld_vector_unpack_mask(mld_poly *p, const uint8_t in[MLD_Z_BYTES]) {
     mldsa_round_counted++;
     mlds_unpack(p, in, 20, MLD_GAMMA1);
 }
+
+#ifdef __aarch64__
+void mld_vector_use_hint(uint8_t out[MLD_W1_BYTES], const mld_poly *w, const uint8_t *hints,
+                         size_t hint_count) {
+    mldsa_use_hint_neon_counted++;
+    mld_poly_use_hint(out, w, hints, hint_count);
+}
+#endif
 
 #endif
 

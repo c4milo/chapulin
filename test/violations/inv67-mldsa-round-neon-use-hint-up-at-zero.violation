@@ -1,0 +1,15 @@
+invariant: INV-67
+file: src/mldsa_round_neon.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: NEON's UseHint moves the high bits up where r0 is 0 as well as
+  where r0 is above 0. FIPS 204 Algorithm 40 moves them down at r0 = 0,
+  so w1 differs where a hint meets a coefficient at a multiple of
+  2 gamma2 (docs/decisions.md 355). bin/mldsa_vector_equiv_test draws w
+  from ROUND_EDGES, which hold 0 and 2 gamma2, and holds every byte of w1
+  to mld_poly_use_hint. Only an arm64 compiler reads the line, so the
+  script builds the binary for arm64 and runs it under qemu-aarch64.
+
+--- old
+    uint32x4_t up = vandq_u32(hint, vcgtq_s32(r0, vdupq_n_s32(0)));
+--- new
+    uint32x4_t up = vandq_u32(hint, vcgeq_s32(r0, vdupq_n_s32(0)));

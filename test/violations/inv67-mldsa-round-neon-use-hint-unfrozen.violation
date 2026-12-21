@@ -1,0 +1,16 @@
+invariant: INV-67
+file: src/mldsa_round_neon.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: NEON's UseHint takes the high bits of w as it is, without the
+  freeze. mld_use_hint_coefficient reduces w and adds q to a negative
+  value first, so its high bits are those of w mod q, and the lanes'
+  differ for a w outside [0, q) (docs/decisions.md 355).
+  bin/mldsa_vector_equiv_test draws w over all of int32 and from
+  ROUND_EDGES less q, and holds every byte of w1 to mld_poly_use_hint.
+  Only an arm64 compiler reads the line, so the script builds the binary
+  for arm64 and runs it under qemu-aarch64.
+
+--- old
+    lanes r1 = round_high_bits(round_freeze(x), &r0);
+--- new
+    lanes r1 = round_high_bits(x, &r0);

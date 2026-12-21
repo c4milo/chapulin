@@ -1,15 +1,16 @@
 invariant: INV-67
 file: src/mldsa_round_neon.h
 catches: test/docker-aes-runtime-qemu.sh mldsa-vector
-reason: the NEON hints exchange the bits of lanes 2 and 3 of the second
+reason: the NEON lanes exchange the bits of lanes 2 and 3 of the second
   four coefficients, so a hint byte holds the hint of coefficient 7 at
-  bit 6 and that of coefficient 6 at bit 7, and the signature names the
-  wrong positions (docs/decisions.md 322). bin/mldsa_vector_equiv_test
-  holds every hint byte to the scalar loop. Only an arm64 compiler reads
-  the line, so the script builds the binary for arm64 and runs it under
-  qemu-aarch64.
+  bit 6 and that of coefficient 6 at bit 7. The signature names the wrong
+  positions, and a verification moves the high bits of the wrong
+  coefficients (docs/decisions.md 322 and 355). bin/mldsa_vector_equiv_test
+  holds every hint byte and every byte of w1 to the scalar loops. Only an
+  arm64 compiler reads the line, so the script builds the binary for
+  arm64 and runs it under qemu-aarch64.
 
 --- old
-    static const uint32_t bit_of_lane[8] = {1, 2, 4, 8, 16, 32, 64, 128};
+static const uint32_t round_bit_of_lane[8] = {1, 2, 4, 8, 16, 32, 64, 128};
 --- new
-    static const uint32_t bit_of_lane[8] = {1, 2, 4, 8, 16, 32, 128, 64};
+static const uint32_t round_bit_of_lane[8] = {1, 2, 4, 8, 16, 32, 128, 64};

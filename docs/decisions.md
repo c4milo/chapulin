@@ -28732,3 +28732,62 @@ does nothing more.
       under clang 23 for crossings that never run.
     - **The seventh entry of each row on one state.** That is decision 343's order. It runs
       eight entries on one state where this order runs two.
+355. **An arm64 host object runs a verification's UseHint on NEON, in every session.** Profile
+     run 50719150686 gave `mld_poly_use_hint` 13,745 cycles of a verification under gcc 16.2 at
+     0x3067 on the Neoverse N2, 4.9% of the call. mldsa-native's `poly_use_hint_32` took 3,336
+     there. The loop takes one coefficient a step, with a test of the list's next position and
+     a branch on r0. Decision 329 runs UseHint on sixteen lanes on x86-64 with AVX-512, and
+     every other session ran the loop. Camilo ruled on 2026-12-21 to run it on NEON's lanes.
+
+    - **The lanes.** `mld_vector_use_hint` in `mldsa_round_neon.h` runs the steps of
+      `mld_use_hint_coefficient` on four coefficients at a time: `round_freeze`, then
+      `round_high_bits`, the steps of the signer's round lanes (decision 322). Where the hint
+      is 1, r1 moves up one step when r0 is above 0 and down one step otherwise, modulo 16.
+      `round_pack_nibbles` writes sixteen values to 8 bytes, and `mld_vector_w1` now calls it
+      too.
+    - **The list.** The call first writes the list as 32 bytes of bits, position n at bit n mod
+      8 of byte n / 8, the form `mld_vector_hints` writes. A step reads the byte of eight
+      coefficients, and TST with `round_bit_of_lane` gives each lane its hint. The bits do not
+      depend on the list's order. `mldsa.c` still refuses a list out of order before the call,
+      where the loop would read it otherwise, so the lanes and the loop read the same lists.
+    - **Every session.** The operands are the public w'_Approx and the signature's hints. So no
+      bit picks the lanes: `mld_vector_runs(cpu, 0)` holds for every value on arm64, as for the
+      verifier's transforms (decision 172). The signer's check before release (decision 159,
+      ruling 4) runs the same path. On x86-64 a session with CH_CPU_AVX2 and CH_CPU_AVX512 runs
+      the sixteen lanes of decision 329, and every other session keeps the loop.
+    - **Branches.** Under clang 23 for arm64, `mldsa_vector.c` holds 36 conditional branches
+      where it held 33, all three in `mld_vector_use_hint`: a CBZ of hint_count that skips the
+      loop over the list, that loop's back edge, and the back edge of the loop over the sixteen
+      steps. Each reads the list's length or a loop index, and none reads a coefficient.
+    - **Tests.** `bin/mldsa_vector_equiv_test` holds each byte of w1 to `mld_poly_use_hint`, on
+      draws of w over all of int32, over [0, q) and from the round's edges, with lists at four
+      rates. `bin/mldsa_runtime_test` requires one call of `mld_vector_use_hint` for each row of
+      each verification under every value, `mldsa87_verify` with no value included, and none in
+      another object. The qemu lane's `mldsa-vector` part runs both for arm64.
+    - **Mutations.** Each `.violation` below was applied and its catches line run under
+      `test/aes-runtime-qemu.sh mldsa-vector`:
+      - `inv67-mldsa-round-neon-use-hint-up-at-zero`: moves up at r0 = 0. CAUGHT.
+      - `inv67-mldsa-round-neon-use-hint-down-everywhere`: moves every lane with a hint down.
+        CAUGHT.
+      - `inv67-mldsa-round-neon-use-hint-unmasked`: drops the mask of 15. CAUGHT.
+      - `inv67-mldsa-round-neon-use-hint-next-byte-repeated`: reads the hints of coefficients 8
+        to 15 from the byte of 0 to 7. CAUGHT.
+      - `inv67-mldsa-round-neon-use-hint-unfrozen`: takes the high bits of w without the
+        freeze. CAUGHT.
+      - `inv67-mldsa-round-neon-use-hint-position-bit`: sets the bit of a position modulo 4.
+        CAUGHT.
+      - `inv67-mldsa-use-hint-neon-under-multiply-bit`: runs the lanes under the multiply bit
+        alone. CAUGHT by `bin/mldsa_runtime_test`'s counts.
+      - `inv67-mldsa-round-neon-hint-bits-exchanged`, re-anchored on the one table the hints
+        and UseHint now read. CAUGHT.
+
+    Alternatives it beat:
+
+    - **A byte for each position.** 256 bytes of 0 or 1 in place of 32 bytes of bits. A step
+      would load four bytes and widen them twice. The bits take one DUP and one TST a step, in
+      the form `mld_vector_hints` already writes.
+    - **The lanes under the multiply bit.** The signer's lanes need the bit for their products
+      of secrets. UseHint multiplies only in the freeze, on public values, as the verifier's
+      transforms do in every session.
+    - **AVX2 on x86-64.** The ruling named NEON. A session with CH_CPU_AVX2 and without
+      CH_CPU_AVX512 keeps the loop.

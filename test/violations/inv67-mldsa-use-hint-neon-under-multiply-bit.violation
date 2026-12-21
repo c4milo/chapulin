@@ -1,0 +1,19 @@
+invariant: INV-67
+file: src/mldsa_vector.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: mld_lanes_use_hint runs NEON's UseHint only where mld_vector_runs
+  holds for a secret, under CH_CPU_CONSTANT_TIME_MULTIPLY. Its operands
+  are public, so a verification runs the lanes in every session of an
+  arm64 host object, and a session without the bit would run the loop
+  (docs/decisions.md 355). Every byte stays right. bin/mldsa_runtime_test
+  requires one call of mld_vector_use_hint for each row of each
+  verification under every value. Only an arm64 compiler reads the line,
+  so the script builds the binary for arm64 and runs it under
+  qemu-aarch64.
+
+--- old
+    if (mld_vector_runs(cpu, 0)) {
+        mld_vector_use_hint(out, w, hints, hint_count);
+--- new
+    if (mld_vector_runs(cpu, 1)) {
+        mld_vector_use_hint(out, w, hints, hint_count);

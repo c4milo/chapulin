@@ -359,7 +359,9 @@ Home: github.com/c4milo.
   reduction, the check of the low bits and the hints on the sixteen lanes
   of `mldsa_avx512_lanes.h`, whose entries `mldsa_avx512.h` declares, and a
   verification under CH_CPU_AVX2 and CH_CPU_AVX512 runs UseHint there; each
-  entry ends with `avx512_wipe_registers` (docs/decisions.md 329);
+  entry ends with `avx512_wipe_registers` (docs/decisions.md 329); an
+  arm64 host object runs a verification's UseHint on NEON in every
+  session, through `mldsa_round_neon.h` (docs/decisions.md 355);
   `mld_vector_eta_entries` gives RejBoundedPoly's entries on NEON in every
   session of an arm64 host object, and on SSE2 through `mldsa_eta_sse2.h`
   in an x86-64 session without CH_CPU_AVX2; `mld_vector_eta_entries_avx2`

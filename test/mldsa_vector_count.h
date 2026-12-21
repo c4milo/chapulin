@@ -77,6 +77,10 @@ extern unsigned long mldsa_round_avx512_counted;
 extern unsigned mldsa_round_avx512_kinds;
 extern unsigned long mldsa_use_hint_avx512_counted;
 
+// How many times the library called mld_vector_use_hint, NEON's UseHint (docs/decisions.md 355).
+// The file defines it as a count and mldsa_poly.c's loop in an arm64 host object.
+extern unsigned long mldsa_use_hint_neon_counted;
+
 // How many times the library called mld_vector_invntt_center or mld_vector_invntt_freeze, and
 // how many times mld_vector_center or mld_vector_freeze (docs/decisions.md 352).
 extern unsigned long mldsa_invntt_finish_counted;
@@ -88,7 +92,8 @@ extern unsigned long mldsa_center_freeze_counted;
 // each kind when signer is not 0, and hint_rows calls of UseHint. Under any other value or
 // object they run none. On arm64 the signer's inverse NTTs end in mld_vector_invntt_center or
 // mld_vector_invntt_freeze when signer is not 0, and it calls mld_vector_center and
-// mld_vector_freeze never. On x86-64 it calls neither of the first two.
+// mld_vector_freeze never. On x86-64 it calls neither of the first two. On arm64 NEON's UseHint
+// runs hint_rows times under every value, and in no other object.
 int mldsa_round_as_expected(uint32_t cpu, unsigned long signer, unsigned long hint_rows);
 
 #endif

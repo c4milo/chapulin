@@ -217,6 +217,12 @@ void mld_vector_w1(uint8_t w1[MLD_W1_BYTES], const mld_poly *w);
 // mlds_unpack(p, in, 20, MLD_GAMMA1): gamma1 minus each 20-bit value of in.
 void mld_vector_unpack_mask(mld_poly *p, const uint8_t in[MLD_Z_BYTES]);
 
+// mld_poly_use_hint's w1Encode of w, for a list of hint_count positions in increasing order. An
+// arm64 host object defines it, and mld_lanes_use_hint below calls it there (docs/decisions.md
+// 355).
+void mld_vector_use_hint(uint8_t out[MLD_W1_BYTES], const mld_poly *w, const uint8_t *hints,
+                         size_t hint_count);
+
 // The three calls above that the signer makes through cpu. On x86-64 each runs mldsa_avx512.h's
 // sixteen lanes where cpu also holds CH_CPU_AVX512, as mld_lanes_ntt does, and the call above
 // otherwise (docs/decisions.md 329). One branch per call, on cpu, which is not secret.
@@ -278,15 +284,21 @@ static inline void mld_lanes_invntt_freeze(uint32_t cpu, mld_poly *p) {
 
 #endif // MLD_VECTOR_ROUND
 
-// mld_poly_use_hint for a verification under cpu: on x86-64 mldsa_avx512.h's sixteen lanes
-// where mld_vector_runs takes cpu for public operands and cpu holds CH_CPU_AVX512, and
-// mldsa_poly.c's loop otherwise (docs/decisions.md 329). The list's positions increase, as
-// mld_avx512_use_hint requires: mldsa.c checks them before the call.
+// mld_poly_use_hint for a verification under cpu, where mld_vector_runs takes cpu for public
+// operands: on x86-64 mldsa_avx512.h's sixteen lanes where cpu holds CH_CPU_AVX512
+// (docs/decisions.md 329), and on arm64 mld_vector_use_hint, which runs in every session there
+// (docs/decisions.md 355). mldsa_poly.c's loop runs otherwise. The list's positions increase, as
+// mld_poly_use_hint requires: mldsa.c checks them before the call.
 static inline void mld_lanes_use_hint(uint32_t cpu, uint8_t out[MLD_W1_BYTES], const mld_poly *w,
                                       const uint8_t *hints, size_t hint_count) {
 #if MLD_VECTOR && defined(__x86_64__)
     if (mld_vector_runs(cpu, 0) && mld_lanes_avx512(cpu)) {
         mld_avx512_use_hint(out, w, hints, hint_count);
+        return;
+    }
+#elif MLD_VECTOR_ROUND
+    if (mld_vector_runs(cpu, 0)) {
+        mld_vector_use_hint(out, w, hints, hint_count);
         return;
     }
 #endif

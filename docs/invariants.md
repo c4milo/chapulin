@@ -1761,7 +1761,10 @@ last `ROLE=server` stub, as the entry said it would.
   and on AVX2 and AVX-512 by the steps `Spec.MlDsaLanes.reduce_lane_eq`
   proves (`mldsa_row_neon.h`, `mldsa_row_avx2.h`, `mldsa_row_avx512.h`).
   The path runs no branch and computes no address from a coefficient.
-  Each AVX2 entry ends with VZEROALL (INV-17).
+  Each AVX2 entry ends with VZEROALL (INV-17). On arm64 a verification's
+  UseHint runs on NEON in every session, `mld_vector_use_hint` in
+  `mldsa_round_neon.h`, and writes `mld_poly_use_hint`'s bytes of w1 for
+  every w and every list in increasing order (decision 355).
 - **Check.** `bin/mldsa_vector_equiv_test` compares each function on the
   lanes with both loops over edge, single-coefficient and random inputs
   from all of int32, and the row sums over each count from 1 to 8 under
@@ -1796,9 +1799,13 @@ last `ROLE=server` stub, as the entry said it would.
   qemu lane's `mldsa-vector` part, because a machine's own compiler reads
   one arm. `inv67-mldsa-row-avx512-odd-sums-load-even-ones` loads the even
   sums into the odd register, and `test/avx512-run.sh
-  bin/mldsa_vector_equiv_test` catches it.
-- See [decisions: Engineering](decisions.md#engineering), entries 172
-  and 174.
+  bin/mldsa_vector_equiv_test` catches it. Six `inv67-mldsa-round-neon-use-hint-*`
+  files break a step of the NEON UseHint, which `bin/mldsa_vector_equiv_test`
+  catches, and `inv67-mldsa-use-hint-neon-under-multiply-bit` runs it under
+  the multiply bit alone, which `bin/mldsa_runtime_test` catches by its counts.
+  The qemu lane's `mldsa-vector` part runs the seven.
+- See [decisions: Engineering](decisions.md#engineering), entries 172,
+  174 and 355.
 
 ### INV-68 — the x86-64 RSA signer's multiplication gives rsa_mont64.c's words, and runs only under its two bits
 

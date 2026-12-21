@@ -197,9 +197,11 @@ static void check_round(const char *row, uint32_t cpu, unsigned long signer,
         failures++;
         (void)fprintf(stderr,
                       "mldsa runtime: %s under 0x%x made %lu calls into the round lanes, %lu "
-                      "inverse NTTs with a center or a freeze, and %lu centers or freezes\n",
+                      "inverse NTTs with a center or a freeze, %lu centers or freezes, and %lu "
+                      "and %lu UseHints on NEON and AVX-512, not %lu\n",
                       row, (unsigned)cpu, mldsa_round_counted, mldsa_invntt_finish_counted,
-                      mldsa_center_freeze_counted);
+                      mldsa_center_freeze_counted, mldsa_use_hint_neon_counted,
+                      mldsa_use_hint_avx512_counted, hint_rows);
     }
 }
 
@@ -245,6 +247,7 @@ static void reset_counts(void) {
     memset(&mldsa_vector_counted, 0, sizeof mldsa_vector_counted);
     mldsa_eta_counted = mldsa_eta_avx2_counted = mldsa_eta_passes_counted = 0;
     mldsa_round_counted = mldsa_round_avx512_counted = mldsa_use_hint_avx512_counted = 0;
+    mldsa_use_hint_neon_counted = 0;
     mldsa_round_avx512_kinds = 0;
     mldsa_invntt_finish_counted = mldsa_center_freeze_counted = 0;
     memset(&mldsa_sha3_counted, 0, sizeof mldsa_sha3_counted);
@@ -427,7 +430,7 @@ static void rows(uint32_t cpu, unsigned mu_rounds, unsigned msg_rounds) {
     reset_counts();
     int verified = mldsa87_verify(pk, sizeof pk, MSG, sizeof MSG, NULL, 0, sig, sizeof sig);
     check_counts("mldsa87_verify", cpu, expected(NO_CALLS, 0, challenge_calls(0), no_value));
-    check_round("mldsa87_verify", 0, 0UL, 0UL);
+    check_round("mldsa87_verify", 0, 0UL, no_value * MLD_K);
     check_avx2("mldsa87_verify", cpu, 0);
     check_neon("mldsa87_verify", 0, 1UL);
     check_sha3("mldsa87_verify", ROW_VERIFY, cpu, 0);

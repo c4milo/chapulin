@@ -188,11 +188,11 @@ static void round_call_cases(void) {
     }
 }
 
-#ifdef __x86_64__
-// mld_avx512_use_hint against mld_poly_use_hint, where paths is 4 (docs/decisions.md 329). A
-// case draws w over all of int32, over [0, q) or from ROUND_EDGES with q taken off at random,
-// and keeps each position in its list at a rate of none, one in eight, one in two or all, in
-// increasing order, as mldsa.c requires.
+// The lanes' UseHint against mld_poly_use_hint: on arm64 mld_vector_use_hint (docs/decisions.md
+// 355), and on x86-64 mld_avx512_use_hint where paths is 4 (docs/decisions.md 329). A case draws
+// w over all of int32, over [0, q) or from ROUND_EDGES with q taken off at random, and keeps
+// each position in its list at a rate of none, one in eight, one in two or all, in increasing
+// order, as mldsa.c requires.
 static void use_hint_draw_w(mld_poly *w, unsigned c) {
     size_t edges = sizeof ROUND_EDGES / sizeof ROUND_EDGES[0];
     for (size_t n = 0; n < MLD_N; n++) {
@@ -222,7 +222,10 @@ static size_t use_hint_draw_list(uint8_t hints[MLD_N], unsigned c) {
     return hint_count;
 }
 
-static void use_hint_cases(void) {
+typedef void (*use_hint_call)(uint8_t out[MLD_W1_BYTES], const mld_poly *w, const uint8_t *hints,
+                              size_t hint_count);
+
+static void use_hint_cases(const char *name, use_hint_call use_hint) {
     static mld_poly w;
     uint8_t hints[MLD_N];
     uint8_t lanes_out[MLD_W1_BYTES];
@@ -231,20 +234,22 @@ static void use_hint_cases(void) {
         use_hint_draw_w(&w, c);
         size_t hint_count = use_hint_draw_list(hints, c);
         memset(lanes_out, 0xa5, sizeof lanes_out);
-        mld_avx512_use_hint(lanes_out, &w, hints, hint_count);
+        use_hint(lanes_out, &w, hints, hint_count);
         mld_poly_use_hint(loop_out, &w, hints, hint_count);
-        compare_round("mld_avx512_use_hint", memcmp(lanes_out, loop_out, sizeof loop_out) == 0);
+        compare_round(name, memcmp(lanes_out, loop_out, sizeof loop_out) == 0);
     }
 }
-#endif
 
-// The round's calls on the lanes, and on x86-64 UseHint on the sixteen lanes where paths is 4.
+// The round's calls on the lanes, and UseHint on the lanes: NEON's on arm64, and on x86-64 the
+// sixteen lanes' where paths is 4.
 static void round_cases(void) {
     round_call_cases();
 #ifdef __x86_64__
     if (paths == 4) {
-        use_hint_cases();
+        use_hint_cases("mld_avx512_use_hint", mld_avx512_use_hint);
     }
+#else
+    use_hint_cases("mld_vector_use_hint", mld_vector_use_hint);
 #endif
 }
 #endif // MLD_VECTOR_ROUND

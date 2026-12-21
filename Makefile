@@ -12054,6 +12054,13 @@ WIDEMUL_SPECS := \
 #   before left, then one loop over the row's groups with one verdict and
 #   its back edge, in place of three calls with a verdict each. Each reads
 #   a count or an index of the public A, a bit of cpu or a verdict.
+# A verification's UseHint on NEON on arm64 (docs/decisions.md 355), read
+#   by instruction under clang 23. mldsa_vector.c rises from 33 to 36, all
+#   three in mld_vector_use_hint: a CBZ of hint_count that skips the loop
+#   over the list, that loop's back edge on the count, and the back edge of
+#   the loop over the 16 steps, a CMP of the index with 240. Each reads the
+#   length of the signature's list or a loop index, and none reads a
+#   coefficient.
 # sha256_hw.c, 6 and 10; sha512_hw.c, 17 and 13; sha256.c@host, 13 and 16:
 #   an update's tests of n and of the count of buffered bytes, the loop
 #   over whole blocks, a final's tests of where the padding ends and its
@@ -12927,7 +12934,7 @@ BRANCH_CEILING := \
   arm64/src/rsa_ifma.c:0 x86-64/src/rsa_ifma.c:41 arm64/src/rsa_ifma.c@512:0 x86-64/src/rsa_ifma.c@512:45 \
   arm64/src/rsa_avx2.c:0 x86-64/src/rsa_avx2.c:52 arm64/src/rsa_avx2.c@512:0 x86-64/src/rsa_avx2.c@512:92 \
   arm64/src/mlkem_vector.c:15 x86-64/src/mlkem_vector.c:15 \
-  arm64/src/mldsa_vector.c:33 x86-64/src/mldsa_vector.c:50 \
+  arm64/src/mldsa_vector.c:36 x86-64/src/mldsa_vector.c:50 \
   arm64/src/keccak_avx2.c:0 x86-64/src/keccak_avx2.c:12 arm64/src/keccak_avx512.c:0 x86-64/src/keccak_avx512.c:20 \
   arm64/src/mlkem_avx2.c:0 x86-64/src/mlkem_avx2.c:50 \
   arm64/src/mldsa_avx2.c:0 x86-64/src/mldsa_avx2.c:41 \

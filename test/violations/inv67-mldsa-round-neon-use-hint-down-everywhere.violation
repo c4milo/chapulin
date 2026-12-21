@@ -1,0 +1,16 @@
+invariant: INV-67
+file: src/mldsa_round_neon.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: NEON's UseHint takes every lane with a hint as a lane to move
+  down, the lanes it moves up included. Such a lane moves up one step and
+  down one step, so it keeps the high bits that the hint should move
+  (docs/decisions.md 355). bin/mldsa_vector_equiv_test holds every byte
+  of w1 to mld_poly_use_hint, on lists with a hint at one position in
+  eight, one in two and every position. Only an arm64 compiler reads the
+  line, so the script builds the binary for arm64 and runs it under
+  qemu-aarch64.
+
+--- old
+    uint32x4_t down = vbicq_u32(hint, up);
+--- new
+    uint32x4_t down = hint;

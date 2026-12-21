@@ -1,0 +1,14 @@
+invariant: INV-67
+file: src/mldsa_round_neon.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: NEON's UseHint sets the bit of a position modulo 4 in its byte
+  where the bit is the position modulo 8. A hint at coefficient 8g + 4 to
+  8g + 7 then moves coefficient 8g to 8g + 3 instead
+  (docs/decisions.md 355). bin/mldsa_vector_equiv_test holds every byte
+  of w1 to mld_poly_use_hint. Only an arm64 compiler reads the line, so
+  the script builds the binary for arm64 and runs it under qemu-aarch64.
+
+--- old
+        marks[hints[k] / 8] |= (uint8_t)(1U << (hints[k] % 8));
+--- new
+        marks[hints[k] / 8] |= (uint8_t)(1U << (hints[k] % 4));

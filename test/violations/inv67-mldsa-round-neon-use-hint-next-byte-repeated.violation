@@ -1,0 +1,14 @@
+invariant: INV-67
+file: src/mldsa_round_neon.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: NEON's UseHint reads the hints of coefficients 8 to 15 of each
+  step from the byte of coefficients 0 to 7, so a hint moves two
+  coefficients and the hint of the second half of each step is lost
+  (docs/decisions.md 355). bin/mldsa_vector_equiv_test holds every byte
+  of w1 to mld_poly_use_hint. Only an arm64 compiler reads the line, so
+  the script builds the binary for arm64 and runs it under qemu-aarch64.
+
+--- old
+        uint32_t next = marks[i / 8 + 1];
+--- new
+        uint32_t next = marks[i / 8];

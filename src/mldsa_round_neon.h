@@ -6,7 +6,9 @@
 // mld_vector_runs holds for a secret, so under CH_CPU_CONSTANT_TIME_MULTIPLY:
 // reduce32's MLS multiplies a coefficient. Each call reads and writes four
 // coefficients at a time, and each verdict and count is an OR or a sum of
-// lanes, so no branch and no address depends on a coefficient.
+// lanes, so no branch and no address depends on a coefficient. The file
+// also holds the verifier's UseHint, mld_vector_use_hint, on the same
+// steps (docs/decisions.md 355).
 #ifndef CH_MLDSA_ROUND_NEON_H
 #define CH_MLDSA_ROUND_NEON_H
 
@@ -120,15 +122,20 @@ static inline uint32x4_t round_differ(const mld_poly *w, const mld_poly *ct0, un
     return vmvnq_u32(vceqq_s32(before, after));
 }
 
+// The bit of each lane in a byte of hints, eight coefficients a byte: lane k
+// of the first four coefficients takes bit k, and lane k of the next four
+// bit k + 4. mld_vector_hints writes the bytes, and mld_vector_use_hint
+// reads them.
+static const uint32_t round_bit_of_lane[8] = {1, 2, 4, 8, 16, 32, 64, 128};
+
 // Eight coefficients, one byte of hints, a step. Lane k of the first four
 // takes bit k and lane k of the next four bit k + 4, so the OR of the
 // lanes is the byte mlds_hint_row writes. A lane of `differ` is all ones,
 // -1, where the hint is 1, so a subtraction adds the hint to the count.
 uint32_t mld_vector_hints(const mld_poly *w, const mld_poly *ct0, uint8_t hints[MLD_N / 8],
                           uint32_t *count) {
-    static const uint32_t bit_of_lane[8] = {1, 2, 4, 8, 16, 32, 64, 128};
-    const uint32x4_t first_bits = vld1q_u32(bit_of_lane);
-    const uint32x4_t next_bits = vld1q_u32(bit_of_lane + 4);
+    const uint32x4_t first_bits = vld1q_u32(round_bit_of_lane);
+    const uint32x4_t next_bits = vld1q_u32(round_bit_of_lane + 4);
     uint32x4_t reject = vdupq_n_u32(0);
     uint32x4_t counted = vdupq_n_u32(0);
     for (unsigned i = 0; i < MLD_N; i += 8) {
@@ -142,23 +149,69 @@ uint32_t mld_vector_hints(const mld_poly *w, const mld_poly *ct0, uint8_t hints[
     return round_or(reject);
 }
 
-// Sixteen coefficients, 8 bytes, a step. XTN takes the high bits, each 0
-// to 15, to bytes in coefficient order. Each 16-bit lane then holds
-// coefficient 2k in its low byte and 2k + 1 in its high byte, and the
-// lane plus itself shifted right by 4 holds byte k of mlds_pack's 4-bit
-// form in its low byte, which XTN keeps.
+// Sixteen values, each 0 to 15, in the lanes of a, b, c and d, to 8 bytes
+// of mlds_pack's 4-bit form. XTN takes the values to bytes in their order.
+// Each 16-bit lane then holds value 2k in its low byte and 2k + 1 in its
+// high byte, and the lane plus itself shifted right by 4 holds byte k in
+// its low byte, which XTN keeps.
+static inline void round_pack_nibbles(uint8_t out[8], lanes a, lanes b, lanes c, lanes d) {
+    int16x8_t low = vcombine_s16(vmovn_s32(a), vmovn_s32(b));
+    int16x8_t high = vcombine_s16(vmovn_s32(c), vmovn_s32(d));
+    uint8x16_t values =
+        vcombine_u8(vmovn_u16(vreinterpretq_u16_s16(low)), vmovn_u16(vreinterpretq_u16_s16(high)));
+    uint16x8_t pairs = vreinterpretq_u16_u8(values);
+    vst1_u8(out, vmovn_u16(vsraq_n_u16(pairs, pairs, 4)));
+}
+
+// Sixteen coefficients, 8 bytes, a step: the high bits of each, 0 to 15.
 void mld_vector_w1(uint8_t w1[MLD_W1_BYTES], const mld_poly *w) {
     lanes r0;
     for (unsigned i = 0; i < MLD_N; i += 16) {
-        int16x8_t low = vcombine_s16(vmovn_s32(round_high_bits(vld1q_s32(w->coeffs + i), &r0)),
-                                     vmovn_s32(round_high_bits(vld1q_s32(w->coeffs + i + 4), &r0)));
-        int16x8_t high =
-            vcombine_s16(vmovn_s32(round_high_bits(vld1q_s32(w->coeffs + i + 8), &r0)),
-                         vmovn_s32(round_high_bits(vld1q_s32(w->coeffs + i + 12), &r0)));
-        uint8x16_t values = vcombine_u8(vmovn_u16(vreinterpretq_u16_s16(low)),
-                                        vmovn_u16(vreinterpretq_u16_s16(high)));
-        uint16x8_t pairs = vreinterpretq_u16_u8(values);
-        vst1_u8(w1 + i / 2, vmovn_u16(vsraq_n_u16(pairs, pairs, 4)));
+        lanes a = round_high_bits(vld1q_s32(w->coeffs + i), &r0);
+        lanes b = round_high_bits(vld1q_s32(w->coeffs + i + 4), &r0);
+        lanes c = round_high_bits(vld1q_s32(w->coeffs + i + 8), &r0);
+        lanes d = round_high_bits(vld1q_s32(w->coeffs + i + 12), &r0);
+        round_pack_nibbles(w1 + i / 2, a, b, c, d);
+    }
+}
+
+// mld_use_hint_coefficient on the four coefficients at x, whose hints are
+// the bits of `byte` that `bits` names, one bit a lane. The freeze, the
+// high bits r1 and the low bits r0 are its steps. Where the hint is 1, r1
+// moves one step up when r0 > 0 and one step down otherwise, modulo 16. A
+// lane of up or down is all ones, -1, so a subtraction of up adds 1 and an
+// addition of down subtracts 1.
+static inline lanes round_use_hint(lanes x, uint32_t byte, uint32x4_t bits) {
+    lanes r0;
+    lanes r1 = round_high_bits(round_freeze(x), &r0);
+    uint32x4_t hint = vtstq_u32(vdupq_n_u32(byte), bits);
+    uint32x4_t up = vandq_u32(hint, vcgtq_s32(r0, vdupq_n_s32(0)));
+    uint32x4_t down = vbicq_u32(hint, up);
+    r1 = vaddq_s32(vsubq_s32(r1, vreinterpretq_s32_u32(up)), vreinterpretq_s32_u32(down));
+    return vandq_s32(r1, vdupq_n_s32(15));
+}
+
+// Sixteen coefficients, 8 bytes, a step. `marks` holds the list as bits,
+// position n in bit n % 8 of byte n / 8, as mld_vector_hints writes them,
+// so the order of the list changes nothing here. mldsa.c refuses a list
+// out of order before it calls this, where mld_poly_use_hint would read
+// it otherwise. Each position is below 256, the bound of its byte.
+void mld_vector_use_hint(uint8_t out[MLD_W1_BYTES], const mld_poly *w, const uint8_t *hints,
+                         size_t hint_count) {
+    const uint32x4_t first_bits = vld1q_u32(round_bit_of_lane);
+    const uint32x4_t next_bits = vld1q_u32(round_bit_of_lane + 4);
+    uint8_t marks[MLD_N / 8] = {0};
+    for (size_t k = 0; k < hint_count; k++) {
+        marks[hints[k] / 8] |= (uint8_t)(1U << (hints[k] % 8));
+    }
+    for (unsigned i = 0; i < MLD_N; i += 16) {
+        uint32_t first = marks[i / 8];
+        uint32_t next = marks[i / 8 + 1];
+        lanes a = round_use_hint(vld1q_s32(w->coeffs + i), first, first_bits);
+        lanes b = round_use_hint(vld1q_s32(w->coeffs + i + 4), first, next_bits);
+        lanes c = round_use_hint(vld1q_s32(w->coeffs + i + 8), next, first_bits);
+        lanes d = round_use_hint(vld1q_s32(w->coeffs + i + 12), next, next_bits);
+        round_pack_nibbles(out + i / 2, a, b, c, d);
     }
 }
 
