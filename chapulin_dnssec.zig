@@ -38,7 +38,7 @@ pub const Hash = if (has_dnssec) struct {
     /// is not 64, or for a cpu value the object refuses.
     pub fn init(cpu: chapulin.Cpu, algorithm: Algorithm, key: []const u8, sig: []const u8) error{Invalid}!@This() {
         var self: @This() = .{};
-        try chapulin.from_code(error{Invalid}, c.ch_dnssec_hash_init(&self.state, chapulin.cpu_bits(cpu), @intFromEnum(algorithm), key.ptr, key.len, sig.ptr, sig.len));
+        try chapulin.from_code(error{Invalid}, c.ch_dnssec_hash_init(&self.state, chapulin.cpu_bits(cpu), @backingInt(algorithm), key.ptr, key.len, sig.ptr, sig.len));
         return self;
     }
 
@@ -46,7 +46,7 @@ pub const Hash = if (has_dnssec) struct {
     /// DigestType has a hash, so error.Invalid is for a cpu value the object refuses alone.
     pub fn init_digest(cpu: chapulin.Cpu, digest_type: DigestType) error{Invalid}!@This() {
         var self: @This() = .{};
-        try chapulin.from_code(error{Invalid}, c.ch_dnssec_digest_init(&self.state, chapulin.cpu_bits(cpu), @intFromEnum(digest_type)));
+        try chapulin.from_code(error{Invalid}, c.ch_dnssec_digest_init(&self.state, chapulin.cpu_bits(cpu), @backingInt(digest_type)));
         return self;
     }
 
@@ -69,5 +69,5 @@ pub const Hash = if (has_dnssec) struct {
 pub const verify = if (has_dnssec) verify_of else @compileError("chapulin.dnssec.verify needs DNSSEC=on");
 
 fn verify_of(cpu: chapulin.Cpu, algorithm: Algorithm, key: []const u8, digest: []const u8, sig: []const u8) error{ Auth, Invalid }!void {
-    return chapulin.from_code(error{ Auth, Invalid }, c.ch_dnssec_verify(chapulin.cpu_bits(cpu), @intFromEnum(algorithm), key.ptr, key.len, digest.ptr, digest.len, sig.ptr, sig.len));
+    return chapulin.from_code(error{ Auth, Invalid }, c.ch_dnssec_verify(chapulin.cpu_bits(cpu), @backingInt(algorithm), key.ptr, key.len, digest.ptr, digest.len, sig.ptr, sig.len));
 }

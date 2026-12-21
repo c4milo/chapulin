@@ -176,7 +176,7 @@ example above and every program in `examples/` do. It returns 0 when
 your defines and the object's differ
 ([`docs/building.md`](docs/building.md)).
 
-A Zig project (Zig 0.16.0) can depend on chapulin as a package. Its
+A Zig project (Zig 0.17.1) can depend on chapulin as a package. Its
 module `chapulin` is a Zig API over the same object, as `chapulin.hpp` is
 for C++. [`docs/zig.md`](docs/zig.md) is the API's reference, and
 [`docs/building.md`](docs/building.md) shows how to add the dependency.
@@ -423,7 +423,7 @@ platform, start with [`docs/porting.md`](docs/porting.md).
 > | Device object, Cortex-M | Arm GNU Toolchain 16.2.rel1 |
 > | Device object, riscv32 | gcc 16.2, from Bootlin bleeding-edge-2026.08-1 |
 > | Device object, mips32r2 | gcc 16.2, from Bootlin bleeding-edge-2026.08-1 |
-> | Zig module | Zig 0.16.0 |
+> | Zig module | Zig 0.17.1 |
 >
 > clang 23 writes the fastest host object. For another compiler, read
 > [Check it on your target](docs/porting.md#check-it-on-your-target-because-the-compiler-can-undo-it)

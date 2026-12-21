@@ -106,8 +106,8 @@ fn measure(io: Io, out: *Io.Writer, random: std.Random, comptime A: type, name: 
         var bench: S = .{};
     };
     const b = &state.bench;
-    var seal_cells = [_]Cell{.{}} ** record_sizes.len;
-    var open_cells = [_]Cell{.{}} ** record_sizes.len;
+    var seal_cells: [record_sizes.len]Cell = @splat(.{});
+    var open_cells: [record_sizes.len]Cell = @splat(.{});
     // The warm-up fixes each batch: the operation count doubles until one
     // batch takes batch_ns.
     for (record_sizes, 0..) |size, s| {

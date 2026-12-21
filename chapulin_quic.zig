@@ -273,29 +273,29 @@ fn Session(comptime side: Side, comptime receive_len: usize, comptime limits: ch
         fn crypto_in_client(self: *Self, level: Level, bytes: []const u8) CryptoInError!void {
             // The sink of the last flight would have no Outgoing here.
             if (self.presents) return error.Invalid;
-            return chapulin.from_code(CryptoInError, c.ch_quic_crypto_in(&self.quic, @intFromEnum(level), bytes.ptr, bytes.len));
+            return chapulin.from_code(CryptoInError, c.ch_quic_crypto_in(&self.quic, @backingInt(level), bytes.ptr, bytes.len));
         }
 
         fn crypto_in_flight_client(self: *Self, level: Level, bytes: []const u8, outgoing: *Outgoing) CryptoInFlightError!void {
             self.outgoing = outgoing;
             defer self.outgoing = null;
-            return chapulin.from_code(CryptoInFlightError, c.ch_quic_crypto_in(&self.quic, @intFromEnum(level), bytes.ptr, bytes.len));
+            return chapulin.from_code(CryptoInFlightError, c.ch_quic_crypto_in(&self.quic, @backingInt(level), bytes.ptr, bytes.len));
         }
 
         fn crypto_in_server(self: *Self, level: Level, bytes: []const u8, outgoing: *Outgoing) ServerCryptoInError!void {
             self.outgoing = outgoing;
             defer self.outgoing = null;
-            return chapulin.from_code(ServerCryptoInError, c.ch_srv_quic_crypto_in(&self.quic, @intFromEnum(level), bytes.ptr, bytes.len));
+            return chapulin.from_code(ServerCryptoInError, c.ch_srv_quic_crypto_in(&self.quic, @backingInt(level), bytes.ptr, bytes.len));
         }
 
         fn crypto_out_client(self: *Self, level: Level, out: []u8) CryptoOutError!usize {
             var n: usize = 0;
-            try chapulin.from_code(CryptoOutError, c.ch_quic_crypto_out(&self.quic, @intFromEnum(level), out.ptr, out.len, &n));
+            try chapulin.from_code(CryptoOutError, c.ch_quic_crypto_out(&self.quic, @backingInt(level), out.ptr, out.len, &n));
             return n;
         }
 
         fn switch_version_client(self: *Self, version: Version) error{Invalid}!void {
-            return chapulin.from_code(error{Invalid}, c.ch_quic_switch_version(&self.quic, @intFromEnum(version)));
+            return chapulin.from_code(error{Invalid}, c.ch_quic_switch_version(&self.quic, @backingInt(version)));
         }
 
         fn take_ticket_client(self: *Self) ?chapulin.Ticket {
@@ -329,7 +329,7 @@ fn Session(comptime side: Side, comptime receive_len: usize, comptime limits: ch
         pub fn keys_ready(self: *const Self, level: Level, direction: Direction) bool {
             const bit: u8 = switch (level) {
                 inline else => |l| switch (direction) {
-                    inline else => |d| c.CH_QUIC_LEVEL_BIT(@intFromEnum(l), @intFromEnum(d)),
+                    inline else => |d| c.CH_QUIC_LEVEL_BIT(@backingInt(l), @backingInt(d)),
                 },
             };
             return c.ch_quic_levels_ready(&self.quic) & bit != 0;
@@ -353,7 +353,7 @@ fn Session(comptime side: Side, comptime receive_len: usize, comptime limits: ch
         /// is key_phase(), whatever hdr holds there.
         pub fn seal(self: *Self, level: Level, version: Version, pn: u64, pn_len: usize, hdr: []const u8, pt: []const u8, out: []u8) SealError!usize {
             var n: usize = 0;
-            try chapulin.from_code(SealError, c.ch_quic_seal(&self.quic, @intFromEnum(level), @intFromEnum(version), pn, pn_len, hdr.ptr, hdr.len, pt.ptr, pt.len, out.ptr, out.len, &n));
+            try chapulin.from_code(SealError, c.ch_quic_seal(&self.quic, @backingInt(level), @backingInt(version), pn, pn_len, hdr.ptr, hdr.len, pt.ptr, pt.len, out.ptr, out.len, &n));
             return n;
         }
 
@@ -361,7 +361,7 @@ fn Session(comptime side: Side, comptime receive_len: usize, comptime limits: ch
         /// level, carrying the caller's CONNECTION_CLOSE.
         pub fn seal_close(self: *Self, level: Level, version: Version, pn: u64, pn_len: usize, hdr: []const u8, pt: []const u8, out: []u8) SealError!usize {
             var n: usize = 0;
-            try chapulin.from_code(SealError, c.ch_quic_seal_close(&self.quic, @intFromEnum(level), @intFromEnum(version), pn, pn_len, hdr.ptr, hdr.len, pt.ptr, pt.len, out.ptr, out.len, &n));
+            try chapulin.from_code(SealError, c.ch_quic_seal_close(&self.quic, @backingInt(level), @backingInt(version), pn, pn_len, hdr.ptr, hdr.len, pt.ptr, pt.len, out.ptr, out.len, &n));
             return n;
         }
 
@@ -371,20 +371,20 @@ fn Session(comptime side: Side, comptime receive_len: usize, comptime limits: ch
             var key_set: u8 = 0;
             var pn: u64 = 0;
             var pt_len: usize = 0;
-            try chapulin.from_code(OpenError, c.ch_quic_open(&self.quic, @intFromEnum(level), @intFromEnum(version), pkt.ptr, pkt.len, pn_off, largest_pn, current_phase_lowest_pn, &key_set, &pn, &pt_len));
-            return .{ .pn = pn, .pt_len = pt_len, .key_set = @enumFromInt(key_set) };
+            try chapulin.from_code(OpenError, c.ch_quic_open(&self.quic, @backingInt(level), @backingInt(version), pkt.ptr, pkt.len, pn_off, largest_pn, current_phase_lowest_pn, &key_set, &pn, &pt_len));
+            return .{ .pn = pn, .pt_len = pt_len, .key_set = @fromBackingInt(@intCast(key_set)) };
         }
 
         /// ch_quic_retry_ok: whether tag is the Retry integrity tag of pseudo
         /// in version, which is false for any version but the original.
         pub fn retry_ok(self: *const Self, version: Version, pseudo: []const u8, tag: *const [c.CH_QUIC_RETRY_TAG_LEN]u8) bool {
-            return c.ch_quic_retry_ok(&self.quic, @intFromEnum(version), pseudo.ptr, pseudo.len, tag) != 0;
+            return c.ch_quic_retry_ok(&self.quic, @backingInt(version), pseudo.ptr, pseudo.len, tag) != 0;
         }
 
         /// ch_quic_negotiated_version: the version every Handshake and 1-RTT
         /// packet carries, the original one until a client's switch_version.
         pub fn negotiated_version(self: *const Self) Version {
-            return @enumFromInt(c.ch_quic_negotiated_version(&self.quic));
+            return @fromBackingInt(@intCast(c.ch_quic_negotiated_version(&self.quic)));
         }
 
         /// ch_quic_key_update.
@@ -404,12 +404,12 @@ fn Session(comptime side: Side, comptime receive_len: usize, comptime limits: ch
 
         /// ch_quic_discard: drops both directions' keys at level.
         pub fn discard(self: *Self, level: Level) error{Invalid}!void {
-            return chapulin.from_code(error{Invalid}, c.ch_quic_discard(&self.quic, @intFromEnum(level)));
+            return chapulin.from_code(error{Invalid}, c.ch_quic_discard(&self.quic, @backingInt(level)));
         }
 
         /// ch_quic_state.
         pub fn state(self: *const Self) chapulin.State {
-            return @enumFromInt(c.ch_quic_state(&self.quic));
+            return @fromBackingInt(@intCast(c.ch_quic_state(&self.quic)));
         }
 
         /// ch_quic_alert: the alert a failure chose, null when none did. QUIC
@@ -464,7 +464,7 @@ fn Session(comptime side: Side, comptime receive_len: usize, comptime limits: ch
         /// not derive.
         fn on_choose_version(io: ?*anyopaque) callconv(.c) u32 {
             const self = from_hook(io);
-            return @intFromEnum(self.choose.?(self.hook.context));
+            return @backingInt(self.choose.?(self.hook.context));
         }
 
         fn on_ticket(io: ?*anyopaque, ticket: [*c]const c.ch_ticket) callconv(.c) void {

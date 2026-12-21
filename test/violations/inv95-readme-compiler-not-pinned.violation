@@ -7,6 +7,6 @@ reason: The README's "Tested compilers" box names Zig 0.15.2, a version
   the box that COMPILER_TEXT does not give.
 
 --- old
-> | Zig module | Zig 0.16.0 |
+> | Zig module | Zig 0.17.1 |
 --- new
 > | Zig module | Zig 0.15.2 |
