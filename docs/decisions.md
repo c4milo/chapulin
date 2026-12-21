@@ -28690,6 +28690,18 @@ does nothing more.
       found slower on the N2. So six fewer lone entries save more there. The fold of the x86-64
       loops, described above, came after this run. On arm64 it computes the same counts and
       places as c2b25df1.
+    - **Instructions.** CI run 50706754924 counted commit 77b0f8b0 under gcc 16.2, against the
+      counts of 9509efaa. On x86-64, key generation and verification keep their counts under
+      every value. A signature runs 291 fewer instructions under 0xf and 0xc0f. Under 0x1 and
+      0x7 it runs 22 more of 40,367,684, on a path whose source did not change: gcc lays out
+      `expand_matrix` again when its other arm changes. The arm64 gate counts sessions without
+      the SHA-3 and EOR3 bits. They sample every entry on one state, so the order saves them
+      nothing. There a verification runs 400 more instructions, key generation 390 and a
+      signature 276, under 0.03% each. The verifier copies -NTT(c), 1,024 bytes, in front of
+      the held entries in five rows of eight. Key generation wipes its whole state, which now
+      holds the room of three entries, 2,048 bytes more. A signature verifies itself before it
+      leaves. `bench/results-insn-host-x86_64.csv` and `bench/results-insn-host-arm64.csv` hold
+      the new counts.
     - **Branches.** Under clang 23 for arm64, `mldsa_neon.c` holds 13 conditional branches where
       it held 12, and `mldsa_sign_steps.c`'s host copy 95 where it held 100. The Makefile reads
       each one. Each reads a count or an index of the public A, a bit of cpu or a verdict.
