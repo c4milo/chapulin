@@ -183,6 +183,7 @@
         "src/mldsa_vector.c",
         "src/mldsa_vector.h",
         "src/mldsa_zetas.h",
+        "src/mldsa_zetas_barrett.h",
         "src/mldsa_zetas_qinv.h",
         "src/mlkem.c",
         "src/mlkem.h",
