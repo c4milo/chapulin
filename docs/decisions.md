@@ -29247,6 +29247,40 @@ does nothing more.
       - `bin/mldsa_signer_test` passes on either quotient rounded down and on the twisted value 2
         off, since each value stays congruent modulo q. So the two checks above are the ones
         that hold the bound.
+    - **Cycles on the Neoverse N2.** Profile run 50908820154 timed commit c98ab208 against
+      aca69a3d, the tree before the experiment. Under gcc 16.2 a signature fell 2.4%, from
+      1,047,395 to 1,021,980 cycles at 0x3067, and 2.6% at 0x30e7, from 1,046,458 to 1,019,240.
+      A verification fell 1.4%, from 258,076 to 254,386 and from 257,999 to 254,300, and a key
+      generation 0.7%, from 344,687 to 342,335 and from 343,387 to 340,913. Under clang 23 a
+      signature fell 2.2% and 2.0%, from 1,039,563 to 1,017,040 and from 1,106,540 to 1,084,072,
+      a verification 1.0% and 0.9%, and a key generation 0.4% and 0.6%.
+    - **Instructions.** CI run 50908815870 counted these rows under gcc 16.2, and
+      `bench/results-insn-host-x86_64.csv` and `bench/results-insn-host-arm64.csv` hold them.
+      The AVX2 lanes keep each count:
+
+      | Row | Before | After | Change |
+      |---|---|---|---|
+      | verification, x86-64 loops | 2,661,396 | 2,715,884 | +2.05% |
+      | key generation, x86-64 loops | 4,170,734 | 3,843,271 | -7.85% |
+      | signature, x86-64 loops | 40,367,706 | 33,199,611 | -17.76% |
+      | verification, NEON | 1,330,331 | 1,329,667 | -0.05% |
+      | key generation, NEON | 1,701,830 | 1,709,187 | +0.43% |
+      | signature, NEON | 6,216,016 | 6,168,904 | -0.76% |
+      | key generation, arm64 loops | 2,631,246 | 2,435,752 | -7.43% |
+      | signature, arm64 loops | 25,689,496 | 21,362,053 | -16.85% |
+
+    - **The two rises.** On 2026-12-21 Camilo ruled that both are recorded, on what the
+      instructions show:
+      - *x86-64, a verification without AVX2.* A butterfly takes 15 instructions where it took
+        14, with three multiplies in each form. IMUL overwrites an operand, and the product
+        reads a twice, so it copies a. That is 24,576 of the 54,488 instructions, one for each
+        butterfly of 24 transforms. The rest is registers gcc 16.2 spills and NOPs it aligns
+        loops with. On an Intel Xeon at 2.30 GHz the median of 25 runs rose 0.9% under gcc 16.2
+        and 2.0% under gcc 13, and fell 13.5% under clang 23.
+      - *arm64, a key generation on NEON.* `mld_vector_row` holds the same 48 instructions in
+        both trees, and its count rose by 10,584. gcc put three alignment NOPs before the outer
+        loop, and at the function's new address it puts them inside. They run on 63 more steps
+        in each of 56 calls. The two transforms fell by 3,152.
 
     Rejected:
 
