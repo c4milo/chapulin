@@ -233,8 +233,11 @@ static int expand_matrix(uint32_t cpu, mld_poly a_hat[MLD_ENTRIES],
             if (!mld_sample_ntt_wide(cpu, &a_hat[at], rho, i, j, count)) {
                 return 0;
             }
-            for (unsigned k = 0; k < count; k++) {
-                mld_next_entry(&i, &j);
+            // A group holds at most MLD_L entries, so the next one starts at most one row on.
+            j += count;
+            if (j >= MLD_L) {
+                j -= MLD_L;
+                i += 1;
             }
         }
         return 1;

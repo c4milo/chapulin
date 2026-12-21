@@ -28655,12 +28655,13 @@ does nothing more.
       static assertion of MLD_L mod `MLD_WIDE_ENTRIES`. `MLDS_KEYGEN_ROOM` is 1 without it, as
       `entry` was, and the room of a whole row stays in `mlds_matrix_row_wide`'s frame. Where
       the width divides MLD_L, `mld_group_take` gives the group's count and `mld_group_place`
-      does nothing, so a row's loop steps by a constant, as before. The first form stepped by a
-      count it computed and stepped each index with a test. gcc then wrote `mld_row` out of line
-      and kept `mlds_matrix_row_sum` out of `mlds_matrix_row`, and CI run 50696097683 counted up
-      to 333 more instructions in each ML-DSA-87 call on x86-64. Under gcc 13.3 under callgrind,
-      key generation and verification now run the counts of commit 9509efa under 0x1 and 0xf,
-      and a signature 173 and 7,229 fewer.
+      does nothing, so a row's loop steps by a constant, as before. `expand_matrix` steps from
+      one group to the next by the group's count, with one test for the end of a row. The first
+      form stepped by a count it computed and stepped each index with a test. gcc then wrote
+      `mld_row` out of line and kept `mlds_matrix_row_sum` out of `mlds_matrix_row`, and CI run
+      50696097683 counted up to 333 more instructions in each ML-DSA-87 call on x86-64. Under
+      gcc 13.3 under callgrind, key generation and verification now run the counts of commit
+      9509efa under 0x1 and 0xf, and a signature 174 and 7,541 fewer.
     - **Frames.** At -O2 for arm64, `challenge` holds 14,816 bytes under clang 23, where it
       held 14,832, and keeps 14,896 under gcc 13.3. `keygen` in `mldsa_signer.c` grows by the room of three entries: from
       14,816 to 16,864 bytes under clang, and from 14,832 to 16,880 under gcc. The room leaves
@@ -28701,8 +28702,8 @@ does nothing more.
       So do `mldsa_sign_expanded` and `mldsa_sign_expanded_commit` on both arms. The arm64 arm
       runs on an x86-64 machine too, through proof/run.sh with `CBMC` naming a script that runs
       `cbmc --arch arm64`, and a `gcc` first on the path that runs aarch64-linux-gnu-gcc, since
-      cbmc preprocesses its input with `gcc -E`. There the two proofs checked 935 and 931
-      properties, where the x86-64 arms check 910 and 906.
+      cbmc preprocesses its input with `gcc -E`. There the two proofs checked 936 and 931
+      properties, where the x86-64 arms check 911 and 906.
     - **Violations.** Nine new violations, each caught. `bin/mldsa_signer_test_host` catches
       `inv62-mldsa-next-entry-stays-in-row`, and `bin/mldsa_avx2_equiv_test` catches
       `inv62-mldsa-host-matrix-groups-misplaced`. The qemu lane's `mldsa-vector` part catches

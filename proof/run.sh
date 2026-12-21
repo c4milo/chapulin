@@ -1050,10 +1050,10 @@ launch fast:3 full mldsa_sign_row 258 "mlds_poly_row.0:8"
 # proof, since run.sh sizes the cap from the memory free at the start.
 # Since A takes groups of three across rows on arm64 (docs/decisions.md
 # 354), in the same container on 2026-12-20, wall time, one proof at a
-# time: on the x86-64 arms mldsa_sign_expanded 910 properties, 618 s,
-# beside make check, and mldsa_sign_expanded_commit 906, 1,361 s. On the
+# time, beside make check: on the x86-64 arms mldsa_sign_expanded 911
+# properties, 607 s, and mldsa_sign_expanded_commit 906, 1,361 s. On the
 # arm64 arms, with CBMC naming a script that runs cbmc --arch arm64 and
-# a gcc first on the path that runs aarch64-linux-gnu-gcc: 935, 246 s,
+# a gcc first on the path that runs aarch64-linux-gnu-gcc: 936, 256 s,
 # and 931, 1,442 s.
 launch fast:8 full mldsa_sign_expanded 258 "ct_wipe.0:5441" src/ct.c proof/ct_wipe_stub.c -DCH_CPU_RUNTIME
 launch fast:8 full mldsa_sign_expanded_commit 258 "ct_wipe.0:5441" src/ct.c proof/ct_wipe_stub.c -DCH_CPU_RUNTIME
