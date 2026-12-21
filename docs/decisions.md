@@ -28851,6 +28851,19 @@ does nothing more.
         by the sweep of the low check alone: one value differs, r = q - (gamma2 - beta).
       - `inv67-mldsa-round-neon-high-bits-wrap-bound`: takes r = 31 gamma2 as the case
         r - r0 = q - 1. CAUGHT.
+    - **Figures.** Profile run 50743975653 timed commit 8f40c1f1 against bcb19860 on the
+      Neoverse N2. Under gcc 16.2 a signature fell 2.2%, from 1,140,985 to 1,116,442 cycles at
+      0x3067, and 2.3% at 0x30e7, from 1,112,538 to 1,086,667. A verification fell 1.4%, from
+      279,436 to 275,443 and from 279,168 to 275,242. Under clang 23 a signature fell 0.8% and
+      1.2%, from 1,092,502 to 1,083,962 and from 1,144,646 to 1,131,478, and a verification
+      0.6% and 0.4%. Key generation did not move. The low check's cycles in a signature fell
+      from 37,424 to 27,018 under gcc and from 40,313 to 27,966 under clang. The cycles of the
+      low check and of the hints differ by several thousand between two runs of one commit, so
+      the totals are the figures to read. CI run 50742677118 counted 1,330,331 instructions for
+      a verification on arm64, where 1,335,043 were (-0.35%), and 6,216,016 for a signature
+      under the multiply bit, where 6,289,976 were (-1.18%). A signature without the bit runs
+      the loops, and only its check before release runs the lanes: 25,689,496 where 25,694,208
+      were.
 
     Alternatives it beat:
 
