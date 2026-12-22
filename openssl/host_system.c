@@ -63,7 +63,7 @@ int host_read_file(const char *path, uint8_t **bytes, size_t *len) {
     }
     FILE *f = fopen(path, "rb");
     if (f == NULL) {
-        ERRQ_PUT_SYSTEM(errno, path);
+        ERRQ_PUT_SYSTEM_TEXT(errno, path);
         return 0;
     }
     long size = file_size(f);

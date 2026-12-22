@@ -1,11 +1,11 @@
-invariant: INV-96
+invariant: INV-97
 file: src/mlkem_poly.c
-catches: test/ct-binsec.sh mlkem-m3
+catches: test/ct-binsec.sh mlkem-arm64
 reason: mlk_poly_tomsg writes the message byte under a branch on each
   bit of m', which decapsulation computes from s. A store under the branch
   keeps the branch in the binary, where a compiler may write a select
   for an assignment under it.
-  checkct reports the jump in the m3 binary (docs/decisions.md 350).
+  checkct reports the jump in the arm64 binary (docs/decisions.md 350).
 
 --- old
             b = (uint8_t)(b | (bit << j));

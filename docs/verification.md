@@ -7025,7 +7025,7 @@ the lane fails on each.
 
 `make ct-binsec` runs BINSEC's checkct over binaries that the pinned
 clang and its ld.lld build from `test/binsec` (docs/decisions.md 350,
-INV-96). Each driver calls one operation with its secrets in named
+INV-97). Each driver calls one operation with its secrets in named
 globals and its public inputs fixed, then calls `done`, where the run
 halts. checkct runs the binary by symbolic execution and holds two
 copies of each secret apart. It reports each conditional jump and each
@@ -7077,9 +7077,9 @@ What it does not check:
 - Cache lines, speculation and power, and an instruction that BINSEC
   reads wrong. Each verdict holds for BINSEC's reading of the binary.
 
-`inv96-mlkem-tomsg-stores-under-a-bit-*`,
-`inv96-x25519-cswap-returns-on-a-clear-bit-*` and
-`inv96-mlkem-reject-select-branches-rv32im` add a branch on a secret
+`inv97-mlkem-tomsg-stores-under-a-bit-*`,
+`inv97-x25519-cswap-returns-on-a-clear-bit-*` and
+`inv97-mlkem-reject-select-branches-rv32im` add a branch on a secret
 bit, and the lane fails on each.
 
 #### Divisions
@@ -8445,7 +8445,7 @@ covers, on the groups the steps leave. In an arm64 host object
 `mlk_sample_groups_neon` on each block, eight groups a step on NEON, and
 then `mlk_sample_groups`, the loop the `mlkem_poly` proof covers, on the
 groups the steps leave. In an arm64 host object `mlk_sample_ntt` runs the
-same step on each block of its stream (decision 342). The `mlkem_poly`
+same step on each block of its stream (decision 361). The `mlkem_poly`
 harness compiles `mlkem_sample.c` without `CH_CPU_RUNTIME`, so it proves
 the portable stream and not this one, and the `mldsa_poly` harness proves
 `mldsa_poly.c`'s portable stream the same way. These hold the rest
@@ -10923,7 +10923,8 @@ What holds the layer is tests:
 - `make san-check` runs `san-openssl-api`: the first test again, with
   every source of the layer under the address and undefined-behavior
   sanitizers, at both lines.
-- The 492 mutants of INV-82 each fail one of the first two.
+- The 492 mutants of INV-82 each fail one of the first two, and the 7
+  mutants of INV-96 each fail the first.
 
 The layer's memory safety rests on those tests alone.
 

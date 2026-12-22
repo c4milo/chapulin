@@ -245,7 +245,7 @@ Home: github.com/c4milo.
   squeezes a block a call and keeps the matrix's candidates eight groups
   a step on NEON in `mlk_sample_groups_neon`, through
   `mlkem_rejection_table.h`, and `mlkem_neon.c` runs the same step,
-  docs/decisions.md 342), with `mlkem_zetas.h` (the NTT's twiddle factors), with `mlkem_noise.h` (`mlk_noise`, the noise of one nonce on
+  docs/decisions.md 361), with `mlkem_zetas.h` (the NTT's twiddle factors), with `mlkem_noise.h` (`mlk_noise`, the noise of one nonce on
   one SHAKE256 state, and `mlkem.c`'s noise source, through which a K-PKE
   call draws each noise polynomial, docs/decisions.md 312; an arm64 host
   object's source holds three streams and their inputs, and squeezes them
@@ -830,7 +830,7 @@ Home: github.com/c4milo.
   checkct over the binaries that the pinned clang writes for X25519 and
   ML-KEM-768 decapsulation, on rv32im, the Cortex-M3 and both host
   architectures, and fails on a branch or an address that differs between
-  two values of a secret (docs/decisions.md 350, INV-96). `ct.h`'s `CT_DECLASSIFY` marks a verdict the
+  two values of a secret (docs/decisions.md 350, INV-97). `ct.h`'s `CT_DECLASSIFY` marks a verdict the
   caller sees or a value the protocol publishes, and expands to nothing
   outside that test binary (docs/decisions.md 155, INV-60). A mask does not bind the
   compiler: where it can prove a mask is all ones or zero it may write

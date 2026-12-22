@@ -205,7 +205,7 @@ static int take_certificates(reader *r, SSL_SESSION *session) {
 
 // Frees session and queues why the import refused it. Returns NULL.
 static SSL_SESSION *refuse(SSL_SESSION *session, int reason, const char *detail) {
-    ERRQ_PUT(ERR_LIB_SSL, reason, detail);
+    ERRQ_PUT_TEXT(ERR_LIB_SSL, reason, detail);
     SSL_SESSION_free(session);
     return NULL;
 }

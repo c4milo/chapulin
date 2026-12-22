@@ -23,7 +23,7 @@ static int not_moved(SSL *s, BIO *bio, int n, int reading) {
     }
     // The BIO failed. A socket BIO left its reason in errno.
     if (errno != 0) {
-        ERRQ_PUT_SYSTEM(errno, reading ? "the read BIO failed" : "the write BIO failed");
+        ERRQ_PUT_SYSTEM_TEXT(errno, reading ? "the read BIO failed" : "the write BIO failed");
     }
     s->want = SSL_NOTHING;
     s->last_error = SSL_ERROR_SYSCALL;

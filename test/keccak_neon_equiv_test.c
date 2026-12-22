@@ -8,7 +8,7 @@
 //
 // It also holds mlk_sample_groups_neon, the rejection step on NEON that mlk_sample_ntt and
 // mlkem_neon.c run in an arm64 host object, to mlk_sample_groups, which CBMC proves
-// (docs/decisions.md 342), through test/mlkem_rejection_cases.h: the count and the coefficients
+// (docs/decisions.md 361), through test/mlkem_rejection_cases.h: the count and the coefficients
 // below it, for every pattern of kept and dropped candidates in each half of a step, candidates
 // at 0, 1, q - 2, q - 1, q, q + 1, 4094 and 4095, from counts on both sides of 240, the last
 // count at which a step runs, and on counts of groups that leave a tail; then random blocks. It

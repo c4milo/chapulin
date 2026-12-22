@@ -1,7 +1,7 @@
 // The cases that hold a vector rejection step to mlk_sample_groups, and mlkem_rejection_table.h
 // to the rule it states: test/mlkem_avx2_equiv_test.c's for mlk_sample_groups_avx2
 // (docs/decisions.md 225) and test/keccak_neon_equiv_test.c's for mlk_sample_groups_neon
-// (docs/decisions.md 342). The includer defines rng_bytes, and the macros REJECTION_STEP, the
+// (docs/decisions.md 361). The includer defines rng_bytes, and the macros REJECTION_STEP, the
 // step under test, and REJECTION_CHECK(same, what), its check, before it includes this header,
 // and includes it once.
 #ifndef CH_TEST_MLKEM_REJECTION_CASES_H

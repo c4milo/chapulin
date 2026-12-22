@@ -1,0 +1,32 @@
+invariant: INV-96
+file: openssl/error_queue.c
+catches: test/openssl-api-check.sh
+reason: Every code of a thread shares one copy of a text, so each line prints
+  the path of the last load that failed.
+
+--- old
+    char detail[ERRQ_DETAIL_CAP]; // the entry's own copy, empty for no text
+} errq_entry;
+
+// Copies detail into entry, cut to the room. No call here sets errno,
+// which a program may read after the call that failed.
+static void detail_copy(errq_entry *entry, const char *detail) {
+    size_t len = detail != NULL ? strnlen(detail, sizeof entry->detail - 1) : 0;
+    if (len > 0) {
+        memcpy(entry->detail, detail, len);
+    }
+    entry->detail[len] = '\0';
+}
+--- new
+    const char *detail;
+} errq_entry;
+
+static void detail_copy(errq_entry *entry, const char *detail) {
+    static _Thread_local char room[ERRQ_DETAIL_CAP];
+    size_t len = detail != NULL ? strnlen(detail, sizeof room - 1) : 0;
+    if (len > 0) {
+        memcpy(room, detail, len);
+    }
+    room[len] = '\0';
+    entry->detail = room;
+}

@@ -1,0 +1,10 @@
+invariant: INV-96
+file: openssl/error_queue.h
+catches: test/openssl-api-check.sh
+reason: ERRQ_PUT and ERRQ_PUT_SYSTEM take a text that is no string literal, so
+  a call can queue a program's bytes with nothing at the call that says so.
+
+--- old
+         _Static_assert(__builtin_constant_p(detail),                                              \
+--- new
+         _Static_assert(1 || __builtin_constant_p(detail),                                         \

@@ -838,7 +838,7 @@ launch fast full sha3_round 26 "keccak_f1600_plain.0:25,keccak_rounds_inverted.0
 # peak.
 launch fast:6 full mlkem 385 "fill_nondet.0:2401,ct_wipe.0:1537,ct_memeq.0:1089,mlk_matvec_row.0:5,mlk_dot_ek.0:5,mlk_pke_keygen.0:5,mlk_pke_keygen.1:5,mlk_pke_encrypt.0:5,mlk_pke_encrypt.1:5,mlk_pke_decrypt.0:5" src/ct.c proof/ct_wipe_stub.c
 # mlk_sample_stream.0 is the loop over the stream's chunks, which moved there from
-# mlk_sample_ntt (docs/decisions.md 342). Measured on 2026-12-19 on x86-64 Linux, as the
+# mlk_sample_ntt (docs/decisions.md 361). Measured on 2026-12-19 on x86-64 Linux, as the
 # slow lines above: mlkem_poly 1,015 properties, 130 s, 3.5 GB; mlkem_poly_1024 1,201,
 # 209 s, 3.6 GB; mlkem_poly_two_ranks 1,499, 138 s, 4.0 GB; mlkem_sums_reduce 850, 207 s,
 # 1.8 GB; mlkem_sample_bound 921, 4 s, 0.1 GB (docs/decisions.md 345). The mlkem_poly

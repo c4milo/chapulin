@@ -76,7 +76,7 @@
 #     rejection step on NEON, and its mlk_sample_ntt must call it or hold
 #     its TBL, so the entries keep their candidates on NEON, and
 #     mlkem_neon.c must call it; for x86-64 mlkem_sample.c must define no
-#     such symbol (docs/decisions.md 342);
+#     such symbol (docs/decisions.md 361);
 #   - for arm64, mldsa_poly.c must define mld_sample_groups_neon, ML-DSA-87's
 #     rejection step on NEON, and its mld_sample_ntt_cpu must call it or hold
 #     its TBL, and mldsa_neon.c must call it; for x86-64 mldsa_poly.c must
@@ -292,7 +292,7 @@ for src in src/mldsa_neon.c src/mlkem_neon.c; do
             fail "$src for arm64 does not call $symbol; its entries run on the three Keccak states"
     done
 done
-# The rejection step on NEON (docs/decisions.md 342). mlk_sample_ntt's stream may hold the step
+# The rejection step on NEON (docs/decisions.md 361). mlk_sample_ntt's stream may hold the step
 # inline, so the check reads mlk_sample_ntt's assembly for the call or for TBL, which only the step
 # runs there.
 cross_object aarch64-none-elf src/mlkem_neon.c

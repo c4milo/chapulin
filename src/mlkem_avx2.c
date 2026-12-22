@@ -345,7 +345,7 @@ static void mlk_sample_row(uint32_t cpu, mlk_polyvec *a, const uint8_t seed[32],
         }
         // The groups of this block. mlkem_poly.h's mlk_block_groups gives the same count, but with
         // the call gcc for x86-64 wrote more instructions for each block: the instruction gate
-        // counted 12 to 30 more a call under gcc 16.2 (docs/decisions.md 342).
+        // counted 12 to 30 more a call under gcc 16.2 (docs/decisions.md 361).
         size_t groups = MLK_SAMPLE_GROUPS - read;
         if (groups > MLK_BLOCK_GROUPS) {
             groups = MLK_BLOCK_GROUPS;

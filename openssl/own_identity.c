@@ -127,7 +127,7 @@ static int take_mldsa_key(own_identity *identity, uint32_t cpu, const uint8_t *p
 // text says what the program loads first.
 static int chain_waits(const own_identity *identity, const char *detail) {
     if (identity->waiting.count == 0) {
-        ERRQ_PUT(ERR_LIB_SSL, SSL_R_NO_CERTIFICATE_ASSIGNED, detail);
+        ERRQ_PUT_TEXT(ERR_LIB_SSL, SSL_R_NO_CERTIFICATE_ASSIGNED, detail);
         return 0;
     }
     return 1;

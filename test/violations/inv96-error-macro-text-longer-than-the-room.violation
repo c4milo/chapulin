@@ -1,0 +1,9 @@
+invariant: INV-96
+file: openssl/error_queue.h
+catches: test/openssl-api-check.sh
+reason: ERRQ_PUT takes a literal that the room does not hold, so the queue cuts
+  a text of the layer's own.
+
+--- old
+         _Static_assert(sizeof(detail) <= ERRQ_DETAIL_CAP, "the text passes ERRQ_DETAIL_CAP");     \
+--- new

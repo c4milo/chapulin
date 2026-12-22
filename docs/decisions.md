@@ -27329,67 +27329,33 @@ does nothing more.
       the working tree: on these docs it failed 74 citations and passed about 580 that named
       changed text.
 
-342. **An arm64 host object keeps ML-KEM's matrix candidates on NEON, and reads a block a
-     squeeze.** In profile run 50293985326 on the Neoverse N2 under gcc 16.2 and `ch_cfg.cpu`
-     0x3067, a key generation took 71,074 cycles. `mlk_sample_ntt` took 19,012 of them, outside
-     Keccak, and mlkem-native 2.1's rejection step took 2,199 of its 35,822. Under one key the
-     same nine entries took 9,540 cycles of an encapsulation, because the branch predictor
-     learned the stream's branches. So most of the cost was mispredicted branches. Camilo
-     approved the change on 2026-12-18.
+342. **The OpenSSL API's error queue copies each text into the entry.** An entry held the address of
+     its text, and the contract asked each call for a constant string. `host_read_file` passed the
+     path that the program gave. A program that freed the path before `ERR_print_errors_fp` then
+     printed up to about 500 bytes of whatever lay there, or crashed. OpenSSL copies its error
+     data, so a program written for OpenSSL may free the path first.
 
-    - **The step.** `mlk_sample_groups_neon` in `mlkem_sample.c` reads eight groups a step, as
-      decision 225's `mlk_sample_groups_avx2` does. Two TBLs write the 16 candidates into
-      16-bit lanes, and USHL and a mask take d1 or d2 in each lane. CMHI marks each candidate
-      below q, and one ADDV of the marks' bits gives the index of each half of eight into
-      `mlkem_rejection_table.h`, whose orders TBL takes as PSHUFB does: 0x80 writes zero. The
-      steps run while 16 more coefficients fit, and `mlk_sample_groups` reads the groups that
-      are left. So the call keeps the candidates `mlk_sample_groups` keeps, in the same order.
-      A step writes zeros after the candidates it keeps, as decision 225's step does. The
-      candidates and the table indices come from the public seed rho.
-    - **The stream.** In an arm64 host object `mlk_sample_ntt` squeezes a SHAKE128 block a
-      call and runs the step on it, where the portable code squeezes 24 bytes a call: one
-      squeeze call in place of seven, and the permutation runs as often. `mlk_block_groups` in
-      `mlkem_poly.h` gives the groups of each block, the last 8 of `MLK_SAMPLE_GROUPS` in the
-      tenth, for this sampler and for `mlkem_neon.c`'s block sampler, which held the same
-      arithmetic. `mlkem_avx2.c` keeps its own lines: with the call, gcc 16.2 for x86-64
-      wrote more instructions for each block, and the x86-64 instruction gate counted 12 to
-      30 more a call. `mlk_sample_pair_neon` runs the step on its blocks too. A device object
-      and an x86-64 host object sample as before.
-    - **What holds it.** `bin/keccak_neon_equiv_test` holds the step to `mlk_sample_groups`
-      through decision 225's cases, now in `test/mlkem_rejection_cases.h`, which both tests
-      include: each of the 256 patterns of kept candidates in each half of a step, from 13
-      counts on both sides of 240 and on 11 counts of groups, and 4,000 random blocks. It
-      computes each entry of the table by its rule, holds `mlk_block_groups` to the ten blocks
-      of the cap, and holds each entry `mlk_sample_ntt` samples to the entry
-      `mlk_sample_groups` gives from `sha3.c`'s stream one group at a time.
-      `test/mlkem-builds.sh` requires `mlkem_neon.c` for arm64 to call the step, and
-      `mlk_sample_ntt` to call it or hold its TBL, because a fallback to `mlk_sample_groups`
-      writes the same coefficients. The arm64 instruction gate also counts every row of
-      ML-KEM. Eight mutations of the step and the stream were caught: the shift of d2, the
-      index of the second half, a mark at q, a byte order, the bound of a step, a dropped
-      tail, a mark's bit, and a block one group short, which `mlk_block_groups`'s cases catch.
-    - **Branches.** Under clang 23 for arm64, `lint-wide-multiply` counts 26 conditional
-      branches in `mlkem_sample.c` where it counted 11, and 7 in `mlkem_neon.c` where it
-      counted 17. The Makefile reads each one: a test of a count, of a bit of `cpu` or of a
-      candidate of the public matrix. `mlk_sample_cbd`, the file's one function that reads a
-      secret, keeps its 2.
-    - **Gain.** Profile run 50309369135 on the same runner, at the same compiler and value:
-
-      | ML-KEM-768 | before | after | mlkem-native 2.1 |
-      | --- | --- | --- | --- |
-      | key generation, cycles | 71,074 | 52,614 | 35,924 |
-      | the rejection step of a key generation, cycles | 19,012 | 3,430 | 2,199 |
-      | encapsulation, cycles, 64 keys in turn | | 60,384 | 38,002 |
-      | decapsulation, cycles, 64 keys in turn | | 68,191 | 47,603 |
-
-      The run before took each encapsulation and decapsulation under one key, so it has no
-      figure that compares. check.yml's arm64 job on the same commit counted, in
-      instructions, 243,319 → 204,099 for a key generation, 296,442 → 257,222 for an
-      encapsulation and 329,414 → 290,194 for a decapsulation, under `ch_cfg.cpu` 0x1.
-      `bench/results-insn-host-arm64.csv` holds the new counts.
+    - **Where it was.** The 12 public calls that read a file of roots, lists, certificates or
+      keys. `SSL_CTX_set_default_verify_paths` and `X509_STORE_set_default_paths` are two of them:
+      they passed the string that `getenv` gave. On 2026-12-21 one call of 257 passed a program's
+      memory. No other object of the layer kept such an address, but where OpenSSL's API says so,
+      as for `BIO_new_mem_buf`.
+    - **The copy.** An entry holds 256 bytes, with the terminator, and cuts a longer text. The
+      longest text of the layer has 157 bytes. The ring takes 4,496 bytes of each thread's storage,
+      where it took 528. It allocates nothing, and the copy runs only where a call failed.
+    - **The literal check.** The copy alone makes a wrong call safe. The check makes it visible:
+      `ERRQ_PUT` and `ERRQ_PUT_SYSTEM` take a literal or NULL, and refuse any other text at
+      compile time. So a path, a password or a peer's bytes enter the queue only through a macro
+      whose name says so. 11 calls use one: a path, and texts that the layer picks from its own
+      literals. INV-96 holds both rules.
+    - **Not chosen.** A static text in place of the path: the program would no longer print which
+      file it could not open. A copy from the layer's allocator, as OpenSSL makes: it can fail in
+      the call that reports a failure, and a thread that ends would leak it. A string constant by
+      its address and a copy of any other text: each such call would then rest on review. The
+      check as `"" detail`, which needs no compiler builtin: it refuses NULL, which 98 calls pass.
 
 343. **An arm64 host object samples ML-KEM's matrix on three Keccak states, two of them on the
-     SHA-3 instructions.** After decision 342, profile run 50309369135 on the Neoverse N2 under
+     SHA-3 instructions.** After decision 361, profile run 50309369135 on the Neoverse N2 under
      gcc 16.2 and `ch_cfg.cpu` 0x3067 put 32,168 of a key generation's 52,614 cycles in
      `keccak_f1600_deferred`, one state in general registers. mlkem-native 2.1 spent 21,210
      cycles in Keccak, most of them in a loop that runs two states in NEON and two in general
@@ -29298,3 +29264,65 @@ does nothing more.
       2^31 − 1.
     - **Barrett's product for two polynomials.** Neither operand is a constant, so no twisted
       value exists to store.
+
+361. **An arm64 host object keeps ML-KEM's matrix candidates on NEON, and reads a block a
+     squeeze.** In profile run 50293985326 on the Neoverse N2 under gcc 16.2 and `ch_cfg.cpu`
+     0x3067, a key generation took 71,074 cycles. `mlk_sample_ntt` took 19,012 of them, outside
+     Keccak, and mlkem-native 2.1's rejection step took 2,199 of its 35,822. Under one key the
+     same nine entries took 9,540 cycles of an encapsulation, because the branch predictor
+     learned the stream's branches. So most of the cost was mispredicted branches. Camilo
+     approved the change on 2026-12-18.
+
+    - **The step.** `mlk_sample_groups_neon` in `mlkem_sample.c` reads eight groups a step, as
+      decision 225's `mlk_sample_groups_avx2` does. Two TBLs write the 16 candidates into
+      16-bit lanes, and USHL and a mask take d1 or d2 in each lane. CMHI marks each candidate
+      below q, and one ADDV of the marks' bits gives the index of each half of eight into
+      `mlkem_rejection_table.h`, whose orders TBL takes as PSHUFB does: 0x80 writes zero. The
+      steps run while 16 more coefficients fit, and `mlk_sample_groups` reads the groups that
+      are left. So the call keeps the candidates `mlk_sample_groups` keeps, in the same order.
+      A step writes zeros after the candidates it keeps, as decision 225's step does. The
+      candidates and the table indices come from the public seed rho.
+    - **The stream.** In an arm64 host object `mlk_sample_ntt` squeezes a SHAKE128 block a
+      call and runs the step on it, where the portable code squeezes 24 bytes a call: one
+      squeeze call in place of seven, and the permutation runs as often. `mlk_block_groups` in
+      `mlkem_poly.h` gives the groups of each block, the last 8 of `MLK_SAMPLE_GROUPS` in the
+      tenth, for this sampler and for `mlkem_neon.c`'s block sampler, which held the same
+      arithmetic. `mlkem_avx2.c` keeps its own lines: with the call, gcc 16.2 for x86-64
+      wrote more instructions for each block, and the x86-64 instruction gate counted 12 to
+      30 more a call. `mlk_sample_pair_neon` runs the step on its blocks too. A device object
+      and an x86-64 host object sample as before.
+    - **What holds it.** `bin/keccak_neon_equiv_test` holds the step to `mlk_sample_groups`
+      through decision 225's cases, now in `test/mlkem_rejection_cases.h`, which both tests
+      include: each of the 256 patterns of kept candidates in each half of a step, from 13
+      counts on both sides of 240 and on 11 counts of groups, and 4,000 random blocks. It
+      computes each entry of the table by its rule, holds `mlk_block_groups` to the ten blocks
+      of the cap, and holds each entry `mlk_sample_ntt` samples to the entry
+      `mlk_sample_groups` gives from `sha3.c`'s stream one group at a time.
+      `test/mlkem-builds.sh` requires `mlkem_neon.c` for arm64 to call the step, and
+      `mlk_sample_ntt` to call it or hold its TBL, because a fallback to `mlk_sample_groups`
+      writes the same coefficients. The arm64 instruction gate also counts every row of
+      ML-KEM. Eight mutations of the step and the stream were caught: the shift of d2, the
+      index of the second half, a mark at q, a byte order, the bound of a step, a dropped
+      tail, a mark's bit, and a block one group short, which `mlk_block_groups`'s cases catch.
+    - **Branches.** Under clang 23 for arm64, `lint-wide-multiply` counts 26 conditional
+      branches in `mlkem_sample.c` where it counted 11, and 7 in `mlkem_neon.c` where it
+      counted 17. The Makefile reads each one: a test of a count, of a bit of `cpu` or of a
+      candidate of the public matrix. `mlk_sample_cbd`, the file's one function that reads a
+      secret, keeps its 2.
+    - **Gain.** Profile run 50309369135 on the same runner, at the same compiler and value:
+
+      | ML-KEM-768 | before | after | mlkem-native 2.1 |
+      | --- | --- | --- | --- |
+      | key generation, cycles | 71,074 | 52,614 | 35,924 |
+      | the rejection step of a key generation, cycles | 19,012 | 3,430 | 2,199 |
+      | encapsulation, cycles, 64 keys in turn | | 60,384 | 38,002 |
+      | decapsulation, cycles, 64 keys in turn | | 68,191 | 47,603 |
+
+      The run before took each encapsulation and decapsulation under one key, so it has no
+      figure that compares. check.yml's arm64 job on the same commit counted, in
+      instructions, 243,319 → 204,099 for a key generation, 296,442 → 257,222 for an
+      encapsulation and 329,414 → 290,194 for a decapsulation, under `ch_cfg.cpu` 0x1.
+      `bench/results-insn-host-arm64.csv` holds the new counts.
+
+    - **The number.** This entry was decision 342 on its branch, and the commits that carry it name
+      that number. Main gave 342 to the OpenSSL API's error queue first. It precedes decision 343.

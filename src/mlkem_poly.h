@@ -267,7 +267,7 @@ static inline void mlk_sample_clear_short(mlk_poly *p, unsigned count) {
 
 #if defined(CH_CPU_RUNTIME) && defined(__aarch64__)
 // mlk_sample_groups on NEON, eight groups a step, which an arm64 host object's mlk_sample_ntt and
-// mlkem_neon.c run on each block of their streams (docs/decisions.md 342). It keeps the
+// mlkem_neon.c run on each block of their streams (docs/decisions.md 361). It keeps the
 // candidates mlk_sample_groups keeps, in the same order, and returns the same count. Where that
 // count is below 256, the coefficients from it on are not the ones p held: a step writes zeros
 // past the ones it keeps.

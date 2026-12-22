@@ -1,0 +1,10 @@
+invariant: INV-96
+file: openssl/error_queue.h
+catches: test/openssl-api-check.sh
+reason: ERRQ_PUT_SYSTEM, the macro that once queued the address of a path,
+  takes a text that is no string literal.
+
+--- old
+    errq_put_system((errno_value), __FILE__, __LINE__, ERRQ_CONSTANT(detail))
+--- new
+    errq_put_system((errno_value), __FILE__, __LINE__, (detail))

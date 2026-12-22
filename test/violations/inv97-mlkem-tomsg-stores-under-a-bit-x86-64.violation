@@ -1,4 +1,4 @@
-invariant: INV-96
+invariant: INV-97
 file: src/mlkem_poly.c
 catches: test/ct-binsec.sh mlkem-x86-64
 reason: mlk_poly_tomsg writes the message byte under a branch on each

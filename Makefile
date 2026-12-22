@@ -3503,6 +3503,10 @@ OPENSSL_API_PROGRAM_C := test/openssl_api_client_auth_server.c \
 # programs above. clang-tidy does not, because at the line's own level the
 # compiler warns of the call the file makes, as the check requires.
 OPENSSL_API_DEPRECATED_C := test/openssl_api_deprecated.c
+# A file openssl-api-check compiles five ways, for the texts that the error
+# queue's macros refuse (INV-96). It includes openssl/error_queue.h, so it
+# compiles with the flags of a source of the layer.
+OPENSSL_API_CONSTANT_C := test/openssl_api_error_constant.c
 OPENSSL_API_TESTH := test/openssl_api_test.h test/openssl_api_alpn_tests.h \
                      test/openssl_api_alt_names_tests.h \
                      test/openssl_api_basics_tests.h test/openssl_api_client_auth_tests.h \
@@ -3518,7 +3522,7 @@ OPENSSL_API_TESTH := test/openssl_api_test.h test/openssl_api_alpn_tests.h \
                      test/openssl_api_stack_tests.h \
                      test/openssl_api_pem_tests.h \
                      test/openssl_api_digest_tests.h test/openssl_api_fetch_tests.h \
-                     test/openssl_api_ex_data_tests.h \
+                     test/openssl_api_error_text_tests.h test/openssl_api_ex_data_tests.h \
                      test/openssl_api_extension_tests.h \
                      test/openssl_api_groups_tests.h test/openssl_api_info_tests.h \
                      test/openssl_api_session_tests.h test/openssl_api_session_support.h \
@@ -3610,7 +3614,7 @@ openssl-api-header: $(LIB_HEADER)
 # them, and on Linux it links libssl.a whole into a shared library, which
 # position-independent code alone allows. macOS compiles every object
 # position independent.
-openssl-api-check: $(OPENSSL_API_LIB) $(OPENSSL_API_TEST_C) $(OPENSSL_API_TESTH) $(OPENSSL_API_DEPRECATED_C)
+openssl-api-check: $(OPENSSL_API_LIB) $(OPENSSL_API_TEST_C) $(OPENSSL_API_TESTH) $(OPENSSL_API_DEPRECATED_C) $(OPENSSL_API_CONSTANT_C)
 	$(CC) $(OPENSSL_API_PROGRAM_CFLAGS) -o $(OPENSSL_API_DIR)/openssl_api_test $(OPENSSL_API_TEST_C) $(OPENSSL_API_LIB)
 	$(OPENSSL_API_DIR)/openssl_api_test test/openssl_api_fixtures
 	@for flags in -DOPENSSL_API_COMPAT=0x10101000L "-DOPENSSL_API_COMPAT=0x10101000L -DOPENSSL_NO_DEPRECATED"; do \
@@ -3620,6 +3624,16 @@ openssl-api-check: $(OPENSSL_API_LIB) $(OPENSSL_API_TEST_C) $(OPENSSL_API_TESTH)
 	  -DOPENSSL_API_COMPAT=0x50000000L; do \
 	  if $(CC) $(OPENSSL_API_PROGRAM_CFLAGS) -Werror $$flags -fsyntax-only $(OPENSSL_API_DEPRECATED_C) 2> /dev/null; then \
 	    echo "openssl-api-check: $(OPENSSL_API_DEPRECATED_C) compiles with $$flags, as OpenSSL's headers refuse it"; exit 1; fi; done
+	@$(CC) $(OPENSSL_API_CFLAGS) -Werror -fsyntax-only $(OPENSSL_API_CONSTANT_C) || { \
+	  echo "openssl-api-check: $(OPENSSL_API_CONSTANT_C) does not compile"; exit 1; }
+	@for refused in "1 no string literal" "2 no string literal" "3 no string literal" "4 passes ERRQ_DETAIL_CAP"; do \
+	  number=$${refused%% *}; \
+	  if $(CC) $(OPENSSL_API_CFLAGS) -Werror -DREFUSED_TEXT=$$number -fsyntax-only $(OPENSSL_API_CONSTANT_C) \
+	    2> $(OPENSSL_API_DIR)/refused_text.txt; then \
+	    echo "openssl-api-check: openssl/error_queue.h takes text $$number of $(OPENSSL_API_CONSTANT_C), which it must refuse"; exit 1; fi; \
+	  grep -q "error: static assertion failed.*$${refused#* }" $(OPENSSL_API_DIR)/refused_text.txt || { \
+	    cat $(OPENSSL_API_DIR)/refused_text.txt; \
+	    echo "openssl-api-check: $(OPENSSL_API_CONSTANT_C) with REFUSED_TEXT=$$number fails for another reason"; exit 1; }; done
 	@nm -g $(OPENSSL_API_DIR)/libssl.o | awk '$$2 ~ /^[TDSBR]$$/ {print $$3}' | sed 's/^_//' | sort -u \
 	  > $(OPENSSL_API_DIR)/linkable.txt
 	@sort -u $(OPENSSL_API_CALLS) > $(OPENSSL_API_DIR)/listed.txt
@@ -9506,7 +9520,7 @@ else
 ifneq ($(HOST_TARGET),)
 	@header_dir=$$($(MAKE) -s --no-print-directory openssl-api-header $(OPENSSL_API_AXES)) && \
 	  flags="-std=c11 -D_DEFAULT_SOURCE -DCH_OPENSSL_API=3 -I$$header_dir -Iinclude -Iopenssl/include -Iopenssl" && \
-	  printf '%s\n' "--tidy-arg --checks=-bugprone-macro-parentheses $(filter-out openssl/cpu_statement.c,$(OPENSSL_API_SRCS)) $(OPENSSL_API_TEST_C) $(OPENSSL_API_PROGRAM_C) -- $$flags -Itest" \
+	  printf '%s\n' "--tidy-arg --checks=-bugprone-macro-parentheses $(filter-out openssl/cpu_statement.c,$(OPENSSL_API_SRCS)) $(OPENSSL_API_TEST_C) $(OPENSSL_API_PROGRAM_C) $(OPENSSL_API_CONSTANT_C) -- $$flags -Itest" \
 	    "--tidy-arg --checks=-portability-no-assembler openssl/cpu_statement.c -- $$flags" >> $(TIDY_PASSES)
 endif
 	# x25519_adx.c over its model, the build bin/x25519_adx_model_test runs
@@ -10504,7 +10518,7 @@ ifneq ($(HOST_TARGET),)
 	    --suppress=constParameterPointer --error-exitcode=1 --quiet -D_DEFAULT_SOURCE $$host \
 	    -D__BYTE_ORDER__=1234 -D__ORDER_LITTLE_ENDIAN__=1234 -D__SIZEOF_INT128__=16 -D__GNUC__=14 \
 	    -I$$header_dir -Iinclude -Iopenssl/include -Iopenssl -Itest \
-	    $(OPENSSL_API_SRCS) $(OPENSSL_API_TEST_C) $(OPENSSL_API_PROGRAM_C) $(OPENSSL_API_DEPRECATED_C) || exit 1; \
+	    $(OPENSSL_API_SRCS) $(OPENSSL_API_TEST_C) $(OPENSSL_API_PROGRAM_C) $(OPENSSL_API_DEPRECATED_C) $(OPENSSL_API_CONSTANT_C) || exit 1; \
 	done
 endif
 	# The QEMU and FreeRTOS smoke sources, with two suppressions:
@@ -11893,7 +11907,7 @@ WIDEMUL_SPECS := \
 #   mlk_sample_ntt and one in mlk_sample_cbd, where clang tests once for
 #   both calls. Each reads cpu, a count or a candidate of the public
 #   matrix, and none reads a secret.
-# ML-KEM's matrix candidates on NEON on arm64 (docs/decisions.md 342), each
+# ML-KEM's matrix candidates on NEON on arm64 (docs/decisions.md 361), each
 #   count read by its instruction under clang 23. mlkem_sample.c@host rose
 #   from 11 to 26. mlk_sample_groups_neon's 10 are the test of its entry,
 #   its loop's two bounds, and the tail, mlk_sample_groups, which clang

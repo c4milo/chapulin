@@ -83,7 +83,7 @@ static inline unsigned mlk_keep_neon(mlk_poly *p, unsigned j, uint16x8_t candida
     return j + MLK_REJECTION_COUNT[kept];
 }
 
-// mlk_sample_groups on NEON (docs/decisions.md 342). Eight groups a step, while 16 coefficients
+// mlk_sample_groups on NEON (docs/decisions.md 361). Eight groups a step, while 16 coefficients
 // more fit in p: CMHI marks each candidate below q, and ADDV sums each mark's bit, so the low
 // byte of the sum indexes the first four groups' order and the high byte the last four's.
 // mlk_sample_groups reads the groups that are left, one at a time. Every branch and every table

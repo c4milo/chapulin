@@ -125,7 +125,7 @@ static int text_ended(const pem_text *text, int reason, const char *detail) {
     if (text->taken >= PEM_TEXT_LEN_MAX) {
         ERRQ_PUT(ERR_LIB_PEM, ERR_R_UNSUPPORTED, "the text passes 16 MiB before the block's end");
     } else {
-        ERRQ_PUT(ERR_LIB_PEM, reason, detail);
+        ERRQ_PUT_TEXT(ERR_LIB_PEM, reason, detail);
     }
     return 0;
 }

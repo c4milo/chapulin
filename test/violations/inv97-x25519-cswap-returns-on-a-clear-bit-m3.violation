@@ -1,8 +1,8 @@
-invariant: INV-96
+invariant: INV-97
 file: src/x25519.c
-catches: test/ct-binsec.sh x25519-rv32im
+catches: test/ct-binsec.sh x25519-m3
 reason: cswap returns at once when its bit is 0, so the ladder branches
-  on each bit of the scalar. checkct reports the jump in the rv32im binary
+  on each bit of the scalar. checkct reports the jump in the m3 binary
   (docs/decisions.md 350).
 
 --- old

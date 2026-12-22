@@ -1,0 +1,12 @@
+invariant: INV-96
+file: openssl/error_queue.c
+catches: test/openssl-api-check.sh
+reason: A code with no text keeps the text that its slot held before, so the
+  program prints a path that this error does not name.
+
+--- old
+    entry->detail[len] = '\0';
+--- new
+    if (len > 0) {
+        entry->detail[len] = '\0';
+    }
