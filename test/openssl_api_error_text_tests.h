@@ -162,21 +162,21 @@ static const file_load file_loads[] = {
 typedef struct {
     char text[8192];
     size_t len;
-} printed;
+} printed_text;
 
 static int printed_take(const char *str, size_t len, void *u) {
-    printed *out = u;
+    printed_text *out = u;
     REQUIRE(len < sizeof out->text - out->len);
     memcpy(out->text + out->len, str, len);
     out->len += len;
     return 1;
 }
 
-static void print_to_callback(printed *out) {
+static void print_to_callback(printed_text *out) {
     ERR_print_errors_cb(printed_take, out);
 }
 
-static void print_to_bio(printed *out) {
+static void print_to_bio(printed_text *out) {
     BIO *bio = BIO_new(BIO_s_mem());
     REQUIRE(bio != NULL);
     ERR_print_errors(bio);
@@ -185,7 +185,7 @@ static void print_to_bio(printed *out) {
     CHECK(BIO_free(bio) == 1);
 }
 
-static void print_to_file(printed *out) {
+static void print_to_file(printed_text *out) {
     FILE *file = tmpfile();
     REQUIRE(file != NULL);
     ERR_print_errors_fp(file);
@@ -213,8 +213,8 @@ static void free_path(char *path) {
 // One load of a missing file, whose path the program then writes over,
 // and frees before the print where freed is 1.
 static void check_file_load(const load_subjects *on, const file_load *call,
-                            void (*print)(printed *out), int freed) {
-    static printed out;
+                            void (*print)(printed_text *out), int freed) {
+    static printed_text out;
     const int failures_before = failures;
     char *path = new_path(MISSING_PATH, strlen(MISSING_PATH));
     ERR_clear_error();
@@ -239,7 +239,8 @@ static void check_file_load(const load_subjects *on, const file_load *call,
 }
 
 static void test_error_text_of_each_load(void) {
-    static void (*const prints[])(printed *out) = {print_to_callback, print_to_bio, print_to_file};
+    static void (*const prints[])(printed_text *out) = {print_to_callback, print_to_bio,
+                                                        print_to_file};
     load_subjects on = new_load_subjects();
     for (size_t i = 0; i < sizeof file_loads / sizeof file_loads[0]; i++) {
         for (size_t p = 0; p < sizeof prints / sizeof prints[0]; p++) {
@@ -261,7 +262,7 @@ static void load_missing(X509_STORE *store, int number) {
 
 // 1 where out holds one line for each of the count files from first, in
 // order, and no other line.
-static int printed_lines_are(const printed *out, int first, int count) {
+static int printed_lines_are(const printed_text *out, int first, int count) {
     const char *at = out->text;
     for (int number = first; number < first + count; number++) {
         char ending[64];
@@ -280,7 +281,7 @@ static int printed_lines_are(const printed *out, int first, int count) {
 // Each code keeps the text it was put with, where a full queue drops its
 // oldest codes and where a program drops the newest ones.
 static void test_error_text_stays_with_its_code(void) {
-    static printed out;
+    static printed_text out;
     X509_STORE *store = X509_STORE_new();
     REQUIRE(store != NULL);
     ERR_clear_error();
@@ -313,7 +314,7 @@ static void test_error_text_stays_with_its_code(void) {
 // line still ends: a path of that length prints whole, and one of a byte
 // more prints without its last byte.
 static void test_error_text_length(void) {
-    static printed out;
+    static printed_text out;
     static char name[ERROR_TEXT_LEN_MAX + 2];
     X509_STORE *store = X509_STORE_new();
     REQUIRE(store != NULL);
