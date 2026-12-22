@@ -1,0 +1,14 @@
+invariant: INV-81
+file: src/quic_packet.c
+catches: quic_loop_test
+reason: a 1-RTT packet that selects the next receive set is judged by the
+  current set's bit of app_rx_installed. The driver sets and clears those
+  two bits together, so no session shows it today, and a change that drops
+  one set alone would open packets under a slot of zero bytes.
+  test/quic_loop_discard.h gives quic_packet_open_application each value of
+  the three bits for each selected set.
+
+--- old
+        (set_in_use(CH_QUIC_KEY_NEXT, selected) & (installed >> CH_QUIC_KEY_NEXT));
+--- new
+        (set_in_use(CH_QUIC_KEY_NEXT, selected) & (installed >> CH_QUIC_KEY_CURRENT));

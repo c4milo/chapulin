@@ -32,8 +32,10 @@ static void a5_keys(quic_keys *k, quic_hp_key *h) {
 }
 
 // The same secret's 1-RTT receive sets: the current one derived from it,
-// the other two zero. The calls below pass previous_installed 0, so a
-// packet that selected the zero previous set would be a discard (INV-81).
+// the other two zero. The calls below pass A5_INSTALLED, the current set's
+// bit alone, so a packet that selected a zero set would be a discard
+// (INV-81).
+#define A5_INSTALLED QUIC_KEY_SET_BIT(CH_QUIC_KEY_CURRENT)
 static void a5_receive_sets(quic_receive_keys sets[CH_QUIC_KEY_SETS]) {
     uint8_t secret[SHA256_LEN];
     (void)unhex(A5_SECRET, secret);
@@ -77,8 +79,8 @@ static void test_appendix_a5_packet(void) {
     uint8_t key_set = 0xff;
     uint64_t pn = 0;
     size_t pt_len = 0;
-    CHECK(quic_packet_open_application(TEST_SESSION_CPU, sets, 0, &h, 0, out, out_len, 1, A5_PN - 1,
-                                       0, &key_set, &pn, &pt_len) == CH_OK);
+    CHECK(quic_packet_open_application(TEST_SESSION_CPU, sets, A5_INSTALLED, &h, 0, out, out_len, 1,
+                                       A5_PN - 1, 0, &key_set, &pn, &pt_len) == CH_OK);
     CHECK(key_set == CH_QUIC_KEY_CURRENT);
     CHECK(pn == A5_PN);
     CHECK(pt_len == 1);
@@ -326,8 +328,9 @@ static void test_open_discards(void) {
     // whole packet is the last length that opens and one byte less is
     // the first that discards, untouched.
     memcpy(pkt, packet, sizeof pkt);
-    CHECK(quic_packet_open_application(TEST_SESSION_CPU, sets, 0, &h, 0, pkt, sizeof pkt - 1, 1,
-                                       A5_PN - 1, 0, &key_set, &pn, &pt_len) == CH_QUIC_DISCARD);
+    CHECK(quic_packet_open_application(TEST_SESSION_CPU, sets, A5_INSTALLED, &h, 0, pkt,
+                                       sizeof pkt - 1, 1, A5_PN - 1, 0, &key_set, &pn,
+                                       &pt_len) == CH_QUIC_DISCARD);
     CHECK(memcmp(pkt, packet, sizeof pkt) == 0);
     CHECK(pn == 0xdead && pt_len == 0xbeef && key_set == 0xff);
 
@@ -335,8 +338,8 @@ static void test_open_discards(void) {
     // the header and the sample alone, so the discard is the AEAD's.
     memcpy(pkt, packet, sizeof pkt);
     pkt[sizeof pkt - 1] ^= 1;
-    CHECK(quic_packet_open_application(TEST_SESSION_CPU, sets, 0, &h, 0, pkt, sizeof pkt, 1,
-                                       A5_PN - 1, 0, &key_set, &pn, &pt_len) == CH_QUIC_DISCARD);
+    CHECK(quic_packet_open_application(TEST_SESSION_CPU, sets, A5_INSTALLED, &h, 0, pkt, sizeof pkt,
+                                       1, A5_PN - 1, 0, &key_set, &pn, &pt_len) == CH_QUIC_DISCARD);
     CHECK(pn == 0xdead && pt_len == 0xbeef && key_set == 0xff);
 
     // The same §5.4.2 discard on the Handshake path, which has one key
@@ -395,8 +398,8 @@ static void test_key_phase_written(void) {
     uint8_t key_set = 0xff;
     uint64_t pn = 0;
     size_t pt_len = 0;
-    CHECK(quic_packet_open_application(TEST_SESSION_CPU, sets, 0, &h, 1, out, out_len, 1, A5_PN - 1,
-                                       0, &key_set, &pn, &pt_len) == CH_OK);
+    CHECK(quic_packet_open_application(TEST_SESSION_CPU, sets, A5_INSTALLED, &h, 1, out, out_len, 1,
+                                       A5_PN - 1, 0, &key_set, &pn, &pt_len) == CH_OK);
     CHECK(key_set == CH_QUIC_KEY_CURRENT && pn == A5_PN && out[0] == 0x46);
 
     hdr[0] = 0x46;

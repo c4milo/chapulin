@@ -425,17 +425,17 @@ void ch_quic_drop_previous_keys(ch_quic *q);
 // when the handshake is confirmed (rfc9001.txt:953-954). Both events are the caller's to
 // see, because chapulin sends no packet and reads no frame.
 //
-// It clears both of that level's bits in q->levels_ready, which the packet calls read, so
-// every packet call at that level then returns CH_EINVAL and changes nothing, the code
-// that leaves the session live: a packet under discarded keys is one the caller drops, not
-// a peer error. The same bits answer for keys never installed. CRYPTO bytes at a level
-// this client has left are the other rule: ch_quic_crypto_in fails the session with
+// It clears both of that level's bits in q->levels_ready, which also answer for keys never
+// installed. Every packet call at that level then returns CH_EINVAL and changes nothing, and
+// the session stays live: the caller drops such a packet, and it is no peer error. No later
+// handshake step sets the bits again unless it derives the keys itself. So a server that
+// discards CH_LEVEL_APPLICATION before the client's Finished never reports 1-RTT read.
+// CRYPTO bytes at a level this client has left fail the session: ch_quic_crypto_in returns
 // CH_EPROTO and reports 0x0a (§4.1.3, rfc9001.txt:482-486).
 //
-// Requires: q is initialized. Discarding a level twice is harmless, and so is discarding
-// one whose keys were never installed. Returns CH_OK once that level's keys are zero and
-// both its bits in q->levels_ready are clear, and CH_EINVAL, wiping nothing and clearing
-// no bit, when level is above CH_LEVEL_APPLICATION.
+// Requires: q is initialized. Discarding a level twice is harmless, as is one whose keys were
+// never installed. Returns CH_OK once that level's keys are zero and both its bits are clear,
+// and CH_EINVAL, wiping nothing and clearing no bit, when level is above CH_LEVEL_APPLICATION.
 int CH_MUST_USE ch_quic_discard(ch_quic *q, uint8_t level);
 
 // Reports q->t.state: CH_ST_START, CH_ST_CONNECTED, CH_ST_CLOSED or CH_ST_FAILED

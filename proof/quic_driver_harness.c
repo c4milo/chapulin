@@ -190,6 +190,7 @@ static void havoc_session(void) {
     q.endpoint = nondet_u8();
     q.key_phase = nondet_u8() & 1;
     q.levels_ready = nondet_u8();
+    q.app_rx_installed = nondet_u8() & (QUIC_KEY_SET_BIT(CH_QUIC_KEY_SETS) - 1);
     q.error_code = nondet_u64();
     q.open_failures = nondet_u64();
     q.initial_sealed = nondet_u64();
@@ -225,6 +226,8 @@ static void assert_window(void) {
                      "window inside the buffer");
     __CPROVER_assert(q.tx_len <= CH_PROOF_TX, "staged message inside the staging array");
     __CPROVER_assert(q.key_phase <= 1, "the key phase stays one bit");
+    __CPROVER_assert(q.app_rx_installed < QUIC_KEY_SET_BIT(CH_QUIC_KEY_SETS),
+                     "app_rx_installed names no slot past the three");
 }
 
 // Whether n bytes are all zero, as one answer, so each check below is
@@ -274,6 +277,7 @@ static void assert_dead(void) {
                          zero_bytes(q.app_rx, sizeof q.app_rx) &&
                          zero_bytes(&q.app_hp_rx, sizeof q.app_hp_rx),
                      "failure wipes every read key");
+    __CPROVER_assert(q.app_rx_installed == 0, "failure leaves no 1-RTT receive set installed");
     for (uint8_t level = CH_LEVEL_INITIAL; level <= CH_LEVEL_APPLICATION; level++) {
         __CPROVER_assert((q.levels_ready & CH_QUIC_LEVEL_BIT(level, CH_KEY_WRITE)) != 0 ||
                              write_keys_zero(level),

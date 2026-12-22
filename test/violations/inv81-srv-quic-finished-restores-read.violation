@@ -1,0 +1,17 @@
+invariant: INV-81
+file: src/srv_quic.c
+catches: quic_loop_test
+reason: the server reports 1-RTT read when the client's Finished verifies, whether
+  or not the session still holds the sets its flight installed. The step
+  derives no key. After ch_quic_discard of the Application level the read bit
+  is then set over sets of zero bytes. test/quic_loop_discard.h discards
+  between the flight and the Finished and requires both 1-RTT bits to stay
+  clear.
+
+--- old
+    if (application_read_keys_held(q)) {
+        announce(q, CH_LEVEL_APPLICATION, CH_KEY_READ);
+    }
+--- new
+    (void)application_read_keys_held;
+    announce(q, CH_LEVEL_APPLICATION, CH_KEY_READ);

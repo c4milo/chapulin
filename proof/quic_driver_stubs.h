@@ -205,12 +205,13 @@ int quic_packet_open_handshake(uint32_t cpu, const quic_keys *k, const quic_hp_k
 }
 
 int quic_packet_open_application(uint32_t cpu, const quic_receive_keys sets[CH_QUIC_KEY_SETS],
-                                 uint8_t previous_installed, const quic_hp_key *h,
-                                 uint8_t key_phase, uint8_t *pkt, size_t pkt_len, size_t pn_off,
-                                 uint64_t largest_pn, uint64_t current_phase_lowest_pn,
-                                 uint8_t *key_set, uint64_t *pn, size_t *pt_len) {
+                                 uint8_t installed, const quic_hp_key *h, uint8_t key_phase,
+                                 uint8_t *pkt, size_t pkt_len, size_t pn_off, uint64_t largest_pn,
+                                 uint64_t current_phase_lowest_pn, uint8_t *key_set, uint64_t *pn,
+                                 size_t *pt_len) {
     (void)cpu;
-    __CPROVER_assert(previous_installed <= 1, "open: previous_installed is one bit");
+    __CPROVER_assert(installed < QUIC_KEY_SET_BIT(CH_QUIC_KEY_SETS),
+                     "open: installed names no slot past the three");
     __CPROVER_assert(__CPROVER_r_ok(sets, CH_QUIC_KEY_SETS * sizeof *sets), "open: sets readable");
     __CPROVER_assert(__CPROVER_r_ok(h, sizeof *h), "open: header key readable");
     __CPROVER_assert(key_phase <= 1, "open: the key phase is one bit");
@@ -220,7 +221,7 @@ int quic_packet_open_application(uint32_t cpu, const quic_receive_keys sets[CH_Q
     if (rc == CH_OK) {
         uint8_t set = nondet_u8();
         __CPROVER_assume(set < CH_QUIC_KEY_SETS);
-        __CPROVER_assume(previous_installed == 1 || set != CH_QUIC_KEY_PREVIOUS);
+        __CPROVER_assume((installed & QUIC_KEY_SET_BIT(set)) != 0);
         *key_set = set;
     }
     return rc;

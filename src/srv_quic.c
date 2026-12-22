@@ -59,7 +59,7 @@ static void install_handshake_keys(ch_quic_priv *q) {
 // RFC 9846 section 4.5.3 has the server's Finished authorize its own
 // application data while the client's is still outstanding, so a server
 // may write 1-RTT before it may read one. The read direction is announced
-// when that Finished verifies.
+// when that Finished verifies, if the session still holds these sets.
 //
 // t.rd_secret afterwards names app_rx[CH_QUIC_KEY_NEXT], not the current
 // set, which is the invariant quic_session.h states and ch_quic_key_update
@@ -76,6 +76,8 @@ static void install_application_keys(ch_quic_priv *q) {
     // under the suite that set records.
     q->app_rx[CH_QUIC_KEY_NEXT] = q->app_rx[CH_QUIC_KEY_CURRENT];
     quic_receive_keys_update(cpu, q->t.rd_secret, &q->app_rx[CH_QUIC_KEY_NEXT], version);
+    q->app_rx_installed =
+        QUIC_KEY_SET_BIT(CH_QUIC_KEY_CURRENT) | QUIC_KEY_SET_BIT(CH_QUIC_KEY_NEXT);
     announce(q, CH_LEVEL_APPLICATION, CH_KEY_WRITE);
 }
 
@@ -280,6 +282,13 @@ static int step_client_certificate_verify(ch_quic_priv *q) {
 }
 #endif
 
+// Whether the session holds the current 1-RTT receive set that its flight
+// installed. ch_quic_discard of the Application level clears the bit with
+// the bits of the other two sets.
+static int application_read_keys_held(const ch_quic_priv *q) {
+    return (q->app_rx_installed & QUIC_KEY_SET_BIT(CH_QUIC_KEY_CURRENT)) != 0;
+}
+
 // The client Finished, which is the last message of the handshake. The
 // read direction of the application level becomes usable here and not
 // before, because this is what authenticates the client's half.
@@ -296,7 +305,12 @@ static int step_client_finished(ch_quic_priv *q) {
         return quic_refuse_unread(q);
     }
     srv_complete(&q->hs);
-    announce(q, CH_LEVEL_APPLICATION, CH_KEY_READ);
+    // The flight derived the 1-RTT keys, and this step derives none. A
+    // caller that discarded the level since then wiped them to zero bytes,
+    // so the level stays without a read key (INV-81).
+    if (application_read_keys_held(q)) {
+        announce(q, CH_LEVEL_APPLICATION, CH_KEY_READ);
+    }
     q->rx_level = CH_LEVEL_APPLICATION;
     q->step = SQ_STEP_COMPLETE;
     // The ticket goes out in 1-RTT CRYPTO frames (RFC 9001 section 4.5),

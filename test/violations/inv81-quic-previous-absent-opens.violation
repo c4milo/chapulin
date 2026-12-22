@@ -8,6 +8,6 @@ reason: a 1-RTT packet that selects the previous receive set opens while the
   and requires ch_quic_open to discard it.
 
 --- old
-    volatile uint32_t verdict = (uint32_t)(rc == CH_OK) & (((uint32_t)absent & 1U) ^ 1U);
+        (set_in_use(CH_QUIC_KEY_PREVIOUS, selected) & installed) |
 --- new
-    volatile uint32_t verdict = (uint32_t)(rc == CH_OK) | ((uint32_t)absent & 0U);
+        (set_in_use(CH_QUIC_KEY_PREVIOUS, selected) & 1U) |

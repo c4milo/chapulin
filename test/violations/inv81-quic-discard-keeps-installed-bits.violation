@@ -1,0 +1,15 @@
+invariant: INV-81
+file: src/quic.c
+catches: quic_loop_test
+reason: ch_quic_discard of the Application level wipes the 1-RTT receive sets and
+  leaves app_rx_installed as it was. A server that discards between its
+  flight and the client's Finished then reports 1-RTT read over sets of zero
+  bytes, and a packet anyone sealed under zero bytes opens.
+  test/quic_loop_discard.h discards there and requires both 1-RTT bits to
+  stay clear.
+
+--- old
+        ct_wipe(q->app_rx, sizeof q->app_rx);
+        q->app_rx_installed = 0;
+--- new
+        ct_wipe(q->app_rx, sizeof q->app_rx);

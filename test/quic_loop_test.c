@@ -263,20 +263,27 @@ static uint32_t choose_version_2(void *io) {
     return CH_QUIC_VERSION_2;
 }
 
-// One handshake over CRYPTO bytes, the ticket after it, and nothing else.
-// A client that follows takes the server's negotiated version before it
-// reads the server's first byte, as colibri does when the Version field of
-// the server's first Initial packet differs from the client's
+// Both ends' init calls, the first part of a handshake.
+static int init_both(const ch_cfg *ccfg, const ch_cfg *scfg) {
+    memset(&from_server, 0, sizeof from_server);
+    return ch_quic_init(quic_public(&client), ccfg) == CH_OK &&
+           ch_srv_quic_init(quic_public(&server), scfg) == CH_OK;
+}
+
+// The client's last flight, which ends in its Finished.
+static uint8_t client_last[4096];
+static size_t client_last_len;
+
+// The hello, the server's flight and the client's last flight, which stays
+// in client_last. The server then waits for the client's Finished. A client
+// that follows takes the server's negotiated version before it reads the
+// server's first byte, as colibri does when the Version field of the
+// server's first Initial packet differs from the client's
 // (rfc9369.txt:240-244); test/quic_loop_version.h runs one that does not.
-// Returns 1 when both ends are connected, and 0 at the first refusal.
-static int run_quic_following(const ch_cfg *ccfg, const ch_cfg *scfg, int follow) {
+// Returns 0 at the first refusal.
+static int run_flights(int follow) {
     static uint8_t buf[4096];
     size_t n = 0;
-    memset(&from_server, 0, sizeof from_server);
-    if (ch_quic_init(quic_public(&client), ccfg) != CH_OK ||
-        ch_srv_quic_init(quic_public(&server), scfg) != CH_OK) {
-        return 0;
-    }
     if (ch_quic_crypto_out(quic_public(&client), CH_LEVEL_INITIAL, buf, sizeof buf, &n) != CH_OK ||
         ch_srv_quic_crypto_in(quic_public(&server), CH_LEVEL_INITIAL, buf, n) != CH_OK) {
         return 0;
@@ -294,13 +301,23 @@ static int run_quic_following(const ch_cfg *ccfg, const ch_cfg *scfg, int follow
                           from_server.len[CH_LEVEL_HANDSHAKE]) != CH_OK) {
         return 0;
     }
-    if (ch_quic_crypto_out(quic_public(&client), CH_LEVEL_HANDSHAKE, buf, sizeof buf, &n) !=
-            CH_OK ||
-        ch_srv_quic_crypto_in(quic_public(&server), CH_LEVEL_HANDSHAKE, buf, n) != CH_OK) {
-        return 0;
-    }
-    return ch_quic_state(quic_public(&client)) == CH_ST_CONNECTED &&
+    return ch_quic_crypto_out(quic_public(&client), CH_LEVEL_HANDSHAKE, client_last,
+                              sizeof client_last, &client_last_len) == CH_OK;
+}
+
+// The client's last flight to the server, the last part of a handshake.
+// Returns 1 when both ends are connected.
+static int deliver_client_last(void) {
+    return ch_srv_quic_crypto_in(quic_public(&server), CH_LEVEL_HANDSHAKE, client_last,
+                                 client_last_len) == CH_OK &&
+           ch_quic_state(quic_public(&client)) == CH_ST_CONNECTED &&
            ch_quic_state(quic_public(&server)) == CH_ST_CONNECTED;
+}
+
+// One handshake over CRYPTO bytes, the ticket after it, and nothing else.
+// Returns 1 when both ends are connected, and 0 at the first refusal.
+static int run_quic_following(const ch_cfg *ccfg, const ch_cfg *scfg, int follow) {
+    return init_both(ccfg, scfg) && run_flights(follow) && deliver_client_last();
 }
 
 static int run_quic(const ch_cfg *ccfg, const ch_cfg *scfg) {
@@ -363,6 +380,7 @@ static size_t handshake_messages(void) {
     return count;
 }
 
+#include "quic_loop_discard.h"
 // The rows whose client presents a certificate of its own run this
 // harness.
 #if defined(CH_PIN_ECDSA) || defined(CH_TRUST_WEBPKI)
@@ -421,6 +439,7 @@ int main(int argc, char **argv) {
     (void)argv;
 #ifdef CH_PIN_ECDSA
     test_raw_resumption();
+    test_raw_discard();
     test_close_after_failure();
     test_quic_version_2();
     test_quic_raw_client_presents();
@@ -429,6 +448,7 @@ int main(int argc, char **argv) {
 #ifdef CH_TRUST_WEBPKI
     test_quic_hello_boundary();
     test_webpki_resumption();
+    test_webpki_discard();
     test_webpki_pins();
     test_quic_client_auth();
 #endif

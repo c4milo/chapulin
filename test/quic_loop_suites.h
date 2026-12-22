@@ -89,6 +89,9 @@ static void check_quic_suite(uint16_t suite) {
     check_keys_agree();
     take_ticket();
     CHECK(kept.psk_len == suite_hash_len(suite));
+
+    webpki_client(&ccfg, webpki_corpus_anchors_root_p384, "s3.example.test");
+    check_application_discard(&ccfg, &scfg);
 }
 
 // The client's own order over QUIC, ch_cfg.cipher_suites, which
