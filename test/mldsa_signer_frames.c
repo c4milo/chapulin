@@ -9,9 +9,9 @@
 //    s2 and t0, which a host object's frame holds for the whole signature
 //    and a device object's round holds in turn;
 //  - in every build, the stack below a signature holds no two
-//    coefficients of NTT(y[6]) of the round that passed, which a host
-//    object's round holds from its commitment to its end
-//    (docs/decisions.md 313).
+//    coefficients of c t0[7], which the round that passed leaves in its
+//    state, and none of its NTT(y[6]), which the response writes z over
+//    (docs/decisions.md 313 and 349).
 #include "mldsa_signer_frames.h"
 
 #include <stdio.h>
@@ -166,6 +166,15 @@ static void last_y_hat(mld_poly *hat, const uint8_t *sk, const uint8_t mu[64],
     ct_wipe(rho2, sizeof rho2);
 }
 
+// c t0[7] of the signature sig into product, from the NTT of t0[7]: the last product that a
+// round computes, with its last row of hints. c is public, so the product gives t0[7].
+static void last_product(mld_poly *product, const uint8_t *sig, const mld_poly *t0_hat) {
+    mld_poly c_hat;
+    CHECK(mlds_sample_in_ball(0, &c_hat, sig) == 1);
+    mlds_poly_ntt(&c_hat);
+    mlds_poly_product(product, &c_hat, t0_hat);
+}
+
 // NTT(s1[0]), NTT(s1[6]), NTT(s2[0]), NTT(s2[7]), NTT(t0[0]) and
 // NTT(t0[7]) of sk, as the signer computes them, into hat.
 static void key_hats(mld_poly hat[6], const uint8_t *sk) {
@@ -204,8 +213,9 @@ static void test_wipes(void) {
     CHECK(held == 0);
     ct_wipe(hat, sizeof hat);
     // The same search right after the rounds, before a verifier's frame writes over the stack,
-    // and for the y of the round that passed as well: a host object's round keeps NTT(y[6]) in
-    // its state after the commitment, and the frame wipes the state.
+    // and for two values of the round that passed as well. Its state still holds c t0[7] when it
+    // ends, in every object, so this search finds a frame that does not wipe the state. The
+    // state's NTT(y[6]) is z by then, so that search finds a copy that a step left.
     uint8_t mu[64];
     uint8_t rnd[MLDSA87_RND_LEN];
     fill(mu, sizeof mu, 13, 0);
@@ -220,6 +230,8 @@ static void test_wipes(void) {
     }
     CHECK(held == 0);
     if (rounds >= 1) {
+        last_product(&hat[0], sig, &hat[5]);
+        CHECK(residue_holds_poly(&hat[0]) == 0);
         last_y_hat(&hat[0], sk, mu, rnd, rounds);
         CHECK(residue_holds_poly(&hat[0]) == 0);
     }

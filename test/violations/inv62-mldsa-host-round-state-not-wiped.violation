@@ -2,10 +2,10 @@ invariant: INV-62
 file: src/mldsa_signer.c
 catches: mldsa_signer_test_host
 reason: a host object's signer leaves the round's state on the stack
-  after the signature. The state holds NTT(y[6]) of the round that passed,
-  which the commitment keeps until the round ends (docs/decisions.md 313).
-  bin/mldsa_signer_test_host searches the stack below the rounds for two
-  of its coefficients and finds them.
+  after the signature. The state holds c t0[7], the last product that the
+  round that passed computed, and c is public, so it gives t0[7]
+  (docs/decisions.md 349). bin/mldsa_signer_test_host searches the stack
+  below the rounds for two of its coefficients and finds them.
 
 --- old
     unsigned rounds = usable == 1 ? rejection_loop(&st, sig, sk, mu, rho2) : 0;

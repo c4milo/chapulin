@@ -3585,10 +3585,12 @@ last `ROLE=server` stub, as the entry said it would.
   of Wycheproof's two signing suites. `bin/mldsa_signer_test` holds it to
   the test-only signer on 48 signatures, the roundings at every input
   and each refusal at its boundary. Its host build holds the host frame
-  to the device frame on 128 signatures and searches the stack below a
-  signature for the key's NTTs. `bin/ct_taint_test` signs with a secret
-  key under Memcheck (INV-60). `bin/pem_files_mldsa_test` holds the
-  key call to OpenSSL 3.5's files and searches the stack below it.
+  to the device frame on 128 signatures. Every build searches the stack
+  below a signature for the key's NTTs, and the stack below its rounds for
+  c t0[7] as well, which a round leaves in its state (decision 349).
+  `bin/ct_taint_test` signs with a secret key under Memcheck (INV-60).
+  `bin/pem_files_mldsa_test` holds the key call to OpenSSL 3.5's files and
+  searches the stack below it.
   `bin/diff_mldsa` holds keys and signatures to `Spec/MlDsa.lean`. The
   `mldsa_signer` harness proves that a signature leaves only after the
   verifier's verdict of 1 and that a refusal leaves sig zero, and the
@@ -3625,7 +3627,8 @@ last `ROLE=server` stub, as the entry said it would.
   The last three hold a key read with no leaf (docs/decisions.md 275).
   `inv62-mldsa-eta-sampler-branches` and `inv62-mldsa-ball-step-branches`
   fail `lint-wide-multiply`.
-  `inv62-mldsa-host-key-not-wiped`, `inv62-mldsa-host-s2-range-unchecked`,
+  `inv62-mldsa-host-key-not-wiped`, `inv62-mldsa-host-round-state-not-wiped`,
+  `inv62-mldsa-host-s2-range-unchecked`,
   `inv62-mldsa-host-t0-row-zero` and
   `inv62-mldsa-host-matrix-indices-exchanged` fail
   `bin/mldsa_signer_test_host`.

@@ -25762,6 +25762,11 @@ does nothing more.
       then cancels the factor of both terms. So z costs no transform and no multiply more, and
       the round still squeezes y once. The mutant that transformed y in place now keeps y
       untransformed for w, and `bin/mldsa_signer_test` catches it.
+    - **Amended on 2026-12-22.** The response now writes z over NTT(y[6]), so the search for it
+      no longer noticed a host frame that keeps its round state. Nightly run 51029665993
+      reported that mutant as unguarded. The search now also looks for c·t0[7], the last product
+      of the round that passed, which `mlds_round` holds in every object until the frame wipes
+      it. c is public, so that product gives t0[7].
     - **Amended on 2026-12-20.** The NEON passes now load the product of each twiddle factor
       with q^-1 from `mldsa_zetas_qinv.h`, entry 314's table, beside the factor. The rejection
       below priced the products at four to eight multiplies a pass, which was true of clang's
