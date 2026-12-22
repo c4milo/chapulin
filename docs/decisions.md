@@ -27441,10 +27441,10 @@ does nothing more.
       touches is caught: 67 by the qemu lane's `keccak`, `keccak-neon`, `mldsa-vector` and
       `arm64-hash-count` parts, 31 by the other targets, and one by `proof/prove-one.sh mldsa`.
     - **A's time on the N2.** `bench/mlkem-profile.sh` with `PROFILE_PRIMITIVE=mldsa87` times
-      the change beside commit acffab3a in one job (CI run 50453579141, part 0xd49). The median
+      the change beside commit c4882056 in one job (CI run 50453579141, part 0xd49). The median
       cycles of a call:
 
-      | call, compiler, `ch_cfg.cpu` | acffab3a | three states |
+      | call, compiler, `ch_cfg.cpu` | c4882056 | three states |
       |---|---|---|
       | keygen, gcc, 0x3067 | 508,363 | 465,788 |
       | sign, gcc, 0x3067 | 1,582,834 | 1,497,405 |
@@ -27518,7 +27518,7 @@ does nothing more.
       row put `mlk_pke_encrypt`'s at 6,496 bytes, past `STACK_BUDGET_KEX_HYBRID_AVX2`'s 5,120.
       `noinline` keeps the two rows, `mlk_dot_ek` and `mlk_pke_decrypt` in frames of their own.
       On x86-64 Linux under gcc 13.3, `bench/sram.sh` gives lower peaks than at commit
-      292d6365 for each object whose peak runs ML-KEM: a `KEX=pq` client 13,184 → 11,344
+      800d6bc2 for each object whose peak runs ML-KEM: a `KEX=pq` client 13,184 → 11,344
       bytes, a webpki client on the AVX2 path 19,112 → 15,064, and a server's encapsulation
       12,600 → 12,312.
       In the raw-mldsa and ca-mldsa clients of PROFILE=cnsa2, ML-KEM-1024's decapsulation
@@ -27537,7 +27537,7 @@ does nothing more.
       | `mlkem_poly` | ByteDecode_12 writes within 4095 | 1,137 | 115 s | 3.5 GB |
       | `mlkem` | the KEM layer passes each call its bounds | 677 | 45 s | 4.2 GB |
 
-      At commit 292d6365, whose stubs stated no bounds, `mlkem` proved 578 properties in 36 s
+      At commit 800d6bc2, whose stubs stated no bounds, `mlkem` proved 578 properties in 36 s
       at 1.8 GB, and `mlkem_1024` 578 in 53 s at 3.0 GB. `mlkem_1024` now takes 65 s and
       6.9 GB.
 
@@ -27571,13 +27571,13 @@ does nothing more.
       `MLK_HOLD` compiles to nothing under clang, as `P256_WIDE_HOLD` does.
       Without the holds, mips gcc 12.4 gives 8 `madd` in `mlk_basemul_row`. With them, gcc
       called `mlk_basemul_pair` out of line, and CI run 50402477271 counted 2.4% more
-      instructions in an rv32 key generation than at commit 8b58e1c5. The pair carries
-      `always_inline`, and riscv gcc 13.2 then writes `mlk_basemul_row` as at 8b58e1c5.
+      instructions in an rv32 key generation than at commit ff1d02f6. The pair carries
+      `always_inline`, and riscv gcc 13.2 then writes `mlk_basemul_row` as at ff1d02f6.
     - **Gain.** On x86-64 under gcc 13.3, callgrind counts, in instructions, a key generation
       334,116 → 334,092, an encapsulation 393,350 → 393,046 and a decapsulation
       440,575 → 439,974 under `ch_cfg.cpu` 0x1, and 174,505 → 174,559, 174,756 → 174,522 and
       214,155 → 213,618 under 0xf: 0.3% at most. On the Neoverse N2, profile run 50391511221
-      at commit 8b58e1c5, against run 50351198993 of decision 343, in cycles, each call over 64
+      at commit ff1d02f6, against run 50351198993 of decision 343, in cycles, each call over 64
       keys in turn:
 
       | ML-KEM-768 | gcc 16.2, 0x3067 | clang 23, 0x3067 | clang 23, 0x30e7 | mlkem-native 2.1, gcc |
@@ -27603,7 +27603,7 @@ does nothing more.
       product for each block of eight pairs, on NEON and on SSE2.
     - **The cache's frames.** The cache takes 256 bytes an entry. Encryption writes v into
       u's polynomial once its loop over u ends, which gives back 512 bytes. On x86-64 Linux
-      under gcc 13.3, `bench/sram.sh` gives these peaks against commit 9f8d6e99: a `KEX=pq`
+      under gcc 13.3, `bench/sram.sh` gives these peaks against commit 0032340b: a `KEX=pq`
       client 11,328 → 11,616 bytes, a webpki client on the AVX2 path 15,064 → 15,368, and a
       server's encapsulation 12,312 → 12,824 on the AVX2 path and 9,936 → 10,448 on the
       portable one. `lint-stack` holds each frame under its ceiling.
@@ -27623,7 +27623,7 @@ does nothing more.
       registers behind a test of whether the cache overlaps b, and on x86-64 it keeps a scalar
       loop for the overlap. `mlk_vector_mulcache_compute` takes the back edge of its loop over
       the eight blocks. Each reads an address or a loop counter.
-    - **The cache's gain.** On the M3 under `bench/insn-m3.sh`, against commit 9f8d6e99, a key
+    - **The cache's gain.** On the M3 under `bench/insn-m3.sh`, against commit 0032340b, a key
       generation takes 975,369 → 966,978 instructions and a decapsulation 1,210,338 →
       1,197,239. Under Arm's gcc 16.2 for the Cortex-M3 at -Os, the text of `mlkem.c` and
       `mlkem_poly.c` grows from 3,124 to 3,232 bytes. On x86-64 under gcc 13.3, callgrind
@@ -27632,10 +27632,10 @@ does nothing more.
       173,410 → 171,628 and 212,476 → 211,595 under 0xf. Under gcc 13.3 for arm64, counted
       under qemu-aarch64, the three take 216,547 → 215,267, 267,251 → 264,956 and 305,616 →
       303,777.
-    - **The cache's time on the N2.** `bench/mlkem-profile.sh`, with commit 5ed00b98 as its
+    - **The cache's time on the N2.** `bench/mlkem-profile.sh`, with commit 126b0f14 as its
       base in the same job (CI run 50445824014, part 0xd49), gives the median cycles of a call:
 
-      | call, `ch_cfg.cpu` | 5ed00b98 | with the cache |
+      | call, `ch_cfg.cpu` | 126b0f14 | with the cache |
       |---|---|---|
       | keygen, gcc, 0x3067 | 44,158 | 43,514 |
       | encaps, gcc, 0x3067 | 49,421 | 48,262 |
@@ -27714,7 +27714,7 @@ does nothing more.
 
       | form of the inverse | decapsulation | text |
       | --- | --- | --- |
-      | Montgomery's, each sum reduced, commit dbb4f98f | 1,249,243 | 2,512 |
+      | Montgomery's, each sum reduced, commit d7738d49 | 1,249,243 | 2,512 |
       | one pass, its loop testing the flag | 1,251,398 | 2,452 |
       | a pass for each flag, inline in the loops over the layers | 1,206,493 | 2,836 |
       | seven calls, each pass inline | 1,199,313 | 3,080 |
@@ -27762,13 +27762,13 @@ does nothing more.
       left: x86-64's two copies fall by 1, and arm64's rise by 3. Each reads len, k or a loop
       index. The Makefile's note gives each count.
     - **Gain.** On the M3, under `bench/insn-m3.sh`, a decapsulation takes 1,210,338
-      instructions where it took 1,249,243 at commit dbb4f98f, 3.1% fewer, and a key
+      instructions where it took 1,249,243 at commit d7738d49, 3.1% fewer, and a key
       generation 975,369 where it took 975,609. On x86-64 under gcc 13.3, callgrind counts a key
       generation 334,093 → 334,939, an encapsulation 393,050 → 391,934 and a decapsulation
       439,984 → 438,832 under `ch_cfg.cpu` 0x1, and 174,565 → 175,411, 174,526 → 173,410 and
       213,628 → 212,476 under 0xf. SSE2's forward NTT takes 108 instructions more for the
       twisted table's loads, and its inverse 799 fewer for the reductions it drops.
-    - **CI's counts.** Run 50432535638 counts commit 9f8d6e99 under gcc 16.2. On x86-64 under
+    - **CI's counts.** Run 50432535638 counts commit 0032340b under gcc 16.2. On x86-64 under
       0x1, a key generation rises 333,318 → 334,314, and an encapsulation and a decapsulation
       fall 0.27% and 0.24%. On arm64 under 0x1, a key generation rises 199,802 → 201,041, an
       encapsulation 251,137 → 251,395 and a decapsulation 282,424 → 282,891. NEON loads a
@@ -27832,7 +27832,7 @@ does nothing more.
     - **Gain.** Counted under qemu-aarch64, with gcc 13.3 at `-O2` and `ch_cfg.cpu` 0, the 56
       entries of one A take 1,451,530 instructions with `mld_sample_groups` and 1,316,030 with
       the step, 9.3% fewer. Keccak takes most of what is left. Profile run 50504194860 timed
-      commit 26c390f beside 480df27 on the Neoverse N2, 2,000 operations a run. In cycles a
+      commit ce099e5 beside 8b7ec73 on the Neoverse N2, 2,000 operations a run. In cycles a
       call under `ch_cfg.cpu` 0x3067:
 
       | build | keygen | sign | verify |
@@ -27898,7 +27898,7 @@ does nothing more.
     - **Branches.** Under clang 23 for arm64, `keccak_neon.c` holds 11 conditional branches
       where it held 9, and `mldsa_sign_steps.c`'s host copy 100 where it held 94. The Makefile
       reads each one. None reads a secret.
-    - **Gain.** Profile run 50510590349 measured commit 30a9d12c against afc3b712 on the N2,
+    - **Gain.** Profile run 50510590349 measured commit a93a7c2d against 25e1f5d8 on the N2,
       in cycles of an operation:
 
       | build | keygen | sign | verify |
@@ -27936,8 +27936,8 @@ does nothing more.
       A row of seven entries splits four and three, so it crosses no row (decision 198). y and
       s1 split four and three, and s2 four and four, so no entry or stream runs alone. Camilo
       ruled on 2026-12-20 to build it and to keep it only if gcc and clang both gained. Commit
-      160ef591 built it with its tests. It gave the same signatures under qemu-aarch64. Profile
-      run 50630442110 measured it against 959ca8f1 on the N2, in cycles of an operation:
+      81bf676c built it with its tests. It gave the same signatures under qemu-aarch64. Profile
+      run 50630442110 measured it against c28d02d8 on the N2, in cycles of an operation:
 
       | build | keygen | sign | verify |
       |---|---|---|---|
@@ -27961,7 +27961,7 @@ does nothing more.
       at -O2, with and without an empty asm statement that keeps each scalar rotation a ROR under
       gcc. He ruled to drop the four states for good unless both compilers gained. Profile runs
       50645588728 and 50647450825 built chapulin at -O2, through the workflow's input flags, and
-      measured each form against the three states of 729f66ae at 0x3067:
+      measured each form against the three states of f2e80289 at 0x3067:
 
       | build | keygen | sign | verify |
       |---|---|---|---|
@@ -28014,7 +28014,7 @@ does nothing more.
       435,715 under `ch_cfg.cpu` 0x1, and 174,644 → 172,394, 171,628 → 170,503 and 211,595 →
       209,345 under 0xf. A key generation and a decapsulation each run six forward transforms,
       and an encapsulation three.
-    - **What the N2 timed.** Profile run 50515130360 measured commit 449668e4 against b231a93b
+    - **What the N2 timed.** Profile run 50515130360 measured commit cf423bfa against 4fb7cbec
       on the N2, in cycles of an operation, over 100,000 operations:
 
       | build | keygen | encaps | decaps |
@@ -28050,7 +28050,7 @@ does nothing more.
 
 349. **ML-DSA-87 sums a row of A times a vector in 64 bits with one reduction for each
      coefficient, and the signer keeps NTT(y) in the place of y.** Profile run 50476282175 on the
-     Neoverse N2, at chapulin 480df27 under gcc 16.2 and `ch_cfg.cpu` 0x3067, put
+     Neoverse N2, at chapulin 8b7ec73 under gcc 16.2 and `ch_cfg.cpu` 0x3067, put
      `mld_vector_pointwise_acc` at 44,043 of a key generation's 465,568 cycles, at 178,050 of a
      signature's 1,497,477 and at 39,958 of a verification's 369,643. mldsa-native's row loop,
      `mld_polyvecl_pointwise_acc_montgomery`, took 6,670 cycles of its key generation and 9,575
@@ -28138,7 +28138,7 @@ does nothing more.
       coefficients, at 255,080 instructions for the rows of w. The new loop over a row's seven
       entries sits inside the loop over the coefficients, and gcc does not vectorize it: it
       takes 360,584. A session with the multiply bit runs the lanes.
-    - **Gain.** Profile run 50558871756 measured commit b5b737f8 against e80e7290 on the N2, in
+    - **Gain.** Profile run 50558871756 measured commit 3058a57f against f202959b on the N2, in
       cycles of an operation:
 
       | build | keygen | sign | verify |
@@ -28236,8 +28236,8 @@ does nothing more.
         `inv59-mldsa-device-row-unreduced` fails the `mldsa` proof, and
         `inv59-mldsa-verifier-adds-c-t1` Wycheproof's cases. `bin/mldsa_test` cannot catch the
         sign: its keys hold t1 = 0.
-      - **Gain.** Profile run 50681058187 measured commit 32b302e, which holds decision 353 and
-        this amendment, against 5218cbb, which holds neither, on the N2, in cycles of an
+      - **Gain.** Profile run 50681058187 measured commit b283b2e, which holds decision 353 and
+        this amendment, against 61d387f, which holds neither, on the N2, in cycles of an
         operation:
 
         | build | keygen | sign | verify |
@@ -28444,7 +28444,7 @@ does nothing more.
       from 27,184,525 to 25,918,221 instructions (-4.66%) and a key generation by 1.53%. On
       x86-64, against check run 50579039642, a signature fell from 5,058,574 to 5,006,606
       instructions under 0xf (-1.03%), on the AVX2 lanes, and by 4.32% under 0x1.
-    - **Cycles.** Profile run 50586689218 timed this change against a8a2d158 on one N2. A
+    - **Cycles.** Profile run 50586689218 timed this change against 436d5f95 on one N2. A
       signature at 0x3067 went from 1,231,402 to 1,220,788 cycles under gcc (-0.9%) and from
       1,183,845 to 1,173,480 under clang (-0.9%), and ran 11,958 and 15,480 fewer
       instructions. At 0x30e7 it fell by 0.9% under gcc and 0.8% under clang. Key generation
@@ -28505,7 +28505,7 @@ does nothing more.
       Three `.violation` mutants: the center's bound one too high, the freeze that leaves a
       negative lane, and the product's two calls on arm64. Each was caught under
       `test/aes-runtime-qemu.sh mldsa-vector`.
-    - **Cycles.** Profile run 50655197771 timed this change against 9c04f80f on one N2, with
+    - **Cycles.** Profile run 50655197771 timed this change against 6cb3b5fc on one N2, with
       chapulin at the library's -O2. A signature at 0x3067 went from 1,234,862 to 1,203,282
       cycles under gcc (-2.6%) and from 1,186,070 to 1,149,891 under clang (-3.1%). At 0x30e7
       it fell by 2.6% under gcc and 2.8% under clang. Key generation fell by 0.6% under both,
@@ -28574,8 +28574,8 @@ does nothing more.
       the bound. A case outside the bound runs the forward NTT alone. Decision 349's amendment
       lists the mutants of the negation and of a device row's reduction.
       `inv59-mldsa-invntt-unreduced` removed the line this change removes, and goes.
-    - **Cycles.** Profile run 50673832064 measured commit b559dc9, with the subtraction's third
-      reduction, against 5218cbb on the N2. A signature fell from 1,203,279 to 1,173,900
+    - **Cycles.** Profile run 50673832064 measured commit 68007c3, with the subtraction's third
+      reduction, against 61d387f on the N2. A signature fell from 1,203,279 to 1,173,900
       cycles under gcc 16.2 and 0x3067 (−2.4%), and from 1,150,429 to 1,129,396 under clang 23
       (−1.8%). With 0x30e7 it fell 2.6% under gcc and 1.7% under clang. A verification moved
       within 0.4% under both. Run 50681058187 measured this decision with decision 349's
@@ -28637,7 +28637,7 @@ does nothing more.
       `mld_row` out of line and kept `mlds_matrix_row_sum` out of `mlds_matrix_row`, and CI run
       50696097683 counted up to 333 more instructions in each ML-DSA-87 call on x86-64. Under
       gcc 13.3 under callgrind, key generation and verification now run the counts of commit
-      9509efa under 0x1 and 0xf, and a signature 174 and 7,541 fewer.
+      a136ad7 under 0x1 and 0xf, and a signature 174 and 7,541 fewer.
     - **Frames.** At -O2 for arm64, `challenge` holds 14,816 bytes under clang 23, where it
       held 14,832, and keeps 14,896 under gcc 13.3. `keygen` in `mldsa_signer.c` grows by the room of three entries: from
       14,816 to 16,864 bytes under clang, and from 14,832 to 16,880 under gcc. The room leaves
@@ -28651,7 +28651,7 @@ does nothing more.
       entries about 10 of one state. From the figures above, that is about 4,700 fewer cycles
       under gcc each time a call samples A: 0.8% of a signature, which samples A twice, and
       1.6% of a verification. This is an estimate from those figures, not a measurement.
-    - **Cycles.** Profile run 50696095261 measured commit c2b25df1 against 9509efaa in one job on
+    - **Cycles.** Profile run 50696095261 measured commit e86c8e1c against a136ad7a in one job on
       the N2. The median cycles of a call:
 
       | build | keygen | sign | verify |
@@ -28665,9 +28665,9 @@ does nothing more.
       lone entry runs on `sha3_hw.c`, one state on the SHA-3 instructions, which decision 240
       found slower on the N2. So six fewer lone entries save more there. The fold of the x86-64
       loops, described above, came after this run. On arm64 it computes the same counts and
-      places as c2b25df1.
-    - **Instructions.** CI run 50706754924 counted commit 77b0f8b0 under gcc 16.2, against the
-      counts of 9509efaa. On x86-64, key generation and verification keep their counts under
+      places as e86c8e1c.
+    - **Instructions.** CI run 50706754924 counted commit f43799ac under gcc 16.2, against the
+      counts of a136ad7a. On x86-64, key generation and verification keep their counts under
       every value. A signature runs 291 fewer instructions under 0xf and 0xc0f. Under 0x1 and
       0x7 it runs 22 more of 40,367,684, on a path whose source did not change: gcc lays out
       `expand_matrix` again when its other arm changes. The arm64 gate counts sessions without
@@ -28681,7 +28681,7 @@ does nothing more.
     - **Branches.** Under clang 23 for arm64, `mldsa_neon.c` holds 13 conditional branches where
       it held 12, and `mldsa_sign_steps.c`'s host copy 93 where it held 100. The Makefile reads
       each one. Each reads a count or an index of the public A, a bit of cpu or a verdict. The
-      first form held the host copy at 95. Commit 77b0f8b0's step by a whole group took
+      first form held the host copy at 95. Commit f43799ac's step by a whole group took
       `mlds_expand` from 10 to 8: one test for the end of a row in place of two tests of the
       group's count.
     - **What holds it.** `bin/keccak_neon_equiv_test` holds `mld_sample_ntt_neon` to
@@ -28759,7 +28759,7 @@ does nothing more.
         alone. CAUGHT by `bin/mldsa_runtime_test`'s counts.
       - `inv67-mldsa-round-neon-hint-bits-exchanged`, re-anchored on the one table the hints
         and UseHint now read. CAUGHT.
-    - **Figures.** Profile run 50725961548 timed commit 1e9e6258 against 4b039452 on the
+    - **Figures.** Profile run 50725961548 timed commit d300f012 against 2ad54a07 on the
       Neoverse N2. A verification fell 0.7% under gcc 16.2, from 281,630 to 279,593 cycles at
       0x3067 and from 281,241 to 279,131 at 0x30e7. Under clang 23 it fell 1.2% and 1.0%, from
       279,009 to 275,746 and from 307,190 to 304,062. A signature fell 0.1% under gcc and 0.4%
@@ -28827,7 +28827,7 @@ does nothing more.
         by the sweep of the low check alone: one value differs, r = q - (gamma2 - beta).
       - `inv67-mldsa-round-neon-high-bits-wrap-bound`: takes r = 31 gamma2 as the case
         r - r0 = q - 1. CAUGHT.
-    - **Figures.** Profile run 50743975653 timed commit 8f40c1f1 against bcb19860 on the
+    - **Figures.** Profile run 50743975653 timed commit 826f11ab against 14322db3 on the
       Neoverse N2. Under gcc 16.2 a signature fell 2.2%, from 1,140,985 to 1,116,442 cycles at
       0x3067, and 2.3% at 0x30e7, from 1,112,538 to 1,086,667. A verification fell 1.4%, from
       279,436 to 275,443 and from 279,168 to 275,242. Under clang 23 a signature fell 0.8% and
@@ -28927,7 +28927,7 @@ does nothing more.
         `keccak` part, by the search of the stack.
       - `inv17-mlkem-noise-neon-keeps-inputs`: it wipes the streams alone. CAUGHT by the
         `keccak` part, which finds the seed.
-    - **Figures.** Profile run 50811166297 timed commit 0d8f6fe2 against 7298db79 on the
+    - **Figures.** Profile run 50811166297 timed commit ecc3f92d against 5fc3ee6a on the
       Neoverse N2. At 0x30e7, under the SHA-3 bit, gcc 16.2 took key generation from 43,564 to
       42,344 cycles (-2.8%), encapsulation from 47,845 to 46,600 (-2.6%) and decapsulation from
       55,249 to 53,951 (-2.3%). clang 23 took them from 53,467 to 47,784 (-10.6%), 58,622 to
@@ -28998,8 +28998,8 @@ does nothing more.
         CAUGHT by the `keccak-neon` part, by a two-state stream.
       - `inv69-keccak-neon-chi-neighbours-exchanged`, re-anchored on `kn_bic_xor`. CAUGHT by the
         `keccak-neon` part.
-    - **Figures.** Profile runs 50827517922 and 50827532676 timed commit 305d7940 against
-      0d8f6fe2 on the Neoverse N2. Under gcc 16.2 at 0x3067, ML-KEM-768's key generation fell
+    - **Figures.** Profile runs 50827517922 and 50827532676 timed commit 5f61aa73 against
+      ecc3f92d on the Neoverse N2. Under gcc 16.2 at 0x3067, ML-KEM-768's key generation fell
       from 43,847 to 42,320 cycles (-3.5%), its encapsulation from 48,111 to 46,534 (-3.3%) and
       its decapsulation from 55,472 to 53,882 (-2.9%). At 0x30e7, where the secret streams run
       the form too, they fell 4.6%, 4.1% and 3.7%, and under clang 23 2.0% to 2.8%. ML-DSA-87's
@@ -29101,8 +29101,8 @@ does nothing more.
         by the `keccak-neon` part, by the counts under 0x2001.
       - `inv69-keccak-neon-sve2-even-chi-on-bcax`: the even lanes of chi take SVE2's BCAX. CAUGHT
         by `test/mlkem-builds.sh`, by the count.
-    - **Figures.** Profile runs 50843692426 and 50843696847 timed commit 6eb67135 against
-      a5b79b3a on the Neoverse N2. Under gcc 16.2 at 0x3067, ML-KEM-768's key generation fell
+    - **Figures.** Profile runs 50843692426 and 50843696847 timed commit cf4abf31 against
+      c797cce7 on the Neoverse N2. Under gcc 16.2 at 0x3067, ML-KEM-768's key generation fell
       from 42,317 to 40,515 cycles (-4.3%), its encapsulation from 46,489 to 44,792 (-3.7%) and
       its decapsulation from 53,861 to 52,179 (-3.1%). Under clang 23 they fell 2.3%, 2.3% and
       2.0%. ML-DSA-87's key generation fell 5.0% under gcc, from 363,062 to 345,010 cycles, and
@@ -29213,8 +29213,8 @@ does nothing more.
       - `bin/mldsa_signer_test` passes on either quotient rounded down and on the twisted value 2
         off, since each value stays congruent modulo q. So the two checks above are the ones
         that hold the bound.
-    - **Cycles on the Neoverse N2.** Profile run 50908820154 timed commit c98ab208 against
-      aca69a3d, the tree before the experiment. Under gcc 16.2 a signature fell 2.4%, from
+    - **Cycles on the Neoverse N2.** Profile run 50908820154 timed commit 52e4545e against
+      1f9f571a, the tree before the experiment. Under gcc 16.2 a signature fell 2.4%, from
       1,047,395 to 1,021,980 cycles at 0x3067, and 2.6% at 0x30e7, from 1,046,458 to 1,019,240.
       A verification fell 1.4%, from 258,076 to 254,386 and from 257,999 to 254,300, and a key
       generation 0.7%, from 344,687 to 342,335 and from 343,387 to 340,913. Under clang 23 a

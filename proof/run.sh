@@ -831,7 +831,7 @@ launch fast full sha3_round 26 "keccak_f1600_plain.0:25,keccak_rounds_inverted.0
 # mode. Measured on 2026-12-19 on x86-64 Linux, as the slow lines above:
 # the invntt halves 836 properties each, 96 s at 2.8 GB and 98 s at
 # 2.9 GB, and mlkem 707, 50 s, 4.8 GB. On 2026-12-18 mlkem took 677, 45 s
-# and 4.2 GB, and the 578 of commit 292d6365 36 s and 1.8 GB. The stubs'
+# and 4.2 GB, and the 578 of commit 800d6bc2 36 s and 1.8 GB. The stubs'
 # bounds at a free index cost that memory, and each transform's domain at
 # each call 0.6 GB more (docs/decisions.md 344 and 345). With the stub of
 # b's cache mlkem proves 768 properties in 45 s at 5.0 GB. The weight is the
@@ -842,7 +842,7 @@ launch fast:6 full mlkem 385 "fill_nondet.0:2401,ct_wipe.0:1537,ct_memeq.0:1089,
 # slow lines above: mlkem_poly 1,015 properties, 130 s, 3.5 GB; mlkem_poly_1024 1,201,
 # 209 s, 3.6 GB; mlkem_poly_two_ranks 1,499, 138 s, 4.0 GB; mlkem_sums_reduce 850, 207 s,
 # 1.8 GB; mlkem_sample_bound 921, 4 s, 0.1 GB (docs/decisions.md 345). The mlkem_poly
-# of commit 292d6365, 1,088 properties, took 93 s and 3.4 GB. mlkem_mulcache, with
+# of commit 800d6bc2, 1,088 properties, took 93 s and 3.4 GB. mlkem_mulcache, with
 # --conversion-check, proved 973 properties in 135 s at 0.6 GB (docs/decisions.md 344).
 launch fast:4 full mlkem_poly 260 "mlk_sample_stream.0:65,mlk_sample_groups.0:9,fill_nondet.0:1537,ct_wipe.0:225" src/ct.c proof/ct_wipe_stub.c
 launch fast full mlkem_sums_reduce 260 ""
@@ -860,7 +860,7 @@ launch fast full mlkem_sample_bound 260 ""
 # mlkem_1024 560 properties, 148 s, 2.7 GB; mlkem_poly 1083 properties,
 # 310 s, 3.9 GB; mlkem_poly_1024 1269 properties, 263 s, 4.3 GB. On
 # 2026-12-19 on x86-64 Linux, as the slow lines above: mlkem_1024 707
-# properties, 66 s, 7.6 GB, where the 578 of commit 292d6365 took 53 s
+# properties, 66 s, 7.6 GB, where the 578 of commit 800d6bc2 took 53 s
 # and 3.0 GB. With the stub of b's cache: 768, 65 s, 8.0 GB. Each weight is
 # its peak.
 launch fast:8 full mlkem_1024 385 "fill_nondet.0:3169,ct_wipe.0:2049,ct_memeq.0:1569,mlk_modulus_check.0:513,mlk_matvec_row.0:5,mlk_dot_ek.0:5,mlk_pke_keygen.0:5,mlk_pke_keygen.1:5,mlk_pke_encrypt.0:5,mlk_pke_encrypt.1:5,mlk_pke_decrypt.0:5" src/ct.c proof/ct_wipe_stub.c -DCH_MLKEM_1024
