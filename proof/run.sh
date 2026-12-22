@@ -4541,13 +4541,25 @@ launch fast full rsa_mont_power_value 132 "power_of_two_mod.1:2" -DCH_CPU_RUNTIM
 #   rsa_ifma_sign_wipe_webpki      725 properties,   7 s, 147 MB, 148 MB
 # rsa_ifma_sign_power_webpki takes the slow tier for its memory, as
 # rsa_ifma_public_webpki does.
+# rsa_ifma_sign_power runs with --max-field-sensitivity-array-size 0. By
+# default cbmc tracks an array of up to 64 elements element by element.
+# Without that tracking the line's cover run peaks 2 GiB lower, which the
+# nightly runner needs (proof/reach-floors.txt). The flag changes how cbmc
+# encodes an array and nothing the line proves. Measured on 2026-12-21
+# through proof/prove-one.sh on one ubuntu 24.04 amd64 machine (cbmc
+# 6.11.0, kissat 4.0.4), beside another cbmc run each time: 1603
+# properties in 434 s at 5.0 GB resident without the flag, and in 317 s at
+# 2.0 GB with it. The harness then took the multiply contract without an
+# assumption (proof/rsa_mont64_stubs.h), and the line took 292 s at 2.0 GB.
+# rsa_ifma_sign_power_webpki, which compiles the same harness file, took
+# 523 s at 7.1 GB there without the flag.
 launch fast full rsa_ifma_sign_pair 33 "" -DCH_CPU_RUNTIME -DCH_RSA_IFMA_MODEL -Itest
 launch fast full rsa_ifma_sign_pair_webpki 41 "" -DCH_CPU_RUNTIME -DCH_RSA_IFMA_MODEL -Itest
 launch fast full rsa_ifma_sign_select 33 "" -DCH_CPU_RUNTIME -DCH_RSA_IFMA_MODEL -Itest
 launch fast full rsa_ifma_sign_select_webpki 41 "" -DCH_CPU_RUNTIME -DCH_RSA_IFMA_MODEL -Itest
 launch fast:3 full rsa_ifma_sign_setup 49 "ct_wipe.0:209" proof/ct_wipe_stub.c -DCH_CPU_RUNTIME -DCH_RSA_IFMA_MODEL -Itest
 launch fast:5 full rsa_ifma_sign_setup_webpki 53 "ct_wipe.0:273" proof/ct_wipe_stub.c -DCH_CPU_RUNTIME -DCH_RSA_IFMA_MODEL -Itest
-launch fast:5 full rsa_ifma_sign_power 33 "ct_wipe.0:5185" proof/ct_wipe_stub.c -DCH_CPU_RUNTIME -DCH_RSA_IFMA_MODEL -Itest
+launch fast:5 full rsa_ifma_sign_power 33 "ct_wipe.0:5185" --max-field-sensitivity-array-size 0 proof/ct_wipe_stub.c -DCH_CPU_RUNTIME -DCH_RSA_IFMA_MODEL -Itest
 launch slow:7 full rsa_ifma_sign_power_webpki 41 "ct_wipe.0:6465" proof/ct_wipe_stub.c -DCH_CPU_RUNTIME -DCH_RSA_IFMA_MODEL -Itest
 launch fast full rsa_ifma_sign_wipe 2 "ct_wipe.0:15361" proof/ct_wipe_stub.c -DCH_CPU_RUNTIME -DCH_RSA_IFMA_MODEL -Itest
 launch fast full rsa_ifma_sign_wipe_webpki 2 "ct_wipe.0:20481" proof/ct_wipe_stub.c -DCH_CPU_RUNTIME -DCH_RSA_IFMA_MODEL -Itest

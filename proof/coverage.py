@@ -593,10 +593,13 @@ REACH_BUDGET_S = 1800
 
 # Each cover run gets the address-space cap run.sh gives a lone proof: the
 # memory available when the check starts, in whole GiB, less one. On the
-# nightly runner that is 13 GiB, since run.sh's prove-slow log there names
-# an 8 GB budget, the available 14 GiB less 6. The largest sliced cover
-# runs, the x25519 harnesses', peak at 4.9 GB resident and 6.0 GB of
-# address space in an ubuntu 24.04 amd64 container.
+# nightly runner that was 13 GiB, since run.sh's prove-slow log there named
+# an 8 GB budget, the available 14 GiB less 6. From 2026-12-18 it is 12 GiB:
+# run 50023424158 on runner image 20261129.15 printed 13, and run
+# 50266664376 on image 20261214.36 printed 12. The sliced cover runs of the
+# x25519 harnesses peak at 4.9 GB resident and 6.0 GB of address space in an
+# ubuntu 24.04 amd64 container, and rsa_ifma_sign_power's peaks at 7.45 GiB
+# of address space there (proof/reach-floors.txt).
 #
 # A 12 GB cap was tried after the 2026-09-02 runner death, and 0ab9862
 # dropped it: under it cbmc printed "Solver ran out of memory" and then

@@ -60,11 +60,25 @@
 ct_u128 nondet_u128(void);
 uint64_t nondet_u64(void);
 
+// The contract has two forms, and both return the same set of values:
+// every value at or below MUL128_MAX, and no other. The first form assumes
+// the bound. A harness that defines RSA_MONT64_STUB_WITHOUT_ASSUMPTION gets
+// the second form, which returns MUL128_MAX in place of a larger value.
+// A cover run conjoins every assumption before a location into that
+// location's goal, so its formula grows with the number of assumptions
+// times the number of locations. rsa_ifma_sign_power makes about 7,500
+// products and takes the second form (proof/reach-floors.txt).
 static ct_u128 stub_mul128(uint64_t a, uint64_t b) {
     (void)a;
     (void)b;
     ct_u128 product = nondet_u128();
+#ifdef RSA_MONT64_STUB_WITHOUT_ASSUMPTION
+    if (product > MUL128_MAX) {
+        product = MUL128_MAX;
+    }
+#else
     __CPROVER_assume(product <= MUL128_MAX);
+#endif
     return product;
 }
 

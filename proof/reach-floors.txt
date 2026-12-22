@@ -409,22 +409,31 @@ rsa_ifma_public_5 199
 rsa_ifma_public_webpki 204
 rsa_ifma_sign_pair 142
 rsa_ifma_sign_pair_webpki 136
-# rsa_ifma_sign_power carries its own budget, 3600 s, as pem does. Its
-# nightly cover runs took 994 s and 1505 s (runs 39014749963 and
-# 39059024456), and then passed 1800 s twice (runs 39075335784 and
-# 39109704185). Under a 3000 s budget on 2026-10-18, it took 1496 s on an
-# AMD EPYC 9V74 runner, and 1857 s and 1874 s on two AMD EPYC 7763
-# runners (run 39117500983). Each run reached 261 of 495 locations, and
-# held 11.0 GiB resident at its peak, under the 13 GiB cap. In nightly
-# run 39127791858 on a scratch branch, it took 1648 s and reached 261
-# again.
+# Until 2026-12-21 the cover run of rsa_ifma_sign_power reached 261
+# locations and held 11.0 GiB resident, under a 13 GiB address-space cap.
+# Runner image 20261214.36 leaves less memory, so the cap there is 12 GiB
+# (reach_memory_cap in proof/coverage.py). Under it the run was out of
+# memory on four nightlies in a row, from 2026-12-18 to 2026-12-21: runs
+# 50266664376, 50468838093, 50606533456 and 50780408569. On CaDiCaL it
+# ran out of memory under a 12 GiB cap too, in an ubuntu 24.04 amd64
+# container.
 #
-# This harness's own runs span 994 s to 1874 s, 1.89 times. Over 19 cover
-# runs of 60 s or more, the part-3 runner of run 39127791858 was a median
-# 1.42 times slower than that of run 39109704185, and at most 1.86 times.
-# With a floor, a run that passes its budget fails the nightly. So the
-# budget is 3600 s, 1.92 times the slowest run. At 1.86 times, 1874 s
-# becomes 3486 s, which is under it.
+# Two changes made the run smaller. The harness takes the form of the
+# multiply contract that assumes nothing (proof/rsa_mont64_stubs.h), and
+# its launch line passes --max-field-sensitivity-array-size 0
+# (proof/run.sh). No location is lost. The contract adds one, where it
+# returns its bound. In that container, on MiniSat under a 12 GiB cap:
+#
+#   the flag alone       no count in 20 minutes, 10.54 GiB when stopped
+#   the contract alone   262 of 514 in 349 s, 9.50 GiB
+#   both                 262 of 514 in 314 s, 7.45 GiB
+#
+# The sizes are peaks of address space, which is what the cap limits.
+#
+# The budget is 3600 s. Before the two changes the run took 994 s to
+# 1874 s on the runner, and passed 1800 s twice (runs 39075335784 and
+# 39109704185). With a floor, a run that passes its budget fails the
+# nightly.
 rsa_ifma_sign_power 261 budget=3600
 rsa_ifma_sign_select 79
 rsa_ifma_sign_select_webpki 78

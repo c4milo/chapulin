@@ -22,6 +22,9 @@
 // every exponentiation to rsa_sign64.c's window, over every shape of prime,
 // base and exponent it tries.
 #define RSA_IFMA_STUB_EVERY_LANE_OPERATION 1
+// The multiply contract without its assumption, for the size of the cover
+// run's formula (proof/rsa_mont64_stubs.h).
+#define RSA_MONT64_STUB_WITHOUT_ASSUMPTION 1
 #include "rsa_ifma_stubs.h"
 
 #include "rsa_ifma_sign_stubs.h"
