@@ -431,12 +431,15 @@ rsa_ifma_sign_pair_webpki 136
 #   both                 262 of 514 in 314 s, 7.45 GiB
 #
 # The sizes are peaks of address space, which is what the cap limits.
+# Nightly run 50932391726 of 2026-12-22, on the branch with both changes,
+# measured the run on runner image 20261214.36.1 under the 12 GiB cap: it
+# reached 262 of 514 in 217 s. The floor is that count.
 #
 # The budget is 3600 s. Before the two changes the run took 994 s to
 # 1874 s on the runner, and passed 1800 s twice (runs 39075335784 and
 # 39109704185). With a floor, a run that passes its budget fails the
 # nightly.
-rsa_ifma_sign_power 261 budget=3600
+rsa_ifma_sign_power 262 budget=3600
 rsa_ifma_sign_select 79
 rsa_ifma_sign_select_webpki 78
 rsa_ifma_sign_setup 125
