@@ -473,7 +473,7 @@ REACH_OBJECT_LIMIT_TEXT = "too many addressed objects"
 
 def floor_lines():
     """(harness, floor, budget, solver, object_bits) for every line of
-    reach-floors.txt. floor is the count of locations the harness must
+    minimum-reach.txt. floor is the count of locations the harness must
     reach, so code that the harness never enters can grow its goto model
     and fail nothing (https://github.com/c4milo/chapulin/issues/197).
     budget is the cover run's own wall-clock limit in
@@ -483,7 +483,7 @@ def floor_lines():
     REACH_SOLVERS, or None when the line carries none and cbmc's default
     solver applies. object_bits is the cover run's --object-bits, from an
     optional object_bits=N field, or None when the line carries none."""
-    path = ROOT / "proof" / "reach-floors.txt"
+    path = ROOT / "proof" / "minimum-reach.txt"
     if not path.exists():
         return []
     entries = []
@@ -505,13 +505,13 @@ def floor_lines():
                   and int(value) > REACH_DEFAULT_OBJECT_BITS):
                 object_bits = int(value)
             else:
-                sys.exit(f"proof-coverage: reach-floors.txt gives {name} the field "
+                sys.exit(f"proof-coverage: minimum-reach.txt gives {name} the field "
                          f"{field!r}; a line is name, reached count and the "
                          f"optional fields budget=SECONDS, solver={'|'.join(REACH_SOLVERS)} and "
                          f"object_bits=N, with N above cbmc's default of "
                          f"{REACH_DEFAULT_OBJECT_BITS}")
         if not reached.isdigit():
-            sys.exit(f"proof-coverage: reach-floors.txt gives {name} the floor "
+            sys.exit(f"proof-coverage: minimum-reach.txt gives {name} the floor "
                      f"{reached!r}; a floor is the whole count of locations "
                      f"the harness reaches")
         entries.append((name, int(reached), budget, solver, object_bits))
@@ -542,10 +542,10 @@ def reach_object_bits():
 
 
 def reach_not_gated():
-    """The harnesses reach-floors.txt lists as carrying no floor: cover
+    """The harnesses minimum-reach.txt lists as carrying no floor: cover
     does not converge on them, so the nightly does not run them. The list
     is the indented comment block under the file's "No floor" heading."""
-    path = ROOT / "proof" / "reach-floors.txt"
+    path = ROOT / "proof" / "minimum-reach.txt"
     names = set()
     if not path.exists():
         return names
@@ -573,7 +573,7 @@ def reach_not_gated():
 #
 # So the budget carries margin over the swing, not over the median: 1800 s
 # is about 6x what hello_build takes on the runner when it converges. The
-# other half of the fix is in reach-floors.txt, which now names the three
+# other half of the fix is in minimum-reach.txt, which now names the three
 # mlkem cover runs that return no verdict at this budget either, so raising
 # the number does not double what they spend.
 #
@@ -582,7 +582,7 @@ def reach_not_gated():
 # budget still cannot serve both a 310 s harness and pem's 1665 s. Both are
 # https://github.com/c4milo/chapulin/issues/163. The second half has its
 # answer: a floor line may carry budget=SECONDS, and that harness's cover
-# run gets that limit instead of this one (reach-floors.txt says which,
+# run gets that limit instead of this one (minimum-reach.txt says which,
 # and why). The first half, the formula's memory, was the cover command
 # leaving out --slice-formula (reach_command says why it is there now). In
 # an ubuntu 24.04 amd64 container with the pinned cbmc, hello_build's
@@ -599,7 +599,7 @@ REACH_BUDGET_S = 1800
 # 50266664376 on image 20261214.36 printed 12. The sliced cover runs of the
 # x25519 harnesses peak at 4.9 GB resident and 6.0 GB of address space in an
 # ubuntu 24.04 amd64 container, and rsa_ifma_sign_power's peaks at 7.45 GiB
-# of address space there (proof/reach-floors.txt).
+# of address space there (proof/minimum-reach.txt).
 #
 # A 12 GB cap was tried after the 2026-09-02 runner death, and 0ab9862
 # dropped it: under it cbmc printed "Solver ran out of memory" and then
@@ -669,7 +669,7 @@ def reach_command(name, runs, shared_defines, solver=None, object_bits=None):
     if object_bits is not None:
         if "--object-bits" in defines:
             sys.exit(f"proof-coverage: {name}'s launch line passes --object-bits, "
-                     "and its line in reach-floors.txt names object_bits too; "
+                     "and its line in minimum-reach.txt names object_bits too; "
                      "keep the launch line's")
         cmd += ["--object-bits", str(object_bits)]
     return cmd
@@ -741,12 +741,12 @@ def reach_failure(stderr, returncode, covered):
 def failure_cell(name, cause, returncode, runs, object_bits, cap):
     """The reach table's cell for a cover run of name that gave no
     number, for a cause from reach_failure. object_bits is the field of
-    the harness's line in reach-floors.txt, or None. cap is the cover
+    the harness's line in minimum-reach.txt, or None. cap is the cover
     run's address-space cap in bytes, or None (reach_memory_cap).
 
     For the object limit, the cell names the --object-bits of the cover
     run and the place that sets a larger value: the launch line when it
-    passes the flag, else the harness's line in reach-floors.txt
+    passes the flag, else the harness's line in minimum-reach.txt
     (reach_command)."""
     if cause == "memory":
         if cap is None:
@@ -760,10 +760,10 @@ def failure_cell(name, cause, returncode, runs, object_bits, cap):
                     "raise --object-bits on its launch line in proof/run.sh")
         if object_bits is not None:
             return (f"too many addressed objects at --object-bits {object_bits}; "
-                    "raise object_bits on its line in proof/reach-floors.txt")
+                    "raise object_bits on its line in proof/minimum-reach.txt")
         return (f"too many addressed objects at --object-bits "
                 f"{REACH_DEFAULT_OBJECT_BITS}; add object_bits=N to its line in "
-                "proof/reach-floors.txt")
+                "proof/minimum-reach.txt")
     if cause == "signal":
         try:
             return f"killed by {signal.Signals(-returncode).name}"
@@ -834,7 +834,7 @@ def reach_table(runs, names, only=frozenset(), shard=None):
     for name in names:
         if name in not_gated and name not in only:
             out.append(f"| `{name}` | no floor: cover does not converge "
-                       "(proof/reach-floors.txt) |")
+                       "(proof/minimum-reach.txt) |")
             print(f"proof-reach: {name} carries no floor, skipped", flush=True)
             continue
         cmd = reach_command(name, runs, shared_defines, solvers.get(name),

@@ -3311,7 +3311,7 @@ launch fast full quic_step_ca 5 "fill_nondet.0:45,ct_wipe.0:849" -DCH_TRANSPORT_
 # on 2026-10-20 at a load average near 106: 973 properties, 138 s, 1.34 GB.
 # That harness kept cookie_key in scratch, which holds zeros alone, so
 # keys_ok refused every path. The properties held over the refusal alone,
-# and proof-reach read 27.6% (proof/reach-floors.txt). The figures below
+# and proof-reach read 27.6% (proof/minimum-reach.txt). The figures below
 # are from ubuntu-24.04 runners on 2026-10-21 (PROVE_ONLY=srv_accept
 # PROVE_NO_CACHE=1 /usr/bin/time -v bash proof/run.sh fast). The harness
 # before keys_ok, at e1db679b: 943 properties, 18 s, 1.42 GB. With two
@@ -4544,7 +4544,7 @@ launch fast full rsa_mont_power_value 132 "power_of_two_mod.1:2" -DCH_CPU_RUNTIM
 # rsa_ifma_sign_power runs with --max-field-sensitivity-array-size 0. By
 # default cbmc tracks an array of up to 64 elements element by element.
 # Without that tracking the line's cover run peaks 2 GiB lower, which the
-# nightly runner needs (proof/reach-floors.txt). The flag changes how cbmc
+# nightly runner needs (proof/minimum-reach.txt). The flag changes how cbmc
 # encodes an array and nothing the line proves. Measured on 2026-12-21
 # through proof/prove-one.sh on one ubuntu 24.04 amd64 machine (cbmc
 # 6.11.0, kissat 4.0.4), beside another cbmc run each time: 1603

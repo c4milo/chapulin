@@ -12709,7 +12709,7 @@ does nothing more.
     210 s at 0.11 GB, `writable_len_suite` 169 in 45 s and
     `writable_len_suite_any` 78 in under a second. Their cover runs read
     83.0%, 87.4% and 47.7% for the last three, each above its floor, and
-    `proof/reach-floors.txt` now holds those numbers.
+    `proof/minimum-reach.txt` now holds those numbers.
 
     Rejected:
 

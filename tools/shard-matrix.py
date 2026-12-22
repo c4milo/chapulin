@@ -386,7 +386,7 @@ class Case:
     returncode None stands for a run that its budget stops. floored gives
     the harness a floor of 50 reached locations, and number says that the
     run gives a number. flags are the launch line's flags, and floor_bits and budget
-    are the fields of the harness's line in reach-floors.txt."""
+    are the fields of the harness's line in minimum-reach.txt."""
 
     def __init__(self, name, stderr, cell, *, returncode=6, stdout="",
                  floored=True, number=False, flags=(), floor_bits=None,
@@ -451,10 +451,10 @@ LABEL_CASES = [
         "Ignoring block 22 location 832 product_group (missing source location)",
         OBJECT_LIMIT.format(256, 8)],
          "too many addressed objects at --object-bits 8; add object_bits=N to "
-         "its line in proof/reach-floors.txt"),
+         "its line in proof/minimum-reach.txt"),
     Case("objects_floor_bits", [OBJECT_LIMIT.format(1024, 10)],
          "too many addressed objects at --object-bits 10; raise object_bits "
-         "on its line in proof/reach-floors.txt", floor_bits=10),
+         "on its line in proof/minimum-reach.txt", floor_bits=10),
     Case("objects_launch_bits", [OBJECT_LIMIT.format(512, 9)],
          "too many addressed objects at --object-bits 9; raise --object-bits "
          "on its launch line in proof/run.sh", flags=("--object-bits", "9")),

@@ -638,7 +638,7 @@ implementation.
   Retry tag.
 - A CBMC harness per new file, each measured under `proof/run.sh`'s flags
   before its launch line lands, and each recorded in
-  `proof/reach-floors.txt` if it does not converge.
+  `proof/minimum-reach.txt` if it does not converge.
 - The sequence differential against the Lean oracle, the way
   `quic_step.[ch]` is checked.
 - Interop. On 2026-09-23 colibri's `tools/quic_aioquic.sh` ran colibri's

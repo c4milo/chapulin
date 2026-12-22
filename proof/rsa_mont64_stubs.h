@@ -67,7 +67,7 @@ uint64_t nondet_u64(void);
 // A cover run conjoins every assumption before a location into that
 // location's goal, so its formula grows with the number of assumptions
 // times the number of locations. rsa_ifma_sign_power makes about 7,500
-// products and takes the second form (proof/reach-floors.txt).
+// products and takes the second form (proof/minimum-reach.txt).
 static ct_u128 stub_mul128(uint64_t a, uint64_t b) {
     (void)a;
     (void)b;

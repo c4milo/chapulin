@@ -1,6 +1,8 @@
-# Reachability floors: the count of program locations each harness reaches
-# at its configured bound, measured by `cbmc --cover location` under the
-# same --unwind, --unwindset and -D flags its launch line proves under.
+# The minimum reach of each proof harness: the fewest program locations it
+# must reach at its configured bound. This file and proof/coverage.py call
+# that number the harness's floor. `cbmc --cover location` measures the
+# reach, under the same --unwind, --unwindset and -D flags the harness's
+# launch line proves under.
 # A harness fails when it reaches fewer locations than its floor. Code
 # that the harness never enters adds locations to its goto model and
 # lowers its share, but leaves the count as it was, so it fails nothing.
