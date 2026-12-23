@@ -4599,7 +4599,9 @@ last `ROLE=server` stub, as the entry said it would.
   each pin the box depends on, the value it was written for, and the
   text the box holds for that value. A compiler that a pin selects
   without naming it, as `XCODE_VERSION` selects Apple clang 21 and
-  `RV32_TC_VERSION` selects gcc 16.2, stands beside its pin.
+  `RV32_TC_VERSION` selects gcc 16.2, stands beside its pin. CI tests no
+  build of Apple clang since 2026-12-23, when its macos job went: a person
+  tests it on a Mac, and the box says so.
   `UNPINNED_COMPILER_TEXT` holds a compiler that no pin holds. It is
   empty since `GCC_DEB_VERSION` and `MIPS_TC_VERSION` pin the host gcc
   and the mips gcc
@@ -8889,8 +8891,8 @@ last `ROLE=server` stub, as the entry said it would.
   AES-NI, PCLMULQDQ and AVX2, where the rows without the bit pass and the
   rows with it die of SIGILL; CI's mips job runs it on every push. On arm64,
   where no QEMU model drops the AES extension, `test/aes-runtime-disasm.sh`
-  in CI's arm64 and macOS jobs finds the AES and PMULL instructions in
-  `aes_hw.c`'s, `ghash_hw.c`'s and `gcm_hw.c`'s functions alone. The
+  in CI's arm64 job, and by hand on a Mac, finds the AES and PMULL
+  instructions in `aes_hw.c`'s, `ghash_hw.c`'s and `gcm_hw.c`'s functions alone. The
   `aes_runtime` proof holds the same three rules over every 32-bit
   `ch_cfg.cpu`, and `srv_select_runtime` and `quic_config_webpki_suite`
   hold the default order and the `ch_cfg.cpu` rule. `inv26-runtime-absent-runs-aes-instructions`,
