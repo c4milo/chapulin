@@ -87,6 +87,12 @@ Domain vocabulary keeps the RFCs' own spelling: `pt`, `aad`, `iv`,
   in half a minute. It needs docker and skips without it.
   docs/decisions.md 92 says what the image holds and which lints it
   leaves to `make check` on the Mac and to CI.
+- CI has no macOS job, because GitHub rarely has a free macOS runner. On
+  an arm64 Mac, before you push a change to C that a host object holds,
+  run what that job ran: `make suite-check`, then `make lib-check
+  RAND=extern TRUST=webpki`, then `make aes-runtime-disasm`.
+  `XCODE_VERSION` in `tools/toolchain.env` names the Xcode release whose
+  tools the development Macs use.
 - `make dev-tools` installs the tools `make check` runs, on an x86-64
   Linux machine with apt and no docker, such as a cloud session. It runs
   `tools/dev-tools.sh`, which runs the install scripts CI's check job

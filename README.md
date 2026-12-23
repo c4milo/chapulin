@@ -398,13 +398,15 @@ change must not break.
 ## Supported platforms
 
 A platform is listed when CI runs the suites there on every push to main.
+macOS is the exception: a person runs its suites on a development Mac,
+because GitHub rarely has a free macOS runner.
 Each job in `.github/workflows/check.yml` names the make targets it runs.
 
 | Platform | How the suites run | CI job |
 | --- | --- | --- |
 | Linux x86_64 | Natively: every lint, the fast proofs, the sanitizers and the end-to-end handshakes. The AVX2, VAES and SHA kernels on a runner that has them, and CPUs without them under QEMU. Each night, the AVX-512 kernels under Intel SDE, an emulator. | `check`, `slow`, `mutants`, `prove`, `san`, `coverage`, `x86-64-kernels`, `mips`; nightly `rsa-ifma-sde` |
 | Linux arm64 | Natively under gcc and clang, with the AES, PMULL, SHA-256, SHA-512, SHA-3 and SVE2 instructions. Under QEMU, a CPU without SHA-512 or SVE2, and SVE2 at vector lengths of 16 to 256 bytes | `arm64`, `mips` |
-| macOS arm64 | Natively under Apple clang, with the AES, PMULL, SHA-256, SHA-512 and SHA-3 instructions | `macos` |
+| macOS arm64 | Natively under Apple clang, with the AES, PMULL, SHA-256, SHA-512 and SHA-3 instructions | None; run by hand |
 | mips32r2, big-endian | Cross-built, under QEMU user mode (`make cross-check`) | `mips` |
 | riscv32 | Cross-built with a pinned musl toolchain, under QEMU user mode | `riscv32` |
 | Cortex-M3, bare metal | The unmodified suites through semihosting on QEMU (`make m3-check`) | `m3` |
@@ -423,7 +425,7 @@ platform, start with [`docs/porting.md`](docs/porting.md).
 > | Object | Compiler that CI tests |
 > | --- | --- |
 > | Host object, Linux x86-64 and arm64 | gcc 16.2 and clang 23 |
-> | Host object, macOS arm64 | Apple clang 21, from Xcode 27.0 |
+> | Host object, macOS arm64 | Apple clang 21, from Xcode 27.0, tested by hand and not in CI |
 > | Device object, Cortex-M | Arm GNU Toolchain 16.2.rel1 |
 > | Device object, riscv32 | gcc 16.2, from Bootlin bleeding-edge-2026.08-1 |
 > | Device object, mips32r2 | gcc 16.2, from Bootlin bleeding-edge-2026.08-1 |

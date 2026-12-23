@@ -245,8 +245,8 @@ jobs:
       # (docs/decisions.md 99), so suite-check above, under gcc, ran none of
       # it. The pinned clang builds the two equivalence tests, and the step
       # runs them natively and fails on a CPU without FEAT_SHA3
-      # (test/platforms.mk, keccak-instructions-check). The macos job runs
-      # them under Apple clang inside suite-check.
+      # (test/platforms.mk, keccak-instructions-check). On a Mac, make
+      # suite-check runs them under Apple clang.
       - name: Install clang (apt.llvm.org, pinned major)
         uses: ./.github/actions/install-llvm
         with:
@@ -385,50 +385,6 @@ jobs:
       # QEMU in containers of pinned images; bench/insn-m3.sh finds the
       # Arm GNU toolchain on PATH.
       - run: PATH="$HOME/armtc/bin:$PATH" make insn-gate-${{ matrix.target }}
-
-  macos:
-    # macOS on Apple silicon as a supported platform: the arm64 job's
-    # roster, built with Apple clang and run natively. No other job
-    # builds with Apple clang; before this one, only a development Mac's
-    # make check did. tools/toolchain.env pins the Xcode whose clang the
-    # development Macs run (XCODE_VERSION), and xcode-27 is the one hosted
-    # image that carries it. That leaves two gaps: the image is a preview,
-    # which GitHub says may queue, and it runs macOS 27 where the
-    # development Macs run macOS 26. Lints stay with the amd64 check job,
-    # as they do for arm64: they need the pinned checkers that job
-    # installs, and a second copy of that toolchain buys no platform
-    # coverage.
-    runs-on: xcode-27
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/load-pins
-      - name: Select the pinned Xcode
-        # Fail unless xcodebuild reports the pinned version: the image can
-        # change its default Xcode, and GitHub replaces a patch release
-        # with the next one under the same path. The step reads
-        # xcodebuild's output whole before grep does, because xcodebuild
-        # aborts on a broken pipe when grep -q stops reading at the match.
-        run: |
-          sudo xcode-select -s "/Applications/Xcode_$XCODE_VERSION.app"
-          version=$(xcodebuild -version)
-          grep -qx "Xcode $XCODE_VERSION" <<< "$version" \
-            || { echo "Xcode is not the pinned $XCODE_VERSION: $version"; exit 1; }
-          cc --version
-      # suite-check includes the host object's binaries and the host
-      # Wycheproof test, so this job runs them under Apple clang, as the arm64
-      # job runs them under gcc: the vector ChaCha20's and Poly1305's NEON
-      # arms, with and without the multiply bit and the AES bit, whose AES
-      # runs on the Arm instructions.
-      - run: make suite-check
-      # A host object, which holds the vector ChaCha20, both multiplies and
-      # the vector Poly1305 (docs/decisions.md 87 and 89).
-      - run: make lib-check RAND=extern TRUST=webpki
-      # Three host objects under Apple clang, disassembled: the AES and
-      # PMULL instructions must sit in aes_hw.c's, ghash_hw.c's and
-      # gcm_hw.c's functions alone, and the SHA-256 instructions in
-      # sha256_hw.c's. macOS ships no nproc, so sysctl counts the cores.
-      - run: make -j"$(sysctl -n hw.ncpu)" aes-runtime-disasm
 
   m3:
     # Cortex-M3 as a supported platform: the cross-check roster on

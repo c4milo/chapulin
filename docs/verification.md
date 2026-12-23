@@ -7832,8 +7832,8 @@ the rest of a session makes. Three checks stand in:
   must die of SIGILL, so a qemu whose CPU model kept the instructions
   fails the step rather than passing it. `test/docker-aes-runtime-qemu.sh`
   runs the same script in a container on a development machine.
-- `test/aes-runtime-disasm.sh`, in CI's arm64 and macOS jobs, builds
-  three host objects, disassembles every source's object, and requires
+- `test/aes-runtime-disasm.sh`, in CI's arm64 job and by hand on a Mac,
+  builds three host objects, disassembles every source's object, and requires
   the AES and carry-less multiply instructions in `aes_hw.c`'s,
   `ghash_hw.c`'s, `gcm_hw.c`'s and `gcm_vaes.c`'s functions alone. It
   requires an AES instruction in the first, a carry-less multiply in the
@@ -7932,8 +7932,8 @@ These hold both:
   AES-GCM suites under each `ch_cfg.cpu` value `make check` passes it,
   and `bin/diff_quic_hw` runs the AES and GCM rows of the Lean
   differential. CI's x86-64 `check` job runs the first two on the x86-64
-  helpers, and its arm64 and macOS jobs run them on the arm64 helpers
-  through `suite-check`. `make diff` runs the third, in CI's x86-64
+  helpers, and its arm64 job runs them on the arm64 helpers through
+  `suite-check`, as a person does on a Mac. `make diff` runs the third, in CI's x86-64
   `slow` job.
 
 Eight violations break the two expansions, and the qemu part catches each,
@@ -9774,9 +9774,9 @@ What holds them:
   exactly where the value holds both bits. `bin/hash_runtime_handshake_test`
   requires each SHA-3 call of whole handshakes on the path that the value
   names (decision 339).
-- CI builds the two binaries with Apple clang in the macos job and with
-  the pinned clang in the arm64 job, whose own compiler is gcc (`make
-  keccak-instructions-check`), and runs them natively.
+- CI builds the two binaries with the pinned clang in the arm64 job,
+  whose own compiler is gcc (`make keccak-instructions-check`), and runs
+  them natively. On a Mac, `make suite-check` does so with Apple clang.
 
 Four violations each break one of those rules, and each is caught:
 `inv17-sha3-digest-state-kept` and `inv17-sha3-hw-lane-in-stack-slot`
