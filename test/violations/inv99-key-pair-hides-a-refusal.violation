@@ -1,0 +1,11 @@
+invariant: INV-99
+file: src/p256_key_pem.c
+catches: certificate_request_test
+reason: ch_p256_key_generate answers CH_OK when no candidate was in range, so
+  a source that wrote nothing gives a caller a key pair of zeros.
+  bin/certificate_request_test hands it four candidates out of range.
+
+--- old
+    return made ? CH_OK : CH_EINVAL;
+--- new
+    return CH_OK;

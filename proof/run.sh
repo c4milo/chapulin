@@ -4415,6 +4415,16 @@ launch fast full hash 6 "fill_nondet.0:241,all_zero.0:241,ct_wipe.0:241" -DCH_CP
 # loop counts a block's 64 bytes. Measured on 2026-12-25 (cbmc 6.11.0,
 # kissat 4.0.4, x86-64 Linux): 471 properties, 2 s, 0.06 GB.
 launch fast full xchacha20 33 "ct_wipe.0:65" -DCH_CPU_RUNTIME -DCH_XCHACHA20 -DCH_TRUST_WEBPKI src/xchacha20.c src/ct.c proof/ct_wipe_stub.c
+# p256_key_pem.c, a new P-256 key pair and its PEM file (docs/decisions.md
+# 363), over a stub of p256_ecdh_keygen_cpu. The longest loop unwound is
+# ct_wipe's over the file's 241 bytes. Measured on 2026-12-25 (cbmc 6.11.0,
+# kissat 4.0.4, x86-64 Linux): 665 properties, 17 s.
+launch fast full p256_key_pem 131 "ct_wipe.0:242" -DCH_CPU_RUNTIME -DCH_CERTIFICATE_REQUEST -DCH_TRUST_WEBPKI src/base64.c src/buf.c src/ct.c proof/ct_wipe_stub.c
+# certificate_request.c over stubs of the key pair, the signer, SHA-256 and
+# the writer (docs/decisions.md 363): the rule for names against a second
+# statement of it, each refusal, and the room of any names. Measured the
+# same way: 735 properties, 25 s.
+launch fast full certificate_request 7 "fill_nondet.0:114,ct_wipe.0:33,main.1:33,p256_sign_hedged_cpu.0:33,ct_memeq.0:33" -DCH_CPU_RUNTIME -DCH_CERTIFICATE_REQUEST -DCH_TRUST_WEBPKI src/webpki_name.c src/ct.c proof/ct_wipe_stub.c
 # sha1.c, the SHA-1 a DNSSEC=on object holds for NSEC3 and DS digests of
 # type 1 (docs/decisions.md 169): init, one update of up to a block and
 # the final padding, which writes into the block directly, so a final runs

@@ -20,8 +20,7 @@ pub const tcp = @import("chapulin_tcp.zig");
 pub const quic = @import("chapulin_quic.zig");
 /// The ch_cfg builder, which no program names (chapulin_cfg.zig).
 const cfg_of = @import("chapulin_cfg.zig");
-/// The ch_cfg builder, for the API's unit tests to hold each value to its field, in a test build
-/// alone. A program built for release cannot name it.
+/// The ch_cfg builder, for the API's unit tests, in a test build alone.
 pub const testing = if (@import("builtin").is_test) cfg_of else @compileError("chapulin.testing exists in a test build alone");
 
 // A client role: the object's client entry point, whichever its transport.
@@ -257,6 +256,8 @@ pub const hash = @import("chapulin_hash.zig");
 pub const x509 = @import("chapulin_x509.zig");
 /// XChaCha20-Poly1305 for stored data, with XCHACHA20=on (chapulin_xchacha20.zig).
 pub const xchacha20 = @import("chapulin_xchacha20.zig");
+/// P-256 key pairs and certificate requests, with CERTIFICATE_REQUEST=on.
+pub const certificate_request = @import("chapulin_certificate_request.zig");
 
 /// The identities a server and a client present, and what a server does about its client's
 /// certificate (chapulin_identity.zig).
@@ -383,7 +384,7 @@ pub const AlpnOffer = if (has_server) struct {
     }
 } else @compileError("AlpnOffer needs ROLE=server or ROLE=both");
 
-/// ch_cfg.cpu in a host object, and the C value one gives (chapulin_cpu.zig).
+/// ch_cfg.cpu in a host object, and its C value (chapulin_cpu.zig).
 pub const Cpu = @import("chapulin_cpu.zig").Cpu;
 pub const cpu_bits = @import("chapulin_cpu.zig").cpu_bits;
 
@@ -487,9 +488,8 @@ pub fn build_matches() bool {
 /// init stores, for ch_keylog and choose_version.
 pub const Hook = extern struct { context: ?*anyopaque = null };
 
-/// What a session stores under RAND=session: the std.Random its values
-/// carried, which ch_cfg.rand_io points at for the session's lifetime, so
-/// the session must not move after init. void in every other build.
+/// What a session stores under RAND=session: the std.Random its values carried, which
+/// ch_cfg.rand_io points at, so the session must not move after init. void in every other build.
 pub const RandomSource = if (has_rand_session) std.Random else void;
 
 /// The caller's context, from the io argument ch_keylog receives (KEYLOG=on).

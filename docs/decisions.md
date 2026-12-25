@@ -29371,3 +29371,47 @@ does nothing more.
       calls against `std.crypto`. INV-98 states the rule.
     - **Not built.** A stream of messages under one key, as libsodium's secretstream. The Lean
       model of HChaCha20: the `chacha20` differential holds the block the subkey comes from.
+
+363. **CERTIFICATE_REQUEST=on makes a P-256 key pair and asks for its certificate.** An ACME client
+    makes a key, saves it, and sends the authority a certificate request (RFC 8555 section 7.4).
+    chapulin held each part, the key generation of `p256_ecdh.c` and the signer of `p256_sign.c`,
+    and exported neither. Camilo ruled on 2026-12-25 that chapulin fills the gap and stdx exposes
+    it.
+
+    - **The calls, three in `certificate_request.h`.** `ch_p256_key_generate`,
+      `ch_p256_key_to_pem` and `ch_certificate_request_write`. Each takes the bits of `ch_cfg.cpu`
+      first and refuses with `CH_EINVAL` what every init call refuses.
+    - **The axis.** `CERTIFICATE_REQUEST=on` defines `CH_CERTIFICATE_REQUEST`, off by default. A
+      host `TRUST=webpki` object alone takes it, on every transport, because that object holds the
+      signer. Each call carries the transport in its symbol name. In the Zig build's
+      `TRANSPORT=nonblocking` the axis reaches the tcp-nonblocking object alone (decision 245). It
+      takes no build record bit.
+    - **P-256 alone.** An RSA key pair needs a prime search, and chapulin holds none.
+    - **The caller draws.** No call outside a session draws randomness. A draw can be out of
+      range, so the call takes `P256_ECDH_DRAWS` draws at once and uses the first in range. A call
+      that asked for one draw would hand each caller a loop to write and a refusal to tell from a
+      broken source.
+    - **The file is OpenSSL's, byte for byte.** PKCS #8 with the public point, 241 bytes for every
+      key. The body goes through `base64_char`, which indexes no table by a character (INV-16).
+      `base64_encode` is no part of the object without `SCRAM=on`, and its padding and its room check
+      serve no text here, so the file writes its groups of four characters itself.
+      `ch_p256_key_from_pem` reads it, and in Zig `init_from_pem` now takes a `null` leaf for a
+      key that has no certificate yet, as the C call does.
+    - **The request.** PKCS #10 with an empty subject and the names in a subjectAltName extension
+      request, where an authority reads them. The call checks the names, because a request that an
+      authority refuses can count against the account's limits. It takes host names of two labels
+      or more and one wildcard label, and `webpki_hostname_ok`, which checks `ch_cfg.hostname`,
+      checks them. A name with other letters comes in its A-label form. IP addresses, which RFC
+      8738 adds to ACME, have no form here.
+    - **The signature's nonce is hedged**, as a session's is (decision 153). The writer writes the
+      signed part twice, at the start of the room for the signer and then behind the outer header,
+      whose length depends on the signature's. So the call needs no second buffer.
+    - **What holds it.** `bin/certificate_request_test` holds the file and the signed part to
+      OpenSSL's bytes, verifies each signature, and runs each length of a name, the most names,
+      each room and each refusal. Two proofs, `p256_key_pem` and `certificate_request`, hold
+      memory safety, the refusals, the rule for names and the room. The taint lane marks the
+      random bytes, the key and the noise. `bin/residue_diff_host` finds no byte of the key in
+      dead stack after the two key calls. The request's row waits on the signer's, for the reason
+      `test/residue_exempt.txt` gives. INV-99 states the rule.
+    - **Not built.** Other extension requests, and a key's encrypted PEM form: `XCHACHA20=on`
+      encrypts the file.

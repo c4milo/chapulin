@@ -1,0 +1,11 @@
+invariant: INV-99
+file: src/certificate_request.c
+catches: certificate_request_test
+reason: name_ok skips the host name check, and takes 1.2.3.4 among others,
+  which certificate_request.h refuses: an IPv4 address is no dNSName.
+  bin/certificate_request_test hands the call such names.
+
+--- old
+    return dots >= 1 && webpki_hostname_ok(host, host_len);
+--- new
+    return dots >= 1;

@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-177 of the 225 C sources in `src/` are compiled into a
+179 of the 227 C sources in `src/` are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -2271,6 +2271,49 @@ The entries are grouped by area:
   the Wycheproof XChaCha20-Poly1305 test hold the whole to vectors.
 - **Measured:** 471 properties, 2 s, 0.06 GB peak, on 2026-12-25 (cbmc
   6.11.0, kissat 4.0.4, x86-64 Linux).
+
+#### p256_key_pem
+
+- **Harness:** `p256_key_pem` (fast)
+- **Build:** a host object with `CH_CERTIFICATE_REQUEST` (decision 363).
+- **Proves:** `p256_key_pem.c`'s two calls are memory safe and free of UB
+  over any CPU value, random bytes and scalar. Also:
+  - `ch_p256_key_generate` tries the candidates in order under the
+    caller's CPU value, stops at the first in range, and leaves zeros when
+    none is;
+  - `ch_p256_key_to_pem` fills the whole file: the BEGIN line, lines of 64
+    base64 characters with a line feed after each, and the END line. It
+    leaves zeros when it refuses.
+- **Not proved:** the arithmetic, which a stub answers here with either
+  verdict, and that the characters spell the key. The `p256_ecdh` harness
+  proves the first, and `bin/certificate_request_test` holds the file to
+  OpenSSL's bytes.
+- **Measured:** 665 properties, 17 s, on 2026-12-25 (cbmc 6.11.0, kissat
+  4.0.4, x86-64 Linux).
+
+#### certificate_request
+
+- **Harness:** `certificate_request` (fast)
+- **Build:** a host object with `CH_CERTIFICATE_REQUEST` (decision 363).
+- **Proves:** `ch_certificate_request_write` is memory safe and free of UB
+  over any CPU value, key, noise and room, with a NULL name and a NULL
+  array of names. Also:
+  - it takes a name exactly when the header's rule does, which the harness
+    states a second way;
+  - it answers `CH_EINVAL` exactly for the inputs the header names and for
+    a signer that gives no signature, and `CH_ECAP` never for a room of `CH_CERTIFICATE_REQUEST_ROOM`;
+  - it signs once at most, under the caller's CPU value, and never with a
+    noise of zeros;
+  - `CH_CERTIFICATE_REQUEST_ROOM` holds the request of 1 to 100 names of
+    any lengths up to 253 bytes, and each length field fits two bytes.
+- **Bound:** up to two names of up to 5 bytes. The last claim has no such
+  bound.
+- **Not proved:** the bytes, because the writer's calls are stubs that
+  move the length alone, and a label of more than 63 bytes.
+  `bin/certificate_request_test` holds both. The signer and the key pair
+  are stubs too, and the `p256_sign` and `p256_ecdh` harnesses prove them.
+- **Measured:** 735 properties, 25 s, on 2026-12-25 (cbmc 6.11.0, kissat
+  4.0.4, x86-64 Linux).
 
 #### pbkdf2
 

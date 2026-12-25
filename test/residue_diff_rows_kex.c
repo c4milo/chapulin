@@ -1,5 +1,6 @@
 // The differential residue check's rows for the key exchanges: X25519,
-// P-256, P-521 in a host build, and ML-KEM at both ranks
+// P-256, P-521 in a host build, and ML-KEM at both ranks, and for the two
+// calls that make and write a stored P-256 key
 // (test/residue_diff.h, docs/decisions.md 269). A host build calls each
 // through the dispatcher a session calls, under the value the check runs;
 // a device build calls the portable entry under the answer its build
@@ -21,6 +22,11 @@
 
 #ifdef CH_CPU_RUNTIME
 #include "p521_ecdh.h"
+#endif
+#ifdef CH_CERTIFICATE_REQUEST
+#include "certificate_request.h"
+#endif
+#ifdef CH_CPU_RUNTIME
 #define RESIDUE_WIDEMUL widemul_of_cpu(residue_cpu)
 #else
 #define RESIDUE_WIDEMUL WIDEMUL_BUILD_ANSWER
@@ -114,6 +120,22 @@ static void row_p521_ecdh(void) {
 }
 #endif
 
+#ifdef CH_CERTIFICATE_REQUEST
+// certificate_request.h's calls that hold a private key (docs/decisions.md
+// 363). The public point is public in both, and the file is a secret.
+static void row_p256_key_generate(void) {
+    int rc =
+        ch_p256_key_generate(residue_cpu, residue_secret, residue_secret_output, residue_output);
+    residue_secret_output[P256_SCALAR_LEN] = (uint8_t)rc;
+}
+
+static void row_p256_key_to_pem(void) {
+    row_p256_ecdh_keygen();
+    int rc = ch_p256_key_to_pem(residue_cpu, residue_secret, residue_secret_output);
+    residue_secret_output[CH_P256_KEY_PEM_LEN] = (uint8_t)rc;
+}
+#endif
+
 // ML-KEM's entries take the session's ch_cfg.cpu first, which a device
 // build does not read (docs/decisions.md 339).
 #define MLKEM_KEYGEN(rank, ek, dk, d, z) mlkem_keygen_derand_rank(residue_cpu, rank, ek, dk, d, z)
@@ -189,6 +211,10 @@ const residue_row residue_rows_kex[] = {
 #ifdef CH_CPU_RUNTIME
     ROW("p521_ecdh_keygen", "a key pair", row_p521_ecdh_keygen, P521_POINT_LEN, P521_KNOWN),
     ROW("p521_ecdh", "a shared secret", row_p521_ecdh, 0, P521_ECDH_KNOWN),
+#endif
+#ifdef CH_CERTIFICATE_REQUEST
+    ROW("ch_p256_key_generate", "a key pair", row_p256_key_generate, 64, NULL),
+    ROW("ch_p256_key_to_pem", "a private key's file", row_p256_key_to_pem, P256_POINT_LEN, NULL),
 #endif
     ROW("mlkem_encaps_derand_rank", "ML-KEM-768", row_mlkem768_encaps, MLKEM_CT_LEN_768,
         MLKEM_KNOWN),

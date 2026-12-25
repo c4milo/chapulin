@@ -167,3 +167,4 @@ ch_base64url_decode public it decodes a JWS's parts, which RFC 7515 sends in the
 ch_tls_server_end_point public it hashes the server's certificate (RFC 5929 section 4.1)
 ch_jws_verify public it verifies a signature under a public key
 ch_jws_sign pending a signature's R comes from the secret nonce, and the check cannot yet tell R's coordinates from residue
+ch_certificate_request_write pending a signature's R comes from the secret nonce, and the check cannot yet tell R's coordinates from residue

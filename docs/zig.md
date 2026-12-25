@@ -2,13 +2,14 @@
 
 A Zig program runs chapulin's tcp-nonblocking and QUIC sessions through Zig
 values, Zig errors and session types it places in its own memory. It
-never builds a `ch_cfg` or writes a C callback. The API is eighteen files
+never builds a `ch_cfg` or writes a C callback. The API is nineteen files
 at the repository root: `chapulin.zig`, `chapulin_tcp.zig`,
 `chapulin_tcp_io.zig`, `chapulin_quic.zig`, `chapulin_quic_token.zig`,
 `chapulin_session.zig`, `chapulin_ticket.zig`, `chapulin_identity.zig`,
 `chapulin_pem.zig`, `chapulin_x509.zig`, `chapulin_dnssec.zig`,
 `chapulin_jws.zig`, `chapulin_scram.zig`, `chapulin_hash.zig`,
-`chapulin_xchacha20.zig`, `chapulin_cpu.zig`, `chapulin_pair.zig` and `chapulin_cfg.zig`.
+`chapulin_xchacha20.zig`, `chapulin_certificate_request.zig`, `chapulin_cpu.zig`,
+`chapulin_pair.zig` and `chapulin_cfg.zig`.
 `chapulin_tcp_io.zig` holds the slice a record session's callbacks copy
 into, `chapulin_quic_token.zig` holds the Retry token calls,
 `chapulin_session.zig` holds the reports that both kinds of session read
@@ -21,6 +22,8 @@ a request for a client's certificate, `chapulin_pem.zig` holds `Chain`,
 `chapulin_scram.zig` holds the parts of SCRAM-SHA-256,
 `chapulin_hash.zig` holds the hashes, HMAC and HKDF,
 `chapulin_xchacha20.zig` holds XChaCha20-Poly1305 for stored data,
+`chapulin_certificate_request.zig` holds new P-256 key pairs and
+certificate requests,
 `chapulin_cpu.zig` holds `Cpu` and `cpu_bits`, `chapulin_pair.zig` is
 the module of a `TRANSPORT=nonblocking` request (docs/decisions.md 245),
 and `chapulin_cfg.zig` builds each `ch_cfg`. The API is chapulin.hpp's kind of
@@ -102,8 +105,8 @@ configuration, and gives one module `chapulin` (docs/decisions.md 245).
 Its `tcp` is the API over the first object, and its `quic` the API over
 the second: `chapulin.tcp.tcp.Client` is a record session, and
 `chapulin.quic.quic.Client` a QUIC session. `EXPORTER`, `TX_RECORD`,
-`DNSSEC`, `JWS`, `SCRAM`, `HASH`, `X509_FIELDS` and `XCHACHA20` reach the
-tcp-nonblocking object alone, so a program calls `chapulin.tcp.hash`.
+`DNSSEC`, `JWS`, `SCRAM`, `HASH`, `X509_FIELDS`, `XCHACHA20` and
+`CERTIFICATE_REQUEST` reach the tcp-nonblocking object alone, so a program calls `chapulin.tcp.hash`.
 
 ```zig
 const chapulin = b.dependency("chapulin", .{ .target = target, .RAND = .session, .TRANSPORT = .nonblocking, .ROLE = .both, .TRUST = .webpki, .SUITE = .aesgcm, .EXPORTER = .on });
@@ -186,6 +189,7 @@ for a `@compileError` declaration too.
 | `scram.pbkdf2_hmac_sha256`, `scram.timing_safe_eql`, `scram.base64_encode`, `scram.base64_decode`, `scram.tls_server_end_point` | `scram.h`'s five calls (SCRAM=on, which needs HASH=on); `timing_safe_eql` is `ch_ct_compare` as a bool; SCRAM's H() and HMAC() are `hash.sha256` and `hash.hmac` |
 | `hash.Sha256`, `hash.Sha384`, `hash.Sha512`, `hash.Sha512_256`, `hash.sha256`, `hash.sha384`, `hash.sha512`, `hash.sha512_256`, `hash.sha3_256`, `hash.sha3_512`, `hash.Shake128`, `hash.Shake256`, `hash.shake128`, `hash.shake256`, `hash.Algorithm`, `hash.hmac`, `hash.hkdf_extract`, `hash.hkdf_expand` | `hash.h`'s 28 calls (HASH=on) |
 | `xchacha20.seal`, `xchacha20.open`, `xchacha20.SealOptions`, `xchacha20.OpenOptions`, `xchacha20.key_len`, `xchacha20.nonce_len`, `xchacha20.tag_len` | `xchacha20.h`'s two calls and its three lengths (XCHACHA20=on) |
+| `certificate_request.generate_key`, `certificate_request.key_to_pem`, `certificate_request.write`, `certificate_request.WriteOptions`, `certificate_request.room`, `certificate_request.key_random_len`, `certificate_request.key_pem_len`, `certificate_request.noise_len`, `certificate_request.names_max`, `certificate_request.name_len_max` | `certificate_request.h`'s three calls and its lengths (CERTIFICATE_REQUEST=on) |
 | `x509.Fields`, `x509.PublicKey`, `x509.Name`, `x509.Attributes`, `x509.Attribute`, `x509.Extensions`, `x509.Extension`, `x509.GeneralNames`, `x509.GeneralName`, `x509.GeneralNameTag`, `x509.Objects`, `x509.BasicConstraints`, `x509.KeyUsage`, `x509.SubjectKeyIdentifier`, `x509.AuthorityKeyIdentifier`, `x509.Integer`, `x509.Characters`, `x509.Time`, `x509.Arcs` | `x509_fields.h`'s nineteen calls (X509_FIELDS=on) |
 | `Error.Discard`, `Error.AeadLimit` | `CH_QUIC_DISCARD` (a QUIC object) |
 | `Error.KeyUpdateLimit` | `CH_KEY_UPDATE_LIMIT` (a TCP object) |
@@ -440,7 +444,7 @@ refuses.
 | Value | C call | What it holds |
 |---|---|---|
 | `Chain` | `ch_chain_from_pem` | `certs`, the DER slices the call filled, which the identities' `chain` takes; `leaf()` is the end-entity certificate's DER |
-| `EcdsaP256Key` | `ch_p256_key_from_pem` | `private_key` and `public_key`, what `EcdsaP256Identity` points at; `init_from_pem` takes the `cpu` value and the leaf the key must match |
+| `EcdsaP256Key` | `ch_p256_key_from_pem` | `private_key` and `public_key`, what `EcdsaP256Identity` points at; `init_from_pem` takes the `cpu` value and the leaf the key must match, or `null` for a key that has no certificate yet |
 | `RsaKey` | `ch_rsa_key_from_pem` | the key, which `RsaPssIdentity.private_key` points at, as bytes the API promises nothing about; `public_key()` is its modulus, which `RsaPssIdentity.public_key` takes; `init_from_pem` takes the `cpu` value and the leaf the key must match; `wipe` zeroes the key |
 | `MlDsa87Key` | `ch_mldsa_key_from_pem` | `private_key` and `public_key`, what `MlDsa87Identity` points at; `init_from_pem` takes the `cpu` value and the leaf the key must match |
 | `Anchors` | `ch_anchors_from_pem` | `entries`, the C entries the call wrote into the program's room, which `Trust.web_pki.anchors` and `ServerOptions.client_anchors` borrow |
@@ -658,6 +662,34 @@ ciphertext and the tag.
 const xchacha20 = chapulin.xchacha20;
 var tag: [xchacha20.tag_len]u8 = undefined;
 try xchacha20.seal(cpu, ciphertext, &tag, &.{ .key = &key, .nonce = &nonce, .aad = name, .plaintext = message });
+```
+
+### Certificate requests
+
+An object built with `CERTIFICATE_REQUEST=on` gives
+`chapulin.certificate_request` (`certificate_request.h`, docs/decisions.md
+363), for a program that asks an authority for a P-256 certificate, as an
+ACME client does (RFC 8555). The caller draws the random bytes. No output
+of a call may overlap an input of it.
+
+- `generate_key(cpu, random, key)` makes a key pair in an `EcdsaP256Key`,
+  from `key_random_len` random bytes, which the caller wipes.
+- `key_to_pem(cpu, private_key, pem)` writes the private key's PEM file,
+  `key_pem_len` bytes that are as secret as the key.
+  `EcdsaP256Key.init_from_pem` reads it back, with a `null` leaf until the
+  certificate exists.
+- `write(cpu, der, &.{ .private_key, .noise, .names })` writes the request
+  and returns the part of `der` it filled. `room` gives a length that
+  always fits. `noise` is `noise_len` random bytes for this call alone. It
+  is `error.Invalid` for a name that is not a DNS name of two labels or
+  more, or a wildcard of one.
+
+```zig
+const certificate_request = chapulin.certificate_request;
+var key: chapulin.EcdsaP256Key = .{};
+defer key.wipe();
+try certificate_request.generate_key(cpu, &random, &key);
+const request = try certificate_request.write(cpu, &der, &.{ .private_key = &key.private_key, .noise = &noise, .names = &.{ "example.com", "*.example.com" } });
 ```
 
 ### A certificate's fields

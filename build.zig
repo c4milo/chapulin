@@ -57,6 +57,7 @@ const Config = struct {
     hash: Setting,
     x509_fields: Setting,
     xchacha20: Setting,
+    certificate_request: Setting,
     /// TX_RECORD as the Makefile takes it, the text of a decimal integer,
     /// and null for the default, cfg.h's 512.
     tx_record: ?[]const u8,
@@ -130,7 +131,7 @@ const webpki_srcs = [_][]const u8{
 /// WEBPKI_SIGN_SRCS: the two signers a TRUST=webpki client signs its
 /// CertificateVerify with (docs/decisions.md 257).
 const webpki_sign_srcs = [_][]const u8{ "p256_sign.c", "rsa_sign.c", "rsa_pss_encode.c" };
-const webpki_chain_srcs = [_][]const u8{ "sha512.c", "sha512_compress.c", "p384.c", "p384_field.c", "rsa_pkcs1.c", "dnssec.c", "sha1.c", "jws.c", "jws_sign.c", "base64_codec.c", "scram.c", "pbkdf2.c", "x509_end_point.c", "hash.c", "xchacha20.c", "x509_fields.c", "x509_fields_text.c", "x509_fields_values.c", "x509_fields_content.c", "x509_fields_calls.c", "x509_extension_check.c", "x509_extension_names.c", "x509_extension_or_address.c", "x509_extension_policies.c", "x509_extension_resources.c", "x509_public_key_check.c", "x509_fields_time.c", "x509_fields_arcs.c" };
+const webpki_chain_srcs = [_][]const u8{ "sha512.c", "sha512_compress.c", "p384.c", "p384_field.c", "rsa_pkcs1.c", "dnssec.c", "sha1.c", "jws.c", "jws_sign.c", "base64_codec.c", "scram.c", "pbkdf2.c", "x509_end_point.c", "hash.c", "xchacha20.c", "certificate_request.c", "p256_key_pem.c", "x509_fields.c", "x509_fields_text.c", "x509_fields_values.c", "x509_fields_content.c", "x509_fields_calls.c", "x509_extension_check.c", "x509_extension_names.c", "x509_extension_or_address.c", "x509_extension_policies.c", "x509_extension_resources.c", "x509_public_key_check.c", "x509_fields_time.c", "x509_fields_arcs.c" };
 const p256_ecdh_srcs = [_][]const u8{ "p256_ecdh.c", "p256_point.c", "p256_scalar.c", "p256_field.c" };
 /// CLIENT_SIGN_RSA_SRCS and CLIENT_SIGN_ECDSA_SRCS: what a raw or ca client
 /// signs its CertificateVerify with, the signer of its TRUST value's
@@ -231,6 +232,8 @@ const public_hash = [_][]const u8{
 };
 // PUBLIC_XCHACHA20: XCHACHA20=on's two calls, each named for the transport.
 const public_xchacha20 = [_][]const u8{ "ch_xchacha20_poly1305_seal", "ch_xchacha20_poly1305_open" };
+// PUBLIC_CERTIFICATE_REQUEST: CERTIFICATE_REQUEST=on's three calls, each named for the transport.
+const public_certificate_request = [_][]const u8{ "ch_p256_key_generate", "ch_p256_key_to_pem", "ch_certificate_request_write" };
 const public_tcp_nonblocking = [_][]const u8{
     "ch_tcp_init",     "ch_tcp_in",        "ch_tcp_out",        "ch_tcp_state",     "ch_tcp_tls",
     "ch_tcp_close",    "ch_tcp_whole_len", "ch_tcp_record_len", "ch_read_in_place", "ch_seal_in_place",
@@ -303,6 +306,7 @@ const declarations = [_]Declaration{
     .{ .header = "hash.h", .names = &public_hash },
     .{ .header = "x509_fields.h", .names = &public_x509_fields },
     .{ .header = "xchacha20.h", .names = &public_xchacha20 },
+    .{ .header = "certificate_request.h", .names = &public_certificate_request },
     .{ .header = "drbg.h", .names = &.{"ch_drbg_seed"} },
     .{ .header = "rand.h", .names = &.{"ch_rand_bytes"} },
     .{ .header = "keylog.h", .names = &.{"ch_keylog"} },
@@ -365,6 +369,7 @@ pub fn build(b: *std.Build) void {
         .hash = b.option(Setting, "HASH", "The hashes, HMAC and HKDF as calls that take a CPU value (hash.h)") orelse .off,
         .x509_fields = b.option(Setting, "X509_FIELDS", "The readers of a certificate's fields (x509_fields.h)") orelse .off,
         .xchacha20 = b.option(Setting, "XCHACHA20", "XChaCha20-Poly1305 for stored data (xchacha20.h)") orelse .off,
+        .certificate_request = b.option(Setting, "CERTIFICATE_REQUEST", "P-256 key pairs and certificate requests (certificate_request.h)") orelse .off,
         .tx_record = nonEmpty(b.option([]const u8, "TX_RECORD", "The most plaintext one outgoing TLS record carries, 512 to 16384 (cfg.h's CH_TX_PT)")),
         .host_target = b.option([]const u8, "HOST_TARGET", "The host test's result, for a check: empty builds the device object on a host target"),
         .aes_extern_constant_time = b.option(bool, "CH_AES_EXTERN_CONSTANT_TIME", "State that ch_aes_block runs in constant time (ct.h)") orelse false,
@@ -416,8 +421,8 @@ const Built = struct { plan: Plan, object: std.Build.LazyPath, api: *std.Build.M
 /// quic-nonblocking object of one configuration, and one module "chapulin" that carries both, as
 /// chapulin.tcp and chapulin.quic, and defines ch_assert_fail once for the program. The axes of
 /// the record layer go to the TCP object alone: EXPORTER, TX_RECORD, DNSSEC, JWS and SCRAM, and so
-/// do HASH, X509_FIELDS and XCHACHA20. A QUIC object refuses the first two, and one copy of the
-/// last six serves the program.
+/// do HASH, X509_FIELDS, XCHACHA20 and CERTIFICATE_REQUEST. A QUIC object refuses the first two, and
+/// one copy of the last seven serves the program.
 fn addPair(b: *std.Build, config: Config, target_option: std.Build.ResolvedTarget, localizer: *std.Build.Step.Compile) void {
     var quic_config = config;
     quic_config.transport = .@"quic-nonblocking";
@@ -429,6 +434,7 @@ fn addPair(b: *std.Build, config: Config, target_option: std.Build.ResolvedTarge
     quic_config.hash = .off;
     quic_config.x509_fields = .off;
     quic_config.xchacha20 = .off;
+    quic_config.certificate_request = .off;
     const tcp = addObject(b, config, target_option, localizer);
     const quic = addObject(b, quic_config, target_option, localizer);
     b.addNamedLazyPath("include", b.path("include"));
@@ -517,6 +523,7 @@ fn addObject(b: *std.Build, config: Config, target_option: std.Build.ResolvedTar
     _ = api_files.addCopyFile(b.path("chapulin_hash.zig"), "chapulin_hash.zig");
     _ = api_files.addCopyFile(b.path("chapulin_x509.zig"), "chapulin_x509.zig");
     _ = api_files.addCopyFile(b.path("chapulin_xchacha20.zig"), "chapulin_xchacha20.zig");
+    _ = api_files.addCopyFile(b.path("chapulin_certificate_request.zig"), "chapulin_certificate_request.zig");
     _ = api_files.addCopyFile(b.path("chapulin_cpu.zig"), "chapulin_cpu.zig");
     _ = api_files.addCopyFile(b.path("chapulin_cfg.zig"), "chapulin_cfg.zig");
     _ = api_files.addCopyFile(b.path("chapulin_identity.zig"), "chapulin_identity.zig");
@@ -588,6 +595,9 @@ fn refuseUnbuildable(config: Config) void {
     }
     if (config.xchacha20 == .on and config.trust != .webpki) {
         fatal("XCHACHA20=on needs TRUST=webpki, the object every other axis of calls builds on", .{});
+    }
+    if (config.certificate_request == .on and config.trust != .webpki) {
+        fatal("CERTIFICATE_REQUEST=on needs TRUST=webpki, whose object packages the P-256 signer", .{});
     }
     if (config.dnssec == .on and config.trust != .webpki) {
         fatal("DNSSEC=on needs TRUST=webpki, whose object packages the PKCS#1 v1.5 verifier the RSA check shares", .{});
@@ -904,6 +914,10 @@ fn computePlan(b: *std.Build, config: Config, target: std.Target) Plan {
         if (!host) std.process.fatal("XCHACHA20=on needs a host object: no device object has a measured budget for its calls, so build for arm64 or x86-64 with HOST_TARGET=yes", .{});
         defs = concat(b, &.{ defs, &.{"-DCH_XCHACHA20"} });
     }
+    if (config.certificate_request == .on) {
+        if (!host) std.process.fatal("CERTIFICATE_REQUEST=on needs a host object: no device object has a measured budget for its calls, so build for arm64 or x86-64 with HOST_TARGET=yes", .{});
+        defs = concat(b, &.{ defs, &.{"-DCH_CERTIFICATE_REQUEST"} });
+    }
     const widemul = config.widemul orelse .decomposed;
     if (widemul == .native) defs = concat(b, &.{ defs, &.{"-DCH_NATIVE_WIDEMUL"} });
     // A host object holds both multiplies, and each session's
@@ -966,6 +980,7 @@ fn computePlan(b: *std.Build, config: Config, target: std.Target) Plan {
     const public_hash_names: Names = if (config.hash == .on) &public_hash else &.{};
     const public_x509_fields_names: Names = if (config.x509_fields == .on) &public_x509_fields else &.{};
     const public_xchacha20_names: Names = if (config.xchacha20 == .on) &public_xchacha20 else &.{};
+    const public_certificate_request_names: Names = if (config.certificate_request == .on) &public_certificate_request else &.{};
     // PUBLIC_REPORT: session_report.h's read calls, each under the defines of the field it reads.
     const quic = config.transport == .@"quic-nonblocking";
     const public_report_names = concat(b, &.{
@@ -975,7 +990,7 @@ fn computePlan(b: *std.Build, config: Config, target: std.Target) Plan {
         if (config.role != .client) &.{ "ch_client_auth", "ch_sni_len" } else &.{},
         if (quic) &.{} else &.{ "ch_read_closed", "ch_peer_limit" },
     });
-    const names = concat(b, &.{ role.public, public_rand, public_ca, public_pem, public_export, &.{"ch_build"}, public_dnssec_names, public_jws_names, public_scram_names, public_hash_names, public_x509_fields_names, public_xchacha20_names, public_report_names });
+    const names = concat(b, &.{ role.public, public_rand, public_ca, public_pem, public_export, &.{"ch_build"}, public_dnssec_names, public_jws_names, public_scram_names, public_hash_names, public_x509_fields_names, public_xchacha20_names, public_certificate_request_names, public_report_names });
 
     // The hooks the object imports, which the image defines
     // (docs/porting.md) and lib-check admits as undefined. An AES=extern
@@ -1155,7 +1170,7 @@ fn symbolNames(b: *std.Build, transport: Transport, names: Names) Names {
         } else if (std.mem.eql(u8, name, "ch_srv_check") or std.mem.eql(u8, name, "ch_pubkey_from_pem") or
             std.mem.eql(u8, name, "ch_ticket_obfuscated_age") or contains(&public_alert, name) or
             contains(&public_pem_server, name) or contains(&public_pem_server_cnsa2, name) or contains(&public_pem_webpki, name) or contains(&public_pem_webpki_server, name) or
-            contains(&public_dnssec, name) or contains(&public_jws_signer, name) or contains(&public_scram, name) or contains(&public_hash, name) or contains(&public_x509_fields, name) or contains(&public_xchacha20, name) or contains(&public_report, name))
+            contains(&public_dnssec, name) or contains(&public_jws_signer, name) or contains(&public_scram, name) or contains(&public_hash, name) or contains(&public_x509_fields, name) or contains(&public_xchacha20, name) or contains(&public_certificate_request, name) or contains(&public_report, name))
         {
             symbol.* = b.fmt("{s}_{s}", .{ name, suffix });
         } else {

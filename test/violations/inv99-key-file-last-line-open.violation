@@ -1,0 +1,11 @@
+invariant: INV-99
+file: src/p256_key_pem.c
+catches: certificate_request_test
+reason: write_body ends full lines alone, so the END line starts behind the
+  last characters and no reader takes the file. bin/certificate_request_test
+  holds the file to the bytes OpenSSL writes.
+
+--- old
+        if ((i + 3) % LINE_BYTES == 0 || i + 3 == KEY_DER_LEN) {
+--- new
+        if ((i + 3) % LINE_BYTES == 0) {
