@@ -1,0 +1,12 @@
+invariant: INV-98
+file: src/xchacha20.c
+catches: xchacha20_test
+reason: short_nonce takes the first eight bytes of the caller's nonce, which
+  HChaCha20 reads already, so the last eight bytes change nothing and two
+  random nonces repeat after far fewer messages. bin/xchacha20_test changes
+  each byte of the nonce and requires a refusal.
+
+--- old
+        out[4 + i] = nonce[HCHACHA20_NONCE_LEN + i];
+--- new
+        out[4 + i] = nonce[i];

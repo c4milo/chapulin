@@ -759,6 +759,10 @@ Home: github.com/c4milo.
   each under the caller's `ch_cfg.cpu` bits through the `_cpu` entries a
   session's hashes run. No session calls them, and each carries the
   transport in its symbol name.
+  Another pair is `xchacha20.[ch]` (XCHACHA20=on, docs/decisions.md 362):
+  an XChaCha20-Poly1305 seal and open for data a program stores, over
+  `chacha20_block` and the `aead.c` entries a session runs. No session
+  calls them, and each carries the transport in its symbol name.
   An eighth pair is `x509_fields.[ch]` (X509_FIELDS=on, docs/decisions.md
   259): fourteen readers of a certificate that `ch_peer_certificate` gave.
   `ch_x509_fields_read` gives each field as a range inside the caller's

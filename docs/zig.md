@@ -2,13 +2,13 @@
 
 A Zig program runs chapulin's tcp-nonblocking and QUIC sessions through Zig
 values, Zig errors and session types it places in its own memory. It
-never builds a `ch_cfg` or writes a C callback. The API is seventeen files
+never builds a `ch_cfg` or writes a C callback. The API is eighteen files
 at the repository root: `chapulin.zig`, `chapulin_tcp.zig`,
 `chapulin_tcp_io.zig`, `chapulin_quic.zig`, `chapulin_quic_token.zig`,
 `chapulin_session.zig`, `chapulin_ticket.zig`, `chapulin_identity.zig`,
 `chapulin_pem.zig`, `chapulin_x509.zig`, `chapulin_dnssec.zig`,
 `chapulin_jws.zig`, `chapulin_scram.zig`, `chapulin_hash.zig`,
-`chapulin_cpu.zig`, `chapulin_pair.zig` and `chapulin_cfg.zig`.
+`chapulin_xchacha20.zig`, `chapulin_cpu.zig`, `chapulin_pair.zig` and `chapulin_cfg.zig`.
 `chapulin_tcp_io.zig` holds the slice a record session's callbacks copy
 into, `chapulin_quic_token.zig` holds the Retry token calls,
 `chapulin_session.zig` holds the reports that both kinds of session read
@@ -20,6 +20,7 @@ a request for a client's certificate, `chapulin_pem.zig` holds `Chain`,
 `chapulin_dnssec.zig` holds the DNSSEC calls, `chapulin_jws.zig` holds the JWS calls,
 `chapulin_scram.zig` holds the parts of SCRAM-SHA-256,
 `chapulin_hash.zig` holds the hashes, HMAC and HKDF,
+`chapulin_xchacha20.zig` holds XChaCha20-Poly1305 for stored data,
 `chapulin_cpu.zig` holds `Cpu` and `cpu_bits`, `chapulin_pair.zig` is
 the module of a `TRANSPORT=nonblocking` request (docs/decisions.md 245),
 and `chapulin_cfg.zig` builds each `ch_cfg`. The API is chapulin.hpp's kind of
@@ -101,7 +102,7 @@ configuration, and gives one module `chapulin` (docs/decisions.md 245).
 Its `tcp` is the API over the first object, and its `quic` the API over
 the second: `chapulin.tcp.tcp.Client` is a record session, and
 `chapulin.quic.quic.Client` a QUIC session. `EXPORTER`, `TX_RECORD`,
-`DNSSEC`, `JWS`, `SCRAM`, `HASH` and `X509_FIELDS` reach the
+`DNSSEC`, `JWS`, `SCRAM`, `HASH`, `X509_FIELDS` and `XCHACHA20` reach the
 tcp-nonblocking object alone, so a program calls `chapulin.tcp.hash`.
 
 ```zig
@@ -184,6 +185,7 @@ for a `@compileError` declaration too.
 | `jws.Algorithm`, `jws.VerifyOptions`, `jws.verify`, `jws.base64url_encode`, `jws.base64url_decode`, `jws.base64url_len`, `jws.base64url_decoded_len_max` | `jws.h`'s three calls and two length macros (JWS=on) |
 | `scram.pbkdf2_hmac_sha256`, `scram.timing_safe_eql`, `scram.base64_encode`, `scram.base64_decode`, `scram.tls_server_end_point` | `scram.h`'s five calls (SCRAM=on, which needs HASH=on); `timing_safe_eql` is `ch_ct_compare` as a bool; SCRAM's H() and HMAC() are `hash.sha256` and `hash.hmac` |
 | `hash.Sha256`, `hash.Sha384`, `hash.Sha512`, `hash.Sha512_256`, `hash.sha256`, `hash.sha384`, `hash.sha512`, `hash.sha512_256`, `hash.sha3_256`, `hash.sha3_512`, `hash.Shake128`, `hash.Shake256`, `hash.shake128`, `hash.shake256`, `hash.Algorithm`, `hash.hmac`, `hash.hkdf_extract`, `hash.hkdf_expand` | `hash.h`'s 28 calls (HASH=on) |
+| `xchacha20.seal`, `xchacha20.open`, `xchacha20.SealOptions`, `xchacha20.OpenOptions`, `xchacha20.key_len`, `xchacha20.nonce_len`, `xchacha20.tag_len` | `xchacha20.h`'s two calls and its three lengths (XCHACHA20=on) |
 | `x509.Fields`, `x509.PublicKey`, `x509.Name`, `x509.Attributes`, `x509.Attribute`, `x509.Extensions`, `x509.Extension`, `x509.GeneralNames`, `x509.GeneralName`, `x509.GeneralNameTag`, `x509.Objects`, `x509.BasicConstraints`, `x509.KeyUsage`, `x509.SubjectKeyIdentifier`, `x509.AuthorityKeyIdentifier`, `x509.Integer`, `x509.Characters`, `x509.Time`, `x509.Arcs` | `x509_fields.h`'s nineteen calls (X509_FIELDS=on) |
 | `Error.Discard`, `Error.AeadLimit` | `CH_QUIC_DISCARD` (a QUIC object) |
 | `Error.KeyUpdateLimit` | `CH_KEY_UPDATE_LIMIT` (a TCP object) |
@@ -632,6 +634,30 @@ var prk: [hash.sha256_len]u8 = undefined;
 try hash.hkdf_extract(cpu, &prk, &.{ .algorithm = .sha256, .salt = salt, .ikm = secret });
 var key: [32]u8 = undefined;
 try hash.hkdf_expand(cpu, &key, &.{ .algorithm = .sha256, .prk = &prk, .info = "key" });
+```
+
+### XChaCha20-Poly1305 for stored data
+
+An object built with `XCHACHA20=on` gives `chapulin.xchacha20`
+(`xchacha20.h`, docs/decisions.md 362), for a program that encrypts what
+it writes to a disk, a database or object storage. The caller draws a new
+nonce of 24 random bytes for each message and stores it beside the
+ciphertext and the tag.
+
+- `seal(cpu, ciphertext, tag, &.{ .key, .nonce, .aad, .plaintext })`
+  encrypts. `ciphertext` is as long as `plaintext`, and may be the same
+  bytes. The tag covers `aad`, which stays in clear and is empty by
+  default. A program puts there what must not change, such as the name it
+  stores the data under.
+- `open(cpu, plaintext, &.{ .key, .nonce, .aad, .ciphertext, .tag })`
+  decrypts. It is `error.Auth` when a byte of any input is not the
+  seal's, and `plaintext` then holds zeros.
+- Both are `error.Invalid` for an output of another length than the input.
+
+```zig
+const xchacha20 = chapulin.xchacha20;
+var tag: [xchacha20.tag_len]u8 = undefined;
+try xchacha20.seal(cpu, ciphertext, &tag, &.{ .key = &key, .nonce = &nonce, .aad = name, .plaintext = message });
 ```
 
 ### A certificate's fields

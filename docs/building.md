@@ -74,6 +74,9 @@ Other targets:
   Each takes the bits of `ch_cfg.cpu` and runs where a session's hash
   runs, so the object holds `sha512_hw.c` without `SUITE=aesgcm` too. It
   takes the same objects, and a `SCRAM=on` object holds it too.
+  `XCHACHA20=on` adds two calls (`xchacha20.h`, decision 362), an
+  XChaCha20-Poly1305 seal and open for data a program stores, under a
+  24-byte nonce it draws at random. It takes the same objects.
   `X509_FIELDS=on` adds nineteen calls (`x509_fields.h`, decision 259), for
   a caller that reads a certificate `ch_peer_certificate` gave it:
   `ch_x509_fields_read` gives each field as a range of the certificate's

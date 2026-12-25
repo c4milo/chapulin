@@ -1,0 +1,13 @@
+invariant: INV-98
+file: src/xchacha20.c
+catches: xchacha20_test
+reason: ch_xchacha20_poly1305_open drops its wipe after a mismatch, so on the
+  AEAD's two-pass path the caller's buffer keeps what it held before, which
+  a caller that ignores the answer reads as plaintext. bin/xchacha20_test
+  requires zeros on every path.
+
+--- old
+        ct_wipe(out, n);
+
+--- new
+

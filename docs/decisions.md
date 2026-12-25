@@ -29331,3 +29331,43 @@ does nothing more.
 
     - **The number.** This entry was decision 342 on its branch, and the commits that carry it name
       that number. Main gave 342 to the OpenSSL API's error queue first. It precedes decision 343.
+
+362. **XCHACHA20=on exports XChaCha20-Poly1305 for data a program stores.** A program that keeps
+    a private key or a token in a database or in object storage encrypts it first, and stdx's
+    `crypto`, which gives its dependents chapulin's cryptography, had no call for that. Such
+    programs took the AEAD from Zig's `std.crypto`. Camilo ruled on 2026-12-25 that chapulin
+    fills the gap and stdx exposes it.
+
+    - **The AEAD.** XChaCha20-Poly1305, draft-irtf-cfrg-xchacha-03 section 2: RFC 8439's
+      ChaCha20-Poly1305 under a subkey that HChaCha20 derives from the key and the first 16 bytes
+      of a 24-byte nonce. The long nonce decides it. A program that stores data seals from
+      several processes and restarts, so it cannot keep a counter. It can draw 24 bytes at random
+      for each message for as long as it likes. A random 12-byte nonce repeats with a chance of
+      2^-33 after 2^32 messages, and one repeat gives away Poly1305's key. So no call exports the
+      AEAD under a 12-byte nonce. AES-256-GCM has the same 12 bytes, and needs AES instructions.
+      AES-GCM-SIV survives a repeat, and chapulin holds no code of it.
+    - **The axis.** `XCHACHA20=on` defines `CH_XCHACHA20`, off by default. A host `TRUST=webpki`
+      object alone takes it, on every transport, as `HASH=on` does (decision 246), and each call
+      carries the transport in its symbol name. In the Zig build's `TRANSPORT=nonblocking` the
+      axis reaches the tcp-nonblocking object alone (decision 245). It takes no build record bit.
+    - **The calls, two in `xchacha20.h`.** `ch_xchacha20_poly1305_seal` and
+      `ch_xchacha20_poly1305_open`. The tag has an argument of its own, as in `aead.h`, so the
+      caller chooses the layout it stores. Each takes the bits of `ch_cfg.cpu` first and refuses
+      with `CH_EINVAL` what every init call refuses. The caller draws the nonce, because no call
+      outside a session draws randomness. An open that fails leaves zeros in the plaintext on
+      each path of the AEAD. `aead_open_cpu` alone leaves the buffer as it was on one path and
+      wiped on the other.
+    - **HChaCha20 has no rounds of its own.** Its output is words 0 to 3 and 12 to 15 of the state
+      after ChaCha20's rounds, and `chacha20_block` gives those words with the starting state
+      added. The starting words at those places are the cipher's constants and the nonce, both
+      public. So `xchacha20.c` runs `chacha20_block` and subtracts them. The rounds stay in one
+      place, with their proof and their wipe of the stack.
+    - **What holds it.** `bin/xchacha20_test` runs the draft's vector, each length to 130 bytes
+      and each side of the lengths where `aead.c` changes its path, under `CH_CPU_PROBED` and
+      under this CPU's bits, and changes each byte of a key, a nonce, an aad and a tag. The
+      Wycheproof test runs the suite's 306 cases with a nonce of 24 bytes. The `xchacha20` proof
+      holds the subkey to the draft's words over any state after the rounds, and each refusal.
+      `bin/residue_diff_host` finds no byte of the subkey in dead stack. The Zig test checks both
+      calls against `std.crypto`. INV-98 states the rule.
+    - **Not built.** A stream of messages under one key, as libsodium's secretstream. The Lean
+      model of HChaCha20: the `chacha20` differential holds the block the subkey comes from.

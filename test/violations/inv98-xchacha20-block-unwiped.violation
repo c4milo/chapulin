@@ -1,0 +1,14 @@
+invariant: INV-98
+file: src/xchacha20.c
+catches: residue_diff_host
+reason: hchacha20 returns without the wipe of its block, so dead stack keeps
+  the subkey plus public words, and the subkey opens every message under
+  this nonce. Every byte the calls write is still right.
+  bin/residue_diff_host runs each call with two keys and compares the dead
+  stack.
+
+--- old
+    ct_wipe(block, sizeof block);
+
+--- new
+
