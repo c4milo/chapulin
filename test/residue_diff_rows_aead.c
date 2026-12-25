@@ -23,6 +23,7 @@
 #include "residue_diff.h"
 #include "widemul.h"
 #include "widemul_answer.h"
+#include "xchacha20.h"
 
 #ifdef CH_CPU_RUNTIME
 #include "cpu_cfg.h"
@@ -275,6 +276,30 @@ static void row_rec_open_aes256(void) {
 }
 #endif
 
+#ifdef CH_XCHACHA20
+// xchacha20.h's calls, whose subkey is a secret of their own
+// (docs/decisions.md 362). The ciphertext and the tag are public.
+static const uint8_t long_nonce[CH_XCHACHA20_NONCE_LEN] = {9, 8, 7, 6, 5, 4, 3, 2, 1};
+
+static int xchacha20_seal_of(void) {
+    message_fill();
+    return ch_xchacha20_poly1305_seal(residue_cpu, residue_secret, long_nonce, message, AAD_LEN,
+                                      message, SHORT_LEN, residue_output,
+                                      residue_output + SHORT_LEN);
+}
+
+static void row_xchacha20_seal(void) {
+    residue_secret_output[0] = (uint8_t)xchacha20_seal_of();
+}
+
+static void row_xchacha20_open(void) {
+    residue_secret_output[SHORT_LEN] = (uint8_t)xchacha20_seal_of();
+    residue_secret_output[SHORT_LEN + 1] = (uint8_t)ch_xchacha20_poly1305_open(
+        residue_cpu, residue_secret, long_nonce, message, AAD_LEN, residue_output, SHORT_LEN,
+        residue_output + SHORT_LEN, residue_secret_output);
+}
+#endif
+
 #define ROW(name, what, call, output_len, known) {name, what, call, output_len, known, 0}
 #define RECORD_LEN (REC_HDR + MESSAGE_LEN + 1 + AEAD_TAG)
 
@@ -301,6 +326,12 @@ const residue_row residue_rows_aead[] = {
         NULL),
     ROW("aead_open", "2,100 bytes, no ch_cfg.cpu", row_aead_open_no_cpu, MESSAGE_LEN + AEAD_TAG,
         NULL),
+#endif
+#ifdef CH_XCHACHA20
+    ROW("ch_xchacha20_poly1305_seal", "1,000 bytes", row_xchacha20_seal, SHORT_LEN + AEAD_TAG,
+        NULL),
+    ROW("ch_xchacha20_poly1305_open", "1,000 bytes it sealed", row_xchacha20_open,
+        SHORT_LEN + AEAD_TAG, NULL),
 #endif
     ROW("rec_dir_init", "TLS_CHACHA20_POLY1305_SHA256", row_rec_dir_init, 0, NULL),
     ROW("rec_dir_update", "a KeyUpdate", row_rec_dir_update, 0, NULL),

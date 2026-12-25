@@ -158,6 +158,7 @@ configs=(
     "cnsa2-server|RAND=extern PROFILE=cnsa2 ROLE=server TRUST=none|"
     "hash|RAND=extern TRANSPORT=tcp-nonblocking TRUST=webpki SCRAM=on HASH=on|"
     "x509-fields|RAND=extern TRANSPORT=tcp-nonblocking TRUST=webpki SCRAM=on HASH=on X509_FIELDS=on|"
+    "xchacha20|RAND=extern TRANSPORT=tcp-nonblocking TRUST=webpki SCRAM=on HASH=on XCHACHA20=on|"
 )
 # The configuration of every other lib-check build in check, in its order,
 # so every value of every axis meets build.zig at least once. The server
@@ -197,6 +198,7 @@ roster=(
     "scram-quic|RAND=extern TRANSPORT=quic-nonblocking TRUST=webpki EXPORTER=off SCRAM=on HASH=on|"
     "hash-quic|RAND=extern TRANSPORT=quic-nonblocking TRUST=webpki EXPORTER=off HASH=on|"
     "x509-fields-quic|RAND=extern TRANSPORT=quic-nonblocking TRUST=webpki EXPORTER=off X509_FIELDS=on|"
+    "xchacha20-quic|RAND=extern TRANSPORT=quic-nonblocking TRUST=webpki EXPORTER=off XCHACHA20=on|"
     "server-quic-keylog|RAND=extern ROLE=server TRUST=none TRANSPORT=quic-nonblocking EXPORTER=off KEYLOG=on|"
     "server-aes|RAND=extern ROLE=server TRUST=none SUITE=aesgcm|"
     "server-aes-extern|RAND=extern ROLE=server TRUST=none SUITE=aesgcm AES=extern HOST_TARGET=|CH_AES_EXTERN_CONSTANT_TIME"

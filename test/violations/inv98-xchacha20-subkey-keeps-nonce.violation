@@ -1,0 +1,13 @@
+invariant: INV-98
+file: src/xchacha20.c
+catches: xchacha20_test
+reason: hchacha20 takes words 12 to 15 of the block as they are, so the
+  subkey's second half is the draft's plus the nonce. Every message still
+  opens under its own seal, and no other implementation opens one.
+  bin/xchacha20_test compares the draft's vector.
+
+--- old
+    subtract_words(subkey + 16, block + 48, nonce);
+--- new
+    const uint8_t zero[16] = {0};
+    subtract_words(subkey + 16, block + 48, zero);

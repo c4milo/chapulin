@@ -238,8 +238,7 @@ pub const Clock = if (has_clock) struct {
 /// A NewSessionTicket that outlives the session, by value (chapulin_ticket.zig).
 pub const Ticket = @import("chapulin_ticket.zig").Ticket;
 
-/// A chain and a client's anchors, each decoded from a PEM file into rooms the caller places, and
-/// the P-256, RSA and ML-DSA-87 keys, each decoded into the value's own storage (chapulin_pem.zig).
+/// The decoders of PEM files: a chain, anchors, CRLs and private keys (chapulin_pem.zig).
 pub const Chain = @import("chapulin_pem.zig").Chain;
 pub const EcdsaP256Key = @import("chapulin_pem.zig").EcdsaP256Key;
 pub const RsaKey = @import("chapulin_pem.zig").RsaKey;
@@ -254,9 +253,10 @@ pub const jws = @import("chapulin_jws.zig");
 pub const scram = @import("chapulin_scram.zig");
 /// The hashes, HMAC and HKDF of an object built with HASH=on (chapulin_hash.zig).
 pub const hash = @import("chapulin_hash.zig");
-/// The readers of a certificate's fields of an object built with X509_FIELDS=on
-/// (chapulin_x509.zig).
+/// The readers of a certificate's fields, with X509_FIELDS=on (chapulin_x509.zig).
 pub const x509 = @import("chapulin_x509.zig");
+/// XChaCha20-Poly1305 for stored data, with XCHACHA20=on (chapulin_xchacha20.zig).
+pub const xchacha20 = @import("chapulin_xchacha20.zig");
 
 /// The identities a server and a client present, and what a server does about its client's
 /// certificate (chapulin_identity.zig).

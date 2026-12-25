@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-176 of the 224 C sources in `src/` are compiled into a
+177 of the 225 C sources in `src/` are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -2249,6 +2249,28 @@ The entries are grouped by area:
   6.11.0 on its own solver, x86-64 Linux, the peak resident size of
   `proof/run.sh`'s children). The 305 properties of 2026-11-25 took
   12 s and 0.28 GB under kissat 4.0.4.
+
+#### xchacha20
+
+- **Harness:** `xchacha20` (fast)
+- **Build:** a host object with `CH_XCHACHA20` (decision 362).
+- **Proves:** `xchacha20.c`'s two calls are memory safe and free of UB
+  over any CPU value, with a NULL pointer for each input of no bytes.
+  Also:
+  - both answer `CH_EINVAL` exactly for a value `cpu_value_ok` refuses or
+    a length above `CH_XCHACHA20_LEN_MAX`, and then run nothing;
+  - the AEAD runs under the caller's CPU value, the subkey
+    draft-irtf-cfrg-xchacha-03 section 2.2 defines, for any state after
+    ChaCha20's rounds, and section 2.3's nonce;
+  - an open answers `CH_EAUTH` exactly when the AEAD refuses the tag, and
+    leaves zeros in the plaintext.
+- **Bound:** a message and an aad of up to 4 bytes, and every length the
+  calls refuse.
+- **Not proved:** the rounds and the AEAD, which stubs answer here. The
+  `chacha20` and `aead` harnesses prove them, and `bin/xchacha20_test` and
+  the Wycheproof XChaCha20-Poly1305 test hold the whole to vectors.
+- **Measured:** 471 properties, 2 s, 0.06 GB peak, on 2026-12-25 (cbmc
+  6.11.0, kissat 4.0.4, x86-64 Linux).
 
 #### pbkdf2
 
@@ -10946,7 +10968,8 @@ Three more suites run on every push and add evidence rather than proof.
   refusal before the counter wraps. `chacha20_xor` returns nothing: its
   callers bound the length, since a record or a packet is under 2^16
   bytes and its counter starts at 0 or 1. So those 3 do not run, and the
-  28 XChaCha20 cases have no cipher here;
+  28 XChaCha20 cases have no call here: `xchacha20.h` exports the AEAD
+  alone (decision 362);
 - HKDF-SHA256, HMAC-SHA256, HKDF-SHA384 and HMAC-SHA384;
 - ECDSA over P-256 and P-384, at every digest length a certificate
   signature can pair with either curve;
@@ -11049,6 +11072,14 @@ The Wycheproof hash test holds `ch_hmac` to every case of
 refused (decision 246). It runs each under `CH_CPU_PROBED` and under the
 bits the CPU has, in a host object with `CH_HASH`. None of these cases is
 in the 7,036.
+
+The Wycheproof XChaCha20-Poly1305 test holds `xchacha20.h`'s two calls to
+the 306 cases of `xchacha20_poly1305_test.json` whose nonce is 24 bytes
+(decision 362). A valid case must open and seal to the suite's bytes, and
+an invalid one must do neither. The suite's 9 other cases have a nonce of
+another length, which the calls cannot be given. It runs each under
+`CH_CPU_PROBED` and under the bits the CPU has. None of these cases is in
+the 7,036.
 
 ML-KEM-1024's three suites, 511 cases, run in a binary of their own,
 `bin/wycheproof_mlkem1024_test`, built under `-DCH_MLKEM_1024` with the

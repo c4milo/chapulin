@@ -51,6 +51,7 @@ const Options = struct {
     SCRAM: ?[]const u8 = null,
     HASH: ?[]const u8 = null,
     X509_FIELDS: ?[]const u8 = null,
+    XCHACHA20: ?[]const u8 = null,
     TX_RECORD: ?[]const u8 = null,
     HOST_TARGET: ?[]const u8 = null,
     CH_AES_EXTERN_CONSTANT_TIME: ?[]const u8 = null,
