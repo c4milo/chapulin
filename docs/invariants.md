@@ -10213,3 +10213,36 @@ last `ROLE=server` stub, as the entry said it would.
   `bin/xchacha20_test` catches each. `inv98-xchacha20-block-unwiped`
   keeps the block, and `bin/residue_diff_host` catches it.
 - See [decisions: Cryptography](decisions.md#cryptography).
+
+### INV-99 — certificate_request.h's calls give a key its own file and its own request, and refuse the rest
+
+- **Claim.** In a `CERTIFICATE_REQUEST=on` object `ch_p256_key_generate`
+  gives the first candidate in range and its public point,
+  `ch_p256_key_to_pem` the PKCS #8 PEM file of the scalar, and
+  `ch_certificate_request_write` a PKCS #10 request for the names it was
+  given, signed with the key (docs/decisions.md 363). Each refuses with
+  `CH_EINVAL` a CPU value an init call refuses and a key out of range, and
+  the request also a noise of zeros and a name outside the header's rule.
+  A refused key call leaves zeros. No branch and no index reads the key or
+  a character of its file, and the two key calls leave no byte of it in
+  dead stack.
+- **Mechanism.** The calls run `p256_ecdh_keygen_cpu` for each range check
+  and each point, `base64_char` for each character, and
+  `p256_sign_hedged_cpu` for the signature. `name_ok` checks each name
+  with `webpki_hostname_ok` before the signer runs. `measure` computes each DER length from the
+  names' lengths, and the call holds the room to the longest signature.
+- **Check.** `bin/certificate_request_test` compares the file and the
+  signed part with OpenSSL's bytes, verifies every signature, and runs
+  each refusal. The `p256_key_pem` and `certificate_request` proofs cover
+  any input within their bounds. `make ct-taint` marks the secrets, and
+  `bin/residue_diff_host` compares the dead stack.
+- **Violation.** A PR lets a refused input through, or changes the bytes,
+  or leaves out a wipe. Five mutants do so.
+  `inv99-key-pair-hides-a-refusal` answers `CH_OK` with no key,
+  `inv99-key-file-last-line-open` drops a line feed,
+  `inv99-request-takes-an-address` takes `1.2.3.4`, and
+  `inv99-request-admits-undefined-bit` tests `CH_CPU_PROBED` alone.
+  `bin/certificate_request_test` catches each.
+  `inv99-key-file-der-unwiped` keeps the DER, and `bin/residue_diff_host`
+  catches it.
+- See [decisions: Cryptography](decisions.md#cryptography).

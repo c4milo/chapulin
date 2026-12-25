@@ -1,0 +1,12 @@
+invariant: INV-99
+file: src/certificate_request.c
+catches: certificate_request_test
+reason: ch_certificate_request_write takes any value that holds CH_CPU_PROBED,
+  a bit this object does not define among them, where the header refuses
+  each value an init call refuses (cpu.h). bin/certificate_request_test
+  calls it with every value test/test_cpu.h lists as refused.
+
+--- old
+    if (!cpu_value_ok(cpu) || !names_ok
+--- new
+    if ((cpu & CH_CPU_PROBED) == 0 || !names_ok

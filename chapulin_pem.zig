@@ -66,14 +66,15 @@ pub const EcdsaP256Key = if (has_p256_key) struct {
     public_key: [64]u8 = undefined,
 
     /// ch_p256_key_from_pem: one PRIVATE KEY (PKCS #8) or EC PRIVATE KEY (SEC 1) block that holds
-    /// a P-256 key. leaf, the end-entity certificate's DER, carries the key's point. An EC
-    /// PARAMETERS block that names prime256v1 may come before an EC PRIVATE KEY block. cpu is the
-    /// value a session's cpu option takes, in a host object alone, where null is refused.
-    /// error.Invalid for a cpu, a file or a leaf that pem_files.h refuses, and both fields are then
-    /// zero.
-    pub fn init_from_pem(self: *@This(), cpu: if (has_cpu) ?chapulin.Cpu else void, pem: []const u8, leaf: []const u8) error{Invalid}!void {
+    /// a P-256 key. leaf, the end-entity certificate's DER, carries the key's point, and null reads
+    /// the key alone, for a key that has no certificate yet. An EC PARAMETERS block that names
+    /// prime256v1 may come before an EC PRIVATE KEY block. cpu is the value a session's cpu option
+    /// takes, in a host object alone, where null is refused. error.Invalid for a cpu, a file or a
+    /// leaf that pem_files.h refuses, and both fields are then zero.
+    pub fn init_from_pem(self: *@This(), cpu: if (has_cpu) ?chapulin.Cpu else void, pem: []const u8, leaf: ?[]const u8) error{Invalid}!void {
         const bits: u32 = if (has_cpu) chapulin.cpu_bits(cpu) else 0;
-        return chapulin.from_code(error{Invalid}, c.ch_p256_key_from_pem(bits, pem.ptr, pem.len, leaf.ptr, leaf.len, &self.private_key, &self.public_key));
+        const leaf_ptr: ?[*]const u8 = if (leaf) |der| der.ptr else null;
+        return chapulin.from_code(error{Invalid}, c.ch_p256_key_from_pem(bits, pem.ptr, pem.len, leaf_ptr, if (leaf) |der| der.len else 0, &self.private_key, &self.public_key));
     }
 
     /// Writes zero over the scalar, through a write the compiler keeps.

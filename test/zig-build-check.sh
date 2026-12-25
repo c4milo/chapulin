@@ -199,6 +199,8 @@ roster=(
     "hash-quic|RAND=extern TRANSPORT=quic-nonblocking TRUST=webpki EXPORTER=off HASH=on|"
     "x509-fields-quic|RAND=extern TRANSPORT=quic-nonblocking TRUST=webpki EXPORTER=off X509_FIELDS=on|"
     "xchacha20-quic|RAND=extern TRANSPORT=quic-nonblocking TRUST=webpki EXPORTER=off XCHACHA20=on|"
+    "certificate-request|RAND=extern TRANSPORT=tcp-nonblocking TRUST=webpki SCRAM=on HASH=on XCHACHA20=on CERTIFICATE_REQUEST=on|"
+    "certificate-request-quic|RAND=extern TRANSPORT=quic-nonblocking TRUST=webpki EXPORTER=off CERTIFICATE_REQUEST=on|"
     "server-quic-keylog|RAND=extern ROLE=server TRUST=none TRANSPORT=quic-nonblocking EXPORTER=off KEYLOG=on|"
     "server-aes|RAND=extern ROLE=server TRUST=none SUITE=aesgcm|"
     "server-aes-extern|RAND=extern ROLE=server TRUST=none SUITE=aesgcm AES=extern HOST_TARGET=|CH_AES_EXTERN_CONSTANT_TIME"

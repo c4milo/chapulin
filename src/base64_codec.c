@@ -10,7 +10,7 @@
 
 #include "base64.h"
 
-#ifdef CH_BASE64_TEXT
+#if defined(CH_JWS) || defined(CH_SCRAM)
 
 #include "ct.h"
 #include "result.h"
@@ -230,4 +230,4 @@ int base64_decode(const uint8_t *text, size_t text_len, uint8_t *out, size_t out
 
 #endif // CH_SCRAM
 
-#endif // CH_BASE64_TEXT
+#endif // CH_JWS || CH_SCRAM

@@ -952,6 +952,45 @@ test "HASH=on: each call matches std.crypto under the portable and the host's Cp
     try expectError(error.Invalid, hash.hmac(other, &digest, &.{ .algorithm = .sha256, .key = "", .message = "" }));
 }
 
+test "CERTIFICATE_REQUEST=on: a new key's file reads back, and its request holds a signature of it" {
+    if (!@hasDecl(c, "ch_certificate_request_write")) return error.SkipZigTest;
+    const certificate_request = chapulin.certificate_request;
+    const Ecdsa = std.crypto.sign.ecdsa.EcdsaP256Sha256;
+    const random = [_]u8{0x4b} ** certificate_request.key_random_len;
+    const noise = [_]u8{0x6e} ** certificate_request.noise_len;
+    const names = [_][]const u8{ "example.com", "*.example.com" };
+    for ([_]chapulin.Cpu{ .{}, .{ .constant_time_multiply = true } }) |cpu| {
+        var key: chapulin.EcdsaP256Key = .{};
+        defer key.wipe();
+        try certificate_request.generate_key(cpu, &random, &key);
+        const reference = try Ecdsa.KeyPair.fromSecretKey(try .fromBytes(key.private_key));
+        try std.testing.expectEqualSlices(u8, reference.public_key.toUncompressedSec1()[1..], &key.public_key);
+        var pem: [certificate_request.key_pem_len]u8 = undefined;
+        try certificate_request.key_to_pem(cpu, &key.private_key, &pem);
+        var read: chapulin.EcdsaP256Key = .{};
+        defer read.wipe();
+        try read.init_from_pem(cpu, &pem, null);
+        try std.testing.expectEqualSlices(u8, &key.private_key, &read.private_key);
+
+        var der: [256 + 24 + 8]u8 = undefined;
+        try expectEqual(der.len, certificate_request.room(24, 2));
+        const request = try certificate_request.write(cpu, &der, &.{ .private_key = &key.private_key, .noise = &noise, .names = &names });
+        // SEQUENCE { info, the algorithm of 12 bytes, BIT STRING { 0, signature } }, whose lengths
+        // take one byte after 0x81 for the first two.
+        const info = request[3..][0 .. 3 + @as(usize, request[5])];
+        const signature = request[3 + info.len + 12 + 3 ..];
+        try (try Ecdsa.Signature.fromDer(signature)).verify(info, reference.public_key);
+        for (names) |name| try expect(std.mem.indexOf(u8, info, name) != null);
+
+        try expectError(error.Cap, certificate_request.write(cpu, der[0..100], &.{ .private_key = &key.private_key, .noise = &noise, .names = &names }));
+        try expectError(error.Invalid, certificate_request.write(cpu, &der, &.{ .private_key = &key.private_key, .noise = &noise, .names = &.{"localhost"} }));
+        const many = [_][]const u8{"a.example"} ** (certificate_request.names_max + 1);
+        try expectError(error.Invalid, certificate_request.write(cpu, &der, &.{ .private_key = &key.private_key, .noise = &noise, .names = &many }));
+        try expectError(error.Invalid, certificate_request.generate_key(cpu, &([_]u8{0} ** certificate_request.key_random_len), &read));
+        try expect(std.mem.allEqual(u8, &read.private_key, 0));
+    }
+}
+
 test "XCHACHA20=on: seal and open match std.crypto, and a changed byte is refused" {
     if (!@hasDecl(c, "ch_xchacha20_poly1305_seal")) return error.SkipZigTest;
     const xchacha20 = chapulin.xchacha20;
@@ -1179,6 +1218,7 @@ test "every declaration this object has compiles" {
     if (@hasDecl(c, "ch_keylog")) compile(chapulin, &.{"hook_context"});
     if (@hasDecl(c, "ch_dnssec_verify")) compile(chapulin.dnssec, &.{ "Algorithm", "DigestType", "Hash", "verify" });
     if (@hasDecl(c, "ch_x509_fields_read")) compile(chapulin.x509, &.{ "Fields", "PublicKey", "Name", "Attributes", "Attribute", "Extensions", "Extension", "GeneralNames", "GeneralName", "GeneralNameTag", "Objects", "BasicConstraints", "KeyUsage", "SubjectKeyIdentifier", "AuthorityKeyIdentifier", "Integer", "Characters", "Time", "Arcs" });
+    if (@hasDecl(c, "ch_certificate_request_write")) compile(chapulin.certificate_request, &.{ "key_random_len", "key_pem_len", "noise_len", "names_max", "name_len_max", "generate_key", "key_to_pem", "room", "WriteOptions", "write" });
     if (@hasDecl(c, "ch_xchacha20_poly1305_seal")) compile(chapulin.xchacha20, &.{ "key_len", "nonce_len", "tag_len", "SealOptions", "seal", "OpenOptions", "open" });
     if (@hasDecl(c, "ch_hkdf_expand")) compile(chapulin.hash, &.{ "Sha256", "Sha384", "Sha512", "Sha512_256", "sha256", "sha384", "sha512", "sha512_256", "sha3_256", "sha3_512", "Shake128", "Shake256", "shake128", "shake256", "Algorithm", "HmacOptions", "hmac", "HkdfExtractOptions", "hkdf_extract", "HkdfExpandOptions", "hkdf_expand", "hkdf_info_len_max" });
     const record = [_][]const u8{ "init", "record_in", "state", "alert_sent", "alert_received", "read", "seal", "writable_len", "side_len", "end", "close", "fail", "group", "psk_selected", "peer_limit", "read_closed", "reply_len" };

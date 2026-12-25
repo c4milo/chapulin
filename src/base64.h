@@ -37,10 +37,11 @@
 // mask sum over nine ranges, computed the same way for every c.
 uint8_t base64_class(uint8_t c);
 
-// The two axes whose callers hold whole values in memory and so call
-// base64_codec.c: jws.h's base64url and scram.h's base64. The character
-// functions below serve both codecs, so either define compiles all three.
-#if defined(CH_JWS) || defined(CH_SCRAM)
+// The three axes that write base64: jws.h's base64url and scram.h's base64,
+// both through base64_codec.c, and certificate_request.h's PEM file, which
+// p256_key_pem.c writes. The functions below serve all three, so each
+// define compiles every one of them.
+#if defined(CH_JWS) || defined(CH_SCRAM) || defined(CH_CERTIFICATE_REQUEST)
 #define CH_BASE64_TEXT
 #endif
 

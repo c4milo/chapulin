@@ -1,0 +1,11 @@
+invariant: INV-99
+file: src/p256_key_pem.c
+catches: residue_diff_host
+reason: ch_p256_key_to_pem returns without the wipe of the DER, so dead stack
+  keeps the private key. The file is still right. bin/residue_diff_host
+  runs the call with two keys and compares the dead stack.
+
+--- old
+    ct_wipe(der, sizeof der);
+--- new
+

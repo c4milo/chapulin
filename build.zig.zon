@@ -61,6 +61,7 @@
         "chapulin_identity.zig",
         "chapulin_x509.zig",
         "chapulin_xchacha20.zig",
+        "chapulin_certificate_request.zig",
         "chapulin_jws.zig",
         "chapulin_pair.zig",
         "chapulin_pem.zig",
@@ -525,6 +526,9 @@
         "src/x509_pem.h",
         "src/x509_public_key_check.c",
         "src/xchacha20.c",
+        "src/certificate_request.c",
+        "src/p256_key_pem.c",
         "include/chapulin/xchacha20.h",
+        "include/chapulin/certificate_request.h",
     },
 }
