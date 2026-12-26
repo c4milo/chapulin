@@ -8399,7 +8399,7 @@ else
 endif
 wycheproof-run-hash: $(SHA512_AVX2_UNIT)
 	@$(WYCHEPROOF_HASH_CC) $(HASH_TEST_SRCS) -o bin/wycheproof_hash_test && ./bin/wycheproof_hash_test
-# xchacha20.h's two calls, held to Wycheproof's XChaCha20-Poly1305 suite
+# xchacha20.h's two XChaCha20 calls, held to Wycheproof's XChaCha20-Poly1305 suite
 # (test/gen_wycheproof_xchacha20.py, docs/decisions.md 362), under
 # CH_CPU_PROBED and under the bits this CPU has. It builds over
 # bin/xchacha20_test's sources.

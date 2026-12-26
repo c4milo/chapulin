@@ -25,15 +25,6 @@ noreturn void ch_assert_fail(const char *cond, const char *file, int line) {
 
 static int failures;
 
-static const char *running(void);
-
-static void expect(int got, int want, const char *what, size_t n) {
-    if (got != want) {
-        printf("FAIL %s: %s at %zu bytes: got %d, want %d\n", running(), what, n, got, want);
-        failures++;
-    }
-}
-
 // The draft's AEAD vector (Appendix A.3.1). RFC 8439's (section 2.8.2) has
 // the same key, aad and text.
 static const uint8_t vector_key[CH_XCHACHA20_KEY_LEN] = {
@@ -110,8 +101,11 @@ static const aead_calls aeads[] = {
 // The AEAD the rows run.
 static const aead_calls *aead = aeads;
 
-static const char *running(void) {
-    return aead->name;
+static void expect(int got, int want, const char *what, size_t n) {
+    if (got != want) {
+        printf("FAIL %s: %s at %zu bytes: got %d, want %d\n", aead->name, what, n, got, want);
+        failures++;
+    }
 }
 
 // The longest message the rows seal: past the length where the AVX-512

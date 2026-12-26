@@ -1,7 +1,7 @@
 //! ChaCha20-Poly1305 (RFC 8439 section 2.8) for a key that seals one message, as COSE's
 //! direct+HKDF-SHA-256 makes one (RFC 9053 section 6.1.2, docs/decisions.md 362). Its nonce has 12
 //! bytes, too few to draw at random for many messages under one key: take chapulin.xchacha20 for
-//! that. The two C calls xchacha20.h declares do the work, in an object built with XCHACHA20=on.
+//! that. xchacha20.h's two ch_chacha20_ calls do the work, in an object built with XCHACHA20=on.
 //! docs/zig.md is the reference.
 const chapulin = @import("chapulin.zig");
 const c = chapulin.c;
