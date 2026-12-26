@@ -2,6 +2,8 @@
 // (docs/decisions.md 363): a new key pair, the PEM file of its private key,
 // and a certificate request, PKCS #10's CertificationRequest (RFC 2986). An
 // ACME client sends the request to finish an order (RFC 8555 section 7.4).
+// And what a program needs to be a private authority itself
+// (docs/decisions.md 364): the certificate that answers a request.
 // A host TRUST=webpki object built with CERTIFICATE_REQUEST=on, which
 // defines CH_CERTIFICATE_REQUEST, exports the calls below.
 //
@@ -53,11 +55,46 @@
 #define CH_CERTIFICATE_REQUEST_ROOM(names_len, name_count)                                         \
     ((size_t)256 + (names_len) + (size_t)4 * (name_count))
 
+// The bytes of a certificate's serial number, which the caller draws.
+#define CH_CERTIFICATE_SERIAL_LEN 16
+
+// The longest authority certificate, in bytes: what a TRUST=webpki session
+// takes from a peer's chain.
+#define CH_CERTIFICATE_AUTHORITY_LEN_MAX 3072
+
+// The longest certificate for a name of name_len bytes, in bytes, under
+// an authority certificate of authority_len bytes.
+#define CH_CERTIFICATE_LEN_MAX(authority_len, name_len) ((size_t)384 + (authority_len) + (name_len))
+
 // One DNS name as text: "example.com", or "*.example.com" for a wildcard.
 typedef struct {
     const uint8_t *name;
     size_t len;
 } ch_dns_name;
+
+// What ch_certificate_sign takes. Every byte is public but authority_priv
+// and noise.
+typedef struct {
+    // The DER of the request, whose public key the certificate certifies.
+    const uint8_t *request;
+    size_t request_len;
+    // The DER of the authority's own certificate, and its private key.
+    const uint8_t *authority;
+    size_t authority_len;
+    const uint8_t *authority_priv; // 32 bytes
+    // CH_CERTIFICATE_REQUEST_NOISE_LEN bytes that the caller drew for this
+    // call alone and keeps secret.
+    const uint8_t *noise;
+    // CH_CERTIFICATE_SERIAL_LEN bytes that the caller drew for this call
+    // alone.
+    const uint8_t *serial;
+    // The one name of the certificate.
+    ch_dns_name name;
+    // The first and the last second of its validity, since
+    // 1970-01-01T00:00:00Z.
+    uint64_t not_before;
+    uint64_t not_after;
+} ch_certificate_order;
 
 #ifdef CH_CERTIFICATE_REQUEST
 
@@ -65,14 +102,17 @@ typedef struct {
 #define ch_p256_key_generate ch_p256_key_generate_quic_nonblocking
 #define ch_p256_key_to_pem ch_p256_key_to_pem_quic_nonblocking
 #define ch_certificate_request_write ch_certificate_request_write_quic_nonblocking
+#define ch_certificate_sign ch_certificate_sign_quic_nonblocking
 #elif defined(CH_TRANSPORT_TCP_NONBLOCKING)
 #define ch_p256_key_generate ch_p256_key_generate_tcp_nonblocking
 #define ch_p256_key_to_pem ch_p256_key_to_pem_tcp_nonblocking
 #define ch_certificate_request_write ch_certificate_request_write_tcp_nonblocking
+#define ch_certificate_sign ch_certificate_sign_tcp_nonblocking
 #else
 #define ch_p256_key_generate ch_p256_key_generate_tcp_blocking
 #define ch_p256_key_to_pem ch_p256_key_to_pem_tcp_blocking
 #define ch_certificate_request_write ch_certificate_request_write_tcp_blocking
+#define ch_certificate_sign ch_certificate_sign_tcp_blocking
 #endif
 
 // In every call cpu describes the CPU, as ch_cfg.cpu does (cpu_cfg.h), and
@@ -130,6 +170,50 @@ int CH_MUST_USE ch_certificate_request_write(uint32_t cpu, const uint8_t priv[32
                                              const uint8_t noise[CH_CERTIFICATE_REQUEST_NOISE_LEN],
                                              const ch_dns_name *names, size_t name_count,
                                              uint8_t *der, size_t der_cap, size_t *der_len);
+
+// Writes to der the DER of the server certificate that answers
+// order->request, signed by the authority with ecdsa-with-SHA256: version
+// 3, the public key of the request, and order->name as the one dNSName. The
+// subject is empty, so subjectAltName is critical (RFC 5280 section
+// 4.2.1.6). keyUsage is digitalSignature, extendedKeyUsage is serverAuth,
+// and with no basicConstraints it is no CA's certificate. The issuer and
+// the authorityKeyIdentifier come from the authority's certificate.
+//
+// The call takes the public key alone from the request, after it checked
+// the request's signature under that key, which shows that the requester
+// holds the private key (RFC 2986 section 3). It reads no name and no
+// extension there. So the caller decides which requester gets which name,
+// and writes that name to order->name.
+//
+// The serial number is order->serial with its first two bits set to 01: a
+// positive INTEGER of 16 bytes for any bytes the caller drew (RFC 5280
+// section 4.1.2.2).
+//
+// Returns CH_OK with *der_len the length. A der_cap of CH_CERTIFICATE_LEN_MAX
+// always fits. Returns CH_ECAP when der_cap is too small. Returns CH_EINVAL
+// for:
+// - a cpu value the object refuses, a NULL order, or a NULL pointer in it;
+// - a request that is not one PKCS #10 request in DER for a P-256 key
+//   signed under ecdsa-with-SHA256, or whose signature is not the key's;
+// - an authority certificate over CH_CERTIFICATE_AUTHORITY_LEN_MAX bytes,
+//   or one that a session refuses as the certificate of an anchor for
+//   server certificates. So it is a CA's, and it has no nameConstraints
+//   and no critical extension that chapulin does not read. It also has a
+//   subject and a
+//   subjectKeyIdentifier of one byte or more (RFC 5280 sections 4.1.2.6 and
+//   4.2.1.2);
+// - an authority_priv that is not that certificate's P-256 key;
+// - a name that ch_certificate_request_write refuses;
+// - a not_after that is not after not_before, is after the end of the
+//   authority's certificate, or is after the year 9999;
+// - a noise or a serial of zeros alone;
+// - a fault that the signer's check of its own arithmetic found.
+// On each refusal *der_len is 0, and der holds unspecified public bytes.
+//
+// The call reads no clock, so it signs under an authority certificate that
+// has ended when the dates of the order ended before it too.
+int CH_MUST_USE ch_certificate_sign(uint32_t cpu, const ch_certificate_order *order, uint8_t *der,
+                                    size_t der_cap, size_t *der_len);
 
 #endif
 

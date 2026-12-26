@@ -29427,3 +29427,49 @@ does nothing more.
       `test/residue_exempt.txt` gives. INV-99 states the rule.
     - **Not built.** Other extension requests, and a key's encrypted PEM form: `XCHACHA20=on`
       encrypts the file.
+
+364. **ch_certificate_sign answers a certificate request, for a program that is its own authority.**
+    A private network's services need server certificates that no public authority gives, for names
+    such as `db-1.compute.internal`. chapulin held each part: the request of decision 363, the
+    signer, and the readers of an authority's certificate.
+
+    - **The call, a fourth in `certificate_request.h`.** `ch_certificate_sign` takes one
+      `ch_certificate_order` and writes the DER of one certificate. It takes the axis, the objects
+      and the refusals of decision 363's calls. An axis of its own was refused: a program that
+      answers requests tests itself with the calls that write them, and the two halves share
+      `certificate_write.c`.
+    - **The caller names the server.** The call takes the public key alone from the request. A
+      request's names are what the requester asks for, and an authority that copies them lets each
+      requester pick. So the name comes from the order, and the call reads no name and no
+      attribute of the request.
+    - **The request's signature is checked** (RFC 2986 section 3). Without that check a requester
+      gets a certificate for another party's key.
+    - **The authority's certificate is checked too.** It passes the parser that a session's walk
+      runs on an issuer, `webpki_parse_anchor_certificate`, so it has basicConstraints with cA and
+      keyCertSign, and it holds the public key of `authority_priv`. It needs a subject, which is the
+      issuer's name in the certificate, and a subjectKeyIdentifier, which RFC 5280 section 4.2.1.2
+      requires of a CA and section 4.2.1.1 copies. Its values pass `webpki_values_ok`, because the
+      walk holds each certificate to those rules, the copied issuer among them. The parser refuses
+      nameConstraints, so an authority limited to some names signs nothing here. So a mistake in an operator's file fails at the
+      first call, and not at each client. The call checks no start date and no signature of that
+      certificate: the caller trusts it.
+    - **One profile.** Version 3, ecdsa-with-SHA256, a P-256 key, an empty subject with a critical
+      subjectAltName of one dNSName, critical keyUsage with digitalSignature, extendedKeyUsage with
+      serverAuth, and authorityKeyIdentifier. There is no basicConstraints: its absence says that
+      the certificate is no CA's. There is no subjectKeyIdentifier, which RFC 5280 only recommends
+      for such a certificate and which would need SHA-1 or a second rule.
+    - **The caller draws the serial**, 16 bytes with the first two bits set to 01. So every serial is
+      positive, has one length, and holds 126 random bits, where 64 are the usual minimum. The
+      caller also draws the noise that hedges the signature's nonce (decision 153).
+    - **Dates are seconds since 1970.** `webpki_write_time` writes a UTCTime through 2049 and a
+      GeneralizedTime from 2050 on (RFC 5280 section 4.1.2.5). A certificate that ends after its
+      authority is refused, because no path through it verifies then.
+    - **DER and no PEM.** A caller that needs a file writes the armour. chapulin holds no encoder of
+      a CERTIFICATE block.
+    - **What holds it.** `bin/certificate_sign_test` holds the signed part to OpenSSL's bytes for
+      both forms of a date, and runs `webpki_verify_chain` over each certificate. It changes one bit
+      in each byte of a request. Three proofs, `certificate_sign`, `certificate_sign_read` and
+      `webpki_write_time`, hold memory safety, the refusals and the length. The Zig test reads a
+      certificate with `std.crypto`. INV-100 states the rule.
+    - **Not built.** More than one name, IP addresses, client certificates, an intermediate
+      authority, a revocation list, and other key types.

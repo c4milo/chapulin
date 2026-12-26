@@ -4424,8 +4424,16 @@ launch fast full p256_key_pem 131 "ct_wipe.0:242" -DCH_CPU_RUNTIME -DCH_CERTIFIC
 # certificate_request.c over stubs of the key pair, the signer, SHA-256 and
 # the writer (docs/decisions.md 363): the rule for names against a second
 # statement of it, each refusal, and the room of any names. Measured the
-# same way: 735 properties, 25 s.
+# same way: 724 properties, 25 s.
 launch fast full certificate_request 7 "fill_nondet.0:114,ct_wipe.0:33,main.1:33,p256_sign_hedged_cpu.0:33,ct_memeq.0:33" -DCH_CPU_RUNTIME -DCH_CERTIFICATE_REQUEST -DCH_TRUST_WEBPKI src/webpki_name.c src/ct.c proof/ct_wipe_stub.c
+# certificate_sign.c over stubs of its two readers, the dates, the key pair,
+# the signer, SHA-256 and the writer (docs/decisions.md 364).
+launch fast full certificate_sign 7 "fill_nondet.0:114,ct_wipe.0:33,p256_sign_hedged_cpu.0:33,ct_memeq.0:33" -DCH_CPU_RUNTIME -DCH_CERTIFICATE_REQUEST -DCH_TRUST_WEBPKI src/webpki_name.c src/ct.c proof/ct_wipe_stub.c
+# certificate_sign_read.c: any request of up to 264 bytes through the real
+# x509_der.c, and the authority's certificate over stubs of the walk's parse.
+launch fast full certificate_sign_read 5 "fill_nondet.0:265,ct_memeq.0:65" -DCH_CPU_RUNTIME -DCH_CERTIFICATE_REQUEST -DCH_TRUST_WEBPKI src/buf.c src/x509_der.c src/ct.c proof/ct_wipe_stub.c
+# The writer of a certificate's dates (docs/decisions.md 364).
+launch fast full webpki_write_time 18 "" -DCH_CERTIFICATE_REQUEST src/buf.c src/x509_der.c src/ct.c proof/ct_wipe_stub.c
 # sha1.c, the SHA-1 a DNSSEC=on object holds for NSEC3 and DS digests of
 # type 1 (docs/decisions.md 169): init, one update of up to a block and
 # the final padding, which writes into the block directly, so a final runs

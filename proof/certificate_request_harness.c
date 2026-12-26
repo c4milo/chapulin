@@ -1,7 +1,7 @@
-// Proves: ch_certificate_request_write (certificate_request.c) is memory
-// safe and free of UB over any CPU value, key, noise and room, and any
-// names up to the harness's bounds, a NULL name and a NULL array among
-// them. And that it keeps what certificate_request.h states:
+// Proves: ch_certificate_request_write (certificate_request.c, over
+// certificate_write.c) is memory safe and free of UB over any CPU value, key, noise and room, and
+// any names up to the harness's bounds, a NULL name and a NULL array among them. And that it keeps
+// what certificate_request.h states:
 // - it takes a name exactly when the header's rule does, which
 //   name_allowed below states a second way;
 // - it answers CH_EINVAL for each input the header names, and signs
@@ -25,6 +25,7 @@
 #include "harness.h"
 
 #include "certificate_request.c"
+#include "certificate_write.c"
 
 #define NAME_MAX_HERE 5
 #define COUNT_HERE 2
@@ -62,14 +63,8 @@ void wb_bytes(wbuf *w, const uint8_t *src, size_t n) {
     wb_move(w, n);
 }
 
-void sha256_update_hw(sha256 *s, const uint8_t *in, size_t n) {
-    __CPROVER_assert(n == 0 || __CPROVER_r_ok(in, n), "sha256_update_hw: input readable");
-    fill_nondet((uint8_t *)s, sizeof *s);
-}
-
-void sha256_final_hw(sha256 *s, uint8_t out[SHA256_LEN]) {
-    fill_nondet((uint8_t *)s, sizeof *s);
-    fill_nondet(out, SHA256_LEN);
+void sha256_of_hw(const uint8_t *in, size_t n, uint8_t out[SHA256_LEN]) {
+    sha256_of(in, n, out);
 }
 
 int p256_ecdh_keygen_cpu(uint32_t cpu, uint8_t widemul, const uint8_t draw[P256_SCALAR_LEN],
@@ -144,16 +139,17 @@ static int name_allowed(const ch_dns_name *name) {
 static void room_holds_every_request(void) {
     size_t len = nondet_size_t();
     __CPROVER_assume(len <= CH_DNS_NAME_LEN_MAX);
-    __CPROVER_assert(element_len(len) <= len + 3, "a name's header is three bytes at most");
+    __CPROVER_assert(certificate_element_len(len) <= len + 3,
+                     "a name's header is three bytes at most");
     size_t count = nondet_size_t();
     size_t total = nondet_size_t();
     size_t elements = nondet_size_t();
     __CPROVER_assume(count >= 1 && count <= CH_CERTIFICATE_REQUEST_NAMES_MAX);
     __CPROVER_assume(total <= count * CH_DNS_NAME_LEN_MAX && elements <= total + 3 * count);
     request_lengths n = measure(elements);
-    size_t body = body_len(&n, P256_SIG_MAX);
+    size_t body = certificate_body_len(n.info, P256_SIG_MAX);
     __CPROVER_assert(body < 65536, "a length field of two bytes holds each length");
-    __CPROVER_assert(element_len(body) <= CH_CERTIFICATE_REQUEST_ROOM(total, count),
+    __CPROVER_assert(certificate_element_len(body) <= CH_CERTIFICATE_REQUEST_ROOM(total, count),
                      "the room holds the longest request");
 }
 
