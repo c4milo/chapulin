@@ -129,7 +129,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     seal_stream(&wr, data, size);
     // ch_read's count of records that delivered no application data,
     // which starts at 0 for each ch_read (tls.c).
-    int quiet = 0;
-    (void)hspost_read(&u, 0, &quiet);
+    int no_data_records = 0;
+    (void)hspost_read(&u, 0, &no_data_records);
     return 0;
 }

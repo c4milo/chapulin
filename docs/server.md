@@ -1031,7 +1031,7 @@ an S-box leak needs a shared data cache, a bare-metal MCU has none, so the leak
 is a host-side concern. The argument is statable. I reject it for three
 reasons. `CLAUDE.md:104` states the rule as a purpose rather than a preference,
 and `docs/decisions.md:38-42` names what that purpose bought: "no lookup
-tables, no timing story to defend." Keeping the table makes the timing claim
+tables, no timing claim to defend." Keeping the table makes the timing claim
 conditional on the deployment for the first time, and conditional on the data
 path, on every 16 bytes of every record. And `TRUST=webpki` already admits a
 host-side mode into this tree, so the deployment the argument excludes is one

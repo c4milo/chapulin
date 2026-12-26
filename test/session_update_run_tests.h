@@ -209,14 +209,14 @@ static void test_key_update_run_refusal_order(void) {
     }
 }
 
-// One ch_read fails with CH_EPROTO once it has read CH_QUIET_CAP records
+// One ch_read fails with CH_EPROTO once it has read CH_NO_DATA_RECORDS_MAX records
 // that give no data (tls.c). A full run and the KeyUpdate after it leave
-// space for CH_QUIET_CAP - CH_KEY_UPDATE_RUN_MAX - 1 other such records in
+// space for CH_NO_DATA_RECORDS_MAX - CH_KEY_UPDATE_RUN_MAX - 1 other such records in
 // the same call. With that many empty data records among the KeyUpdates,
-// the run limit refuses the next KeyUpdate. With one more, the quiet cap
+// the run limit refuses the next KeyUpdate. With one more, the no-data limit
 // fails the read first, with CH_EPROTO and the same alert.
-static void test_key_update_run_quiet_cap(void) {
-    const size_t empty_max = CH_QUIET_CAP - CH_KEY_UPDATE_RUN_MAX - 1;
+static void test_key_update_run_no_data_limit(void) {
+    const size_t empty_max = CH_NO_DATA_RECORDS_MAX - CH_KEY_UPDATE_RUN_MAX - 1;
     for (size_t empty = empty_max; empty <= empty_max + 1; empty++) {
         update_run_case c;
         update_run_start(&c);

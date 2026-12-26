@@ -188,7 +188,7 @@
 // with unexpected_message and CH_KEY_UPDATE_LIMIT (result.h), before it
 // rekeys. Every build holds 16, and no define changes it: the build
 // record holds the value (build.h), and docs/decisions.md 138 states why
-// 16. tls.c requires it below CH_QUIET_CAP, and tls.h states which of the
+// 16. tls.c requires it below CH_NO_DATA_RECORDS_MAX, and tls.h states which of the
 // two limits one ch_read meets first. A TRANSPORT=quic-nonblocking build
 // reads no TLS KeyUpdate.
 #define CH_KEY_UPDATE_RUN_MAX 16

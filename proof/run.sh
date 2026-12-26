@@ -3132,9 +3132,9 @@ launch fast full buf 100 ""
 # nominal. Both drivers converge over the stub now (their launch lines above
 # carry the 2026-09-02 numbers), and the reader's own contract is proven here.
 #
-# The receive buffer and CH_QUIET_CAP are small on purpose: the formula costs
+# The receive buffer and CH_NO_DATA_RECORDS_MAX are small on purpose: the formula costs
 # their product with the fetch bound. Every reader state stays reachable
-# because the harness havocs pt_off, pt_len, ccs_seen, quiet and every buffer
+# because the harness havocs pt_off, pt_len, ccs_seen, no_data_records and every buffer
 # byte on entry rather than walking records to get there. Measured under this
 # script's flags: 567 properties, 457 s, 0.99 GB.
 # fill_nondet.0 is 113 because hsr_transcript_hash now runs
@@ -3146,7 +3146,7 @@ launch fast full buf 100 ""
 # loop calling hsr_refuse_alert (docs/decisions.md 75): 693 properties,
 # 805 s wall and 689 s user at a load average near 30, and 5.59 GB peak,
 # so the weight is 6.
-launch slow:6 full handshake_record 65 "hsr_fetch_record.0:6,hsr_next_msg.0:11,fill_nondet.0:113,fill_buf_nondet.0:13" --object-bits 11 -DCH_QUIET_CAP=1 -DCH_PROOF_RXBUF=12
+launch slow:6 full handshake_record 65 "hsr_fetch_record.0:6,hsr_next_msg.0:11,fill_nondet.0:113,fill_buf_nondet.0:13" --object-bits 11 -DCH_NO_DATA_RECORDS_MAX=1 -DCH_PROOF_RXBUF=12
 # The TRANSPORT=quic-nonblocking driver and its step table, one formula each, with
 # the contract between them written twice: quic_driver stubs
 # hsq_advance to what quic_step.h states, and quic_step proves the

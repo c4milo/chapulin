@@ -76,7 +76,7 @@ last `ROLE=server` stub, as the entry said it would.
 - **Check.** Semgrep-structural (`inv-2-no-allocator`, and
   `inv-2-freestanding` for the include set); lib-check catches an unexpected import.
 - **Violation.** A PR includes stdlib.h for a "temporary" buffer or
-  qsort, and the SRAM story silently stops being true.
+  qsort, and the SRAM bound silently stops being true.
 - See [decisions: Memory and runtime](decisions.md#memory-and-runtime).
 
 ### INV-3 — the x25519 zero-check is the return value
@@ -5433,9 +5433,9 @@ last `ROLE=server` stub, as the entry said it would.
   Both TCP roles, on both TCP transports, refuse with unexpected_message
   a change_cipher_spec record whose body is not the single byte 0x01,
   the fifth valid one in one handshake (`HSR_CCS_MAX`), and the
-  handshake record past `CH_QUIET_CAP` that adds no byte. A server also
+  handshake record past `CH_NO_DATA_RECORDS_MAX` that adds no byte. A server also
   refuses a change_cipher_spec before the first ClientHello (RFC 9846
-  §5). `hsr_ccs_tolerable` and `hsr_quiet_capped` hold each rule once,
+  §5). `hsr_ccs_tolerable` and `hsr_no_data_limit_passed` hold each rule once,
   for `hsr_fetch_record` and `tcp_nonblocking_take_record` alike.
 - **Mechanism.** Fail-closed policy, each refusal an explicit branch
   with its alert.
@@ -5791,7 +5791,7 @@ last `ROLE=server` stub, as the entry said it would.
   test/tcp_nonblocking_ccs_tests.h feed each record kind to the
   tcp-nonblocking server and client. `inv14-tcp-nonblocking-ccs-unjudged`
   drops the change_cipher_spec rules from that reader, and
-  `inv14-tcp-nonblocking-quiet-uncapped` its quiet cap.
+  `inv14-tcp-nonblocking-no-data-uncapped` its no-data limit.
   `inv14-ccs-body-unchecked` and `inv14-ccs-uncounted` each drop one
   rule from `hsr_ccs_tolerable`. bin/srv_tcp_nonblocking_test or
   bin/tcp_nonblocking_loop_test catches each. Each TCP server driver sets
@@ -6184,9 +6184,9 @@ last `ROLE=server` stub, as the entry said it would.
     §4.7.3 requires (`rfc9846.txt:3351-3352`), and no rule of the reader
     reads the peer's epoch count (`rfc9846.txt:3404-3405`).
   - One `ch_read` call fails with `CH_EPROTO` and unexpected_message once
-    it has read `CH_QUIET_CAP`, 32, records that give no data. A full run
+    it has read `CH_NO_DATA_RECORDS_MAX`, 32, records that give no data. A full run
     and the KeyUpdate after it leave space for 15 other such records in
-    one call. With more, the quiet cap ends the call first. Each record a
+    one call. With more, the no-data limit ends the call first. Each record a
     split post-handshake message pulls in counts too: `drain_run`
     (`handshake_post.c`) adds it to the count `tls_read` keeps, so a run
     of records that each finish one NewSessionTicket and start the next
@@ -6205,7 +6205,7 @@ last `ROLE=server` stub, as the entry said it would.
   `records_before_key_update`, so it counts that record (INV-38). The
   limit is one constant in `session.h` that no define changes, and the
   build record holds it (INV-35). `tls.c` asserts at compile time that
-  it is below `CH_QUIET_CAP`.
+  it is below `CH_NO_DATA_RECORDS_MAX`.
 - **Check.**
   - CBMC: `handshake_post` starts from any `key_update_run`, any
     `key_update_pending` and any epoch count, and proves that the parser
@@ -6229,9 +6229,9 @@ last `ROLE=server` stub, as the entry said it would.
     record. After a full run it refuses a body of two bytes with
     decode_error, a request_update of 2 with illegal_parameter and a byte
     after the KeyUpdate with unexpected_message, each with `CH_EPROTO`.
-    It holds the quiet cap's space to the record: with 15 empty data
+    It holds the no-data limit's space to the record: with 15 empty data
     records among a full run the limit refuses the next KeyUpdate, and
-    with 16 the quiet cap ends the read first.
+    with 16 the no-data limit ends the read first.
     `bin/tcp_nonblocking_loop_test`
     (`test/tcp_nonblocking_record_end_tests.h`) runs the same limit on a
     connected server that reads one record a call, as colibri's server

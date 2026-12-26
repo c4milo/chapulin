@@ -417,7 +417,7 @@ int main(void) {
     // sanitizers of make san-check hold to the byte.
     test_exact_fit(&client, &server);
     // A change_cipher_spec of another value, one past the count, and one
-    // empty handshake record past the quiet cap (RFC 9846 §5).
+    // empty handshake record past the no-data limit (RFC 9846 §5).
     client_config(&ccfg);
     test_client_records_with_no_handshake_byte(&ccfg);
 #ifdef CH_CLIENT_SLOT_RSA_PSS
@@ -445,7 +445,7 @@ int main(void) {
             " NewSessionTicket; each write seals in place, all of it or none, and"
             " ch_seal_len_max leaves space for the KeyUpdate a seal writes; the client"
             " refuses a change_cipher_spec of another value, one past the count and"
-            " an empty handshake record past the quiet cap; the client presents its"
+            " an empty handshake record past the no-data limit; the client presents its"
             " RSA-PSS leaf under a pin and a CA key\n",
             (unsigned)LOOP_GROUP, rounds);
         return 0;

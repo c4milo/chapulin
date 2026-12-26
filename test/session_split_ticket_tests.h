@@ -2,7 +2,7 @@
 // and carry the rest of the one before it, over the mock transport. Every
 // such record adds bytes and finishes a ticket, so only a count of
 // records bounds a run of them. Each one gives no application data, and
-// one ch_read reads at most CH_QUIET_CAP records that give none
+// one ch_read reads at most CH_NO_DATA_RECORDS_MAX records that give none
 // (include/chapulin/tls.h). Included by session_tests.h after the mock
 // helpers and session_post_tests.h's build_ticket_msg exist; not a
 // standalone translation unit.
@@ -67,14 +67,14 @@ static int read_split_tickets(size_t records, int finish, int *tickets, uint8_t 
 }
 
 // A ch_read reads a split run and the data after it while the records
-// stay inside the quiet cap. The run and the data record take two of its
-// counts past the run's own records, so CH_QUIET_CAP - 2 records is the
+// stay inside the no-data limit. The run and the data record take two of its
+// counts past the run's own records, so CH_NO_DATA_RECORDS_MAX - 2 records is the
 // longest run that returns the data, and one record more fails the read
 // with unexpected_message.
-static void test_split_tickets_within_the_quiet_cap(void) {
+static void test_split_tickets_within_the_no_data_limit(void) {
     int tickets = 0;
     uint8_t alert = 0;
-    size_t longest = CH_QUIET_CAP - 2;
+    size_t longest = CH_NO_DATA_RECORDS_MAX - 2;
     CHECK(read_split_tickets(longest, 1, &tickets, &alert) == 4);
     CHECK(tickets == (int)longest && alert == 0);
     CHECK(read_split_tickets(longest + 1, 1, &tickets, &alert) == CH_EPROTO);
@@ -82,14 +82,14 @@ static void test_split_tickets_within_the_quiet_cap(void) {
 }
 
 // A run that never ends a message within one record: the read stops at
-// the quiet cap, after CH_QUIET_CAP records and as many tickets, and
+// the no-data limit, after CH_NO_DATA_RECORDS_MAX records and as many tickets, and
 // never reaches the data behind the run.
 static void test_split_tickets_without_end(void) {
     int tickets = 0;
     uint8_t alert = 0;
     CHECK(read_split_tickets(SPLIT_TICKET_RECORDS_MAX, 0, &tickets, &alert) == CH_EPROTO);
     CHECK(alert == ALERT_UNEXPECTED_MESSAGE);
-    CHECK(tickets == CH_QUIET_CAP);
+    CHECK(tickets == CH_NO_DATA_RECORDS_MAX);
 }
 
 #endif

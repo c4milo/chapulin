@@ -39,7 +39,7 @@ does nothing more.
    public-key packets alone.** Cost: the IoT profile's mandatory AES-CCM
    suite and AES-only servers. Gain: constant time by construction on any
    core for every secret this tree holds — no lookup table is ever indexed
-   with a key from the TLS key schedule, so there is no timing story to
+   with a key from the TLS key schedule, so there is no timing claim to
    defend. The one AES in the tree protects QUIC Initial packets and checks
    the Retry tag, where RFC 9001 §5 states the keys are public, and entry
    38 and INV-26 state how the build keeps it there. An AES-CCM build flag
@@ -815,7 +815,7 @@ does nothing more.
     Gain: the caller passes each record to `ch_read` as it arrives and
     keeps no queue of its own.
 
-    `CH_QUIET_CAP` still bounds the records one `ch_read` call handles
+    `CH_NO_DATA_RECORDS_MAX` still bounds the records one `ch_read` call handles
     without application data. A peer that sends such records without end
     now costs the caller one call per record, so the loop that repeats is
     the caller's, and `ch_read` does not spin.
@@ -12634,21 +12634,21 @@ does nothing more.
       call also sees each record that gives no data.
     - **Why 16.** The ruling gave 32 as an example. One `ch_read` fails
       with `CH_EPROTO` once it has read 32 records and returned no data,
-      `CH_QUIET_CAP`, and a KeyUpdate record is one of them. At 32, a
+      `CH_NO_DATA_RECORDS_MAX`, and a KeyUpdate record is one of them. At 32, a
       caller that hands one `ch_read` many records gets `CH_EPROTO` from
       that cap before the 33rd KeyUpdate. A `TRANSPORT=tcp-blocking`
       `ch_read` returns only data, a close or an error, so a run never
       spans two of its calls, and that build could never return
       `CH_KEY_UPDATE_LIMIT`. At 16, one call has space for a full run, the
       KeyUpdate after it and 15 other records that give no data, and
-      `tls.c` asserts that the run limit stays below `CH_QUIET_CAP`. A run
+      `tls.c` asserts that the run limit stays below `CH_NO_DATA_RECORDS_MAX`. A run
       that carries 16 or more such records in one call still fails with
-      `CH_EPROTO` from the quiet cap, under the same unexpected_message.
+      `CH_EPROTO` from the no-data limit, under the same unexpected_message.
       A tcp-blocking call reads a whole run, so there
       `CH_KEY_UPDATE_LIMIT` names the run limit only for a run that
       carries 15 or fewer of them. A tcp-nonblocking call that is handed
       a whole run does the same. colibri's server hands `ch_read` one
-      record a call, so the quiet cap never fails there, and the limit is
+      record a call, so the no-data limit never fails there, and the limit is
       the one bound across its calls.
     - **One constant.** The issue offered a `ch_cfg` field. The ruling
       keeps one value in every build, and no define changes it, so an
@@ -12684,7 +12684,7 @@ does nothing more.
     ends a run, and an empty record, a user_canceled alert and a ticket
     do not. After a full run, a body of two bytes, a request_update of 2
     and a byte after the KeyUpdate each get their own refusal first. The
-    file also holds the quiet cap's space of 15 records, one answer for a
+    file also holds the no-data limit's space of 15 records, one answer for a
     run and none at a close. `test/tcp_nonblocking_record_end_tests.h`
     runs the limit on a server that reads one record a call, with the
     server's own answer inside a run. `test/key_limit_cases.h` sends an
@@ -24409,7 +24409,7 @@ does nothing more.
       No other row moved. The RSA verification, ML-KEM and the server's signers write deeper than
       these wipes. bench/results-sram.csv held 2,784, 3,120 and 3,264 for the three `ch_connect`
       rows, and a run on main's tree gave the lower figures above. That run differs from the file
-      in 40 more rows, which this change does not write. OWED: a commit of main's own run.
+      in 40 more rows, which this change does not write. Still to do: a commit of main's own run.
     - **Mutations.**
       - The wipe dropped after `x25519` and after `x25519_base`: `bin/residue_diff_test` fails on
         every machine. CAUGHT, twice.
@@ -25977,7 +25977,7 @@ does nothing more.
     Rejected:
 
     - **State the rule in docs/quic.md and check nothing.** A caller bug then repeats a nonce
-      in silence, and the library holds what it needs to refuse it.
+       silently, and the library holds what it needs to refuse it.
     - **Let chapulin choose each packet number.** That moves packet numbers out of colibri,
       which owns them with ACKs and loss recovery, and changes the seal call for every caller.
     - **Refuse only an equal number.** A number below the last one can still equal one sealed
@@ -29511,8 +29511,9 @@ does nothing more.
 
     - **What a caller changes.** `ch_seal_room` is `ch_seal_len_max`, and
       `CH_CERTIFICATE_REQUEST_ROOM` is `CH_CERTIFICATE_REQUEST_LEN_MAX`. In Zig, `seal_room` is
-      `seal_len_max`, and `certificate_request.room` is `certificate_request.request_len_max`. No
-      alias keeps an old name. No value, layout or byte on the wire changed.
+      `seal_len_max`, and `certificate_request.room` is `certificate_request.request_len_max`. A
+      build that sets `-DCH_QUIET_CAP` sets `-DCH_NO_DATA_RECORDS_MAX`. No alias keeps an old name.
+      No value, layout or byte on the wire changed.
     - **Why `_len_max`.** Both calls answer a count of bytes that is the most a later call takes or
       writes, as `ch_writable_len` does. `_capacity` was refused: a capacity is what a buffer
       holds, and neither call measures one.

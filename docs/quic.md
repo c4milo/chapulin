@@ -255,7 +255,7 @@ cipher is needed. It is still AES, plus GHASH.
 them that way; AES never enters this codebase precisely to avoid tables."
 `docs/decisions.md` entry 6 recorded the same trade at `3432a5d`: "Cost: the IoT profile's
 mandatory AES-CCM suite and AES-only servers. Gain: constant time by
-construction on any core — no lookup tables, no timing story to defend."
+construction on any core — no lookup tables, no timing claim to defend."
 Both have since taken the exception this section argues for, and "What
 changes in `CLAUDE.md`" says where.
 
@@ -1026,8 +1026,8 @@ A constrained primitive tends to grow callers.
 The safety here comes from who calls the code, not from how the code is
 written. A table-driven AES is a table-driven AES whatever comment sits above
 it. The day a 1-RTT traffic secret is passed to `aes_encrypt_block`, this tree
-has a timing story to defend and entry 6's stated gain is gone — not
-degraded, gone, because the gain was "no timing story to defend."
+has a timing claim to defend and entry 6's stated gain is gone — not
+degraded, gone, because the gain was "no timing claim to defend."
 
 The key type makes that day an initializer or a constructor call a reviewer
 can see, the Semgrep rule makes it a failed build, and the other two gates
@@ -1775,7 +1775,7 @@ and `pt_len`.
 | `hs.alert` | `uint8_t` | any | each step seeds it before it parses (`handshake_flight.c:394`, `handshake_auth.c:114`, `:257`, `:294`, `:312`); a later step's failure reports it |
 | `hs.server_finished_ok` | `uint8_t` | any | `hsf_read_finished` sets it (`handshake_flight.c:464`) and `hsa_epoch_commit` asserts it (`handshake_auth.c:237`), both inside the Finished step |
 | `hs.leaf` | `x509_leaf_info` under a CA mode, `webpki_leaf_info` under `TRUST=webpki` | `key_len <= CH_X509_KEY_MAX` (`public_sizes.h`) or `<= CH_WEBPKI_KEY_MAX` (`webpki.h:38`) | written at the Certificate step, read at the CertificateVerify step. This is the reason `hsa_server_auth` becomes two entry points |
-| fenced out under QUIC: `hs.record_size_limit`, `hs.encrypted`, `hs.ccs_seen`, `hs.quiet` (`handshake_record.h:117-120`) | — | — | only the TCP hello builder (`handshake_flight.c:77`) and the TCP record reader (`handshake_record.c:25`, `:63-64`, `:74-75`) read them |
+| fenced out under QUIC: `hs.record_size_limit`, `hs.encrypted`, `hs.ccs_seen`, `hs.no_data_records` (`handshake_record.h:117-120`) | — | — | only the TCP hello builder (`handshake_flight.c:77`) and the TCP record reader (`handshake_record.c:25`, `:63-64`, `:74-75`) read them |
 | `step` | `uint8_t` | the full byte range; the default arm refuses every value above 6 | names the message the driver waits for |
 | `rx_level` | `uint8_t` | the full range; compared, never an index | the one level whose CRYPTO bytes `cfg.buf` holds |
 | `tx_level`, `tx_len` | `uint8_t`, `size_t` | `tx_len <= CH_TX_STAGE` | the one message colibri has not taken yet |
@@ -2910,7 +2910,7 @@ never enters this codebase precisely to avoid tables."):
 >    public-key packets alone.** Cost: the IoT profile's mandatory AES-CCM
 >    suite and AES-only servers. Gain: constant time by construction on any
 >    core for every secret this tree holds — no lookup table is ever indexed
->    with a key from the TLS key schedule, so there is no timing story to
+>    with a key from the TLS key schedule, so there is no timing claim to
 >    defend. The one AES in the tree protects QUIC Initial packets and checks
 >    the Retry tag, where RFC 9001 §5 states the keys are public, and entry
 >    38 and INV-26 state how the build keeps it there. An AES-CCM build flag

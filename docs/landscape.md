@@ -66,7 +66,7 @@ since ~2018); curl dropped it for that. Effectively frozen — this is the
 gap chapulin fills.
 
 **picotls** (MIT). TLS 1.3, built for H2O/QUIC servers; malloc-backed
-growable buffers; no embedded footprint story.
+growable buffers; no stated footprint for embedded use.
 
 **Mongoose built-in TLS** (GPLv2/commercial). TLS 1.3-only ECC stack,
 ~50 kB flash, "few kB RAM per connection"; certificate-based, no PSK
@@ -99,7 +99,7 @@ survey originally missed.
 **Tuxera TLS module** (commercial; ex-HCC Embedded, which also absorbed
 InterNiche). Standalone MISRA C:2012-compliant TLS 1.3 module for MCUs
 with or without an RTOS, ~20 kB ROM / ~8 kB RAM at its 2020 launch;
-ISO 26262-ready variant. Assurance story is process compliance (MISRA
+ISO 26262-ready variant. Its assurance is process compliance (MISRA
 report), not proofs.
 
 **SEGGER emSSL** (commercial). The best published commercial footprints:

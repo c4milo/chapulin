@@ -78,7 +78,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     h.encrypted = 0;
 
     // Bounded so a stream of empty-but-valid records cannot spin here;
-    // quiet_stream_capped already bounds that inside the module.
+    // hsr_no_data_limit_passed already bounds that inside the module.
     for (int i = 0; i < 64; i++) {
         uint8_t type = 0;
         const uint8_t *raw = NULL;

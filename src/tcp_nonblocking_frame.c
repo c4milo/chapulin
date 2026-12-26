@@ -184,7 +184,7 @@ int tcp_nonblocking_take_record(ch_tcp_priv *r, uint8_t *rec, size_t body_len, u
         r->hs.alert = ALERT_RECORD_OVERFLOW;
         return CH_ECAP;
     }
-    if (hsr_quiet_capped(&r->hs, pt_len)) {
+    if (hsr_no_data_limit_passed(&r->hs, pt_len)) {
         r->hs.alert = ALERT_UNEXPECTED_MESSAGE;
         return CH_EPROTO;
     }

@@ -452,12 +452,12 @@ static int open_fragment(ch_tls_priv *t, size_t fill, uint8_t outer, size_t reco
 // of one message cannot be interleaved with other record types
 // (open_fragment). A failure writes the alert it requires to *alert where it
 // needs another than the unexpected_message hspost_read starts with.
-static int drain_run(ch_tls_priv *t, size_t pt_len, int *quiet, uint8_t *alert) {
+static int drain_run(ch_tls_priv *t, size_t pt_len, int *no_data_records, uint8_t *alert) {
     uint8_t *buf = t->cfg.buf;
     size_t fill = pt_len;
-    // Each further record counts against ch_read's quiet cap, whether or not
+    // Each further record counts against ch_read's no-data limit, whether or not
     // it adds bytes: a stream of split tickets adds bytes and ends nothing.
-    while (*quiet < CH_QUIET_CAP) {
+    while (*no_data_records < CH_NO_DATA_RECORDS_MAX) {
         size_t used = 0;
         int rc = handle_post_handshake(t, buf, fill, 1, &used, alert); // ends its record
         if (rc != CH_OK) {
@@ -466,8 +466,8 @@ static int drain_run(ch_tls_priv *t, size_t pt_len, int *quiet, uint8_t *alert) 
         if (used == fill) {
             return CH_OK;
         }
-        (*quiet)++;
-        if (*quiet >= CH_QUIET_CAP) {
+        (*no_data_records)++;
+        if (*no_data_records >= CH_NO_DATA_RECORDS_MAX) {
             break;
         }
         memmove(buf, buf + used, fill - used);
@@ -488,9 +488,9 @@ static int drain_run(ch_tls_priv *t, size_t pt_len, int *quiet, uint8_t *alert) 
     return CH_EPROTO;
 }
 
-int hspost_read(ch_tls_priv *t, size_t pt_len, int *quiet) {
+int hspost_read(ch_tls_priv *t, size_t pt_len, int *no_data_records) {
     uint8_t alert = ALERT_UNEXPECTED_MESSAGE;
-    int rc = drain_run(t, pt_len, quiet, &alert);
+    int rc = drain_run(t, pt_len, no_data_records, &alert);
     if (rc != CH_OK) {
         tlsi_fail(t, alert);
     }

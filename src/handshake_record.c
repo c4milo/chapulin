@@ -93,7 +93,7 @@ int hsr_fetch_record(handshake_state *h) {
         if (rc != CH_OK) {
             return rc;
         }
-        if (hsr_quiet_capped(h, t->pt_len - part)) {
+        if (hsr_no_data_limit_passed(h, t->pt_len - part)) {
             h->alert = ALERT_UNEXPECTED_MESSAGE;
             return CH_EPROTO;
         }
@@ -226,13 +226,13 @@ int hsr_ccs_tolerable(handshake_state *h, const uint8_t *body, size_t body_len) 
 
 // An empty fragment is legal once in a while; a stream of them must
 // not pin the handshake. A fragment that made progress is free; an
-// empty one spends quiet budget.
-int hsr_quiet_capped(handshake_state *h, size_t added_len) {
+// empty one counts against the limit.
+int hsr_no_data_limit_passed(handshake_state *h, size_t added_len) {
     if (added_len != 0) {
         return 0;
     }
-    h->quiet++;
-    return h->quiet > CH_QUIET_CAP;
+    h->no_data_records++;
+    return h->no_data_records > CH_NO_DATA_RECORDS_MAX;
 }
 
 int hsr_check_record_end(handshake_state *h) {

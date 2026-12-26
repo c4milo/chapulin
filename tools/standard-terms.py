@@ -28,6 +28,7 @@ TERMS = {
     "hears": "reads, receives or gets",
     "heard": "read, received or log",
     "silence": "idle or timeout",
+    "quiet": "idle, or the thing that is missing",
     "news": "state or event",
     "told": "sent, notified or confirmed",
     "tenure": "term or lease",

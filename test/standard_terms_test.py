@@ -19,6 +19,7 @@ CASES = [
     ("theorem roomMax_le", ["room"]),
     ("// the answer it owes", ["owes"]),
     ("silence_ns", ["silence"]),
+    ("CH_QUIET_CAP", ["quiet"]),
     ("last_told", ["told"]),
     ("// the caller is told", []),
     ("// hear of a level", []),
