@@ -5,7 +5,7 @@
 // the DER, p256_ecdh.c for a P-256 key's point, mldsa_signer.c for an
 // ML-DSA-87 key's expansion, and an RSA key's signer and verifier
 // (widemul.h, rsa.h) for its one check signature. It decides nothing of
-// its own beyond the order, the labels, the caller's rooms and the cpu
+// its own beyond the order, the labels, the caller's buffers and the cpu
 // value. No library source calls these, and
 // no session calls them (.semgrep/invariants.yml).
 #include "pem_files.h"
@@ -94,7 +94,7 @@ int ch_chain_from_pem(const uint8_t *pem, size_t pem_len, uint8_t *der, size_t d
         if (next == PEM_BLOCKS_END) {
             break;
         }
-        // The blocks share der's room, so one block may fill it. The
+        // The blocks share der's buffer, so one block may fill it. The
         // count stops at the caller's entries and at chain_count's 255.
         if (next != PEM_BLOCKS_READ || count == chain_max || count == UINT8_MAX ||
             !is_certificate(cert, cert_len)) {
@@ -145,7 +145,7 @@ static int read_key(const uint8_t *pem, size_t pem_len, uint8_t der[CH_PEM_KEY_D
     if (read_blocks(pem, pem_len, PEM_LABEL_EC_PRIVATE_KEY, &w, 0, NULL)) {
         return x509_pem_read_sec1(der, w.len, scalar, point);
     }
-    // A longer parameters DER outgrows its room, and pem_read_block
+    // A longer parameters DER outgrows its buffer, and pem_read_block
     // refuses it.
     uint8_t parameters[CH_PEM_PARAMETERS_DER_MAX];
     wbuf p;
@@ -236,7 +236,7 @@ static const uint8_t rsa_check_salt[RSA_PSS_SALT_LEN] = {
 
 // Where the five CRT integers go, each n_len / 2 bytes. A host object's
 // key holds them. A device object's key does not, so the call reads them
-// into rooms on its own frame, which it wipes.
+// into buffers on its own frame, which it wipes.
 typedef struct {
     uint8_t *p;
     uint8_t *q;
@@ -330,8 +330,8 @@ int ch_rsa_key_from_pem(uint32_t cpu, const uint8_t *pem, size_t pem_len, const 
 #ifdef CH_CPU_RUNTIME
     const rsa_crt crt = {key->p, key->q, key->dp, key->dq, key->qinv};
 #else
-    uint8_t crt_room[5][CH_RSA_MODULUS_MAX / 2];
-    const rsa_crt crt = {crt_room[0], crt_room[1], crt_room[2], crt_room[3], crt_room[4]};
+    uint8_t crt_buffer[5][CH_RSA_MODULUS_MAX / 2];
+    const rsa_crt crt = {crt_buffer[0], crt_buffer[1], crt_buffer[2], crt_buffer[3], crt_buffer[4]};
 #endif
     int ok = cpu_value_ok(cpu) && read_blocks(pem, pem_len, PEM_LABEL_PRIVATE_KEY, &w, 0, NULL) &&
              x509_pem_read_rsa_pkcs8(der, w.len, &fields) && read_modulus(fields.n, key) &&
@@ -339,7 +339,7 @@ int ch_rsa_key_from_pem(uint32_t cpu, const uint8_t *pem, size_t pem_len, const 
              leaf_holds_rsa(leaf, leaf_len, key) && key_usable(cpu, key);
     ct_wipe(der, sizeof der);
 #ifndef CH_CPU_RUNTIME
-    ct_wipe(crt_room, sizeof crt_room);
+    ct_wipe(crt_buffer, sizeof crt_buffer);
 #endif
     if (!ok) {
         ct_wipe(key, sizeof *key);
@@ -350,7 +350,7 @@ int ch_rsa_key_from_pem(uint32_t cpu, const uint8_t *pem, size_t pem_len, const 
 #endif
 
 #ifdef CH_SIGN_MLDSA
-_Static_assert(MLDSA87_SK_LEN == 4896 && MLDSA87_PK_LEN == 2592, "pem_files.h's ML-DSA-87 rooms");
+_Static_assert(MLDSA87_SK_LEN == 4896 && MLDSA87_PK_LEN == 2592, "pem_files.h's ML-DSA-87 buffers");
 
 // The expansion of seed. A host object runs it under cpu, as a session
 // signs under its ch_cfg.cpu: on arm64, CH_CPU_CONSTANT_TIME_MULTIPLY
@@ -428,7 +428,7 @@ int ch_anchors_from_pem(const uint8_t *pem, size_t pem_len, uint8_t *der, size_t
         if (next == PEM_BLOCKS_END) {
             break;
         }
-        // The blocks share der's room, as a chain's do.
+        // The blocks share der's buffer, as a chain's do.
         if (next != PEM_BLOCKS_READ || count == anchor_max) {
             return CH_EINVAL;
         }
@@ -472,7 +472,7 @@ int ch_crls_from_pem(const uint8_t *pem, size_t pem_len, uint8_t *der, size_t de
         if (next == PEM_BLOCKS_END) {
             break;
         }
-        // The blocks share der's room, as a chain's do.
+        // The blocks share der's buffer, as a chain's do.
         webpki_crl read;
         if (next != PEM_BLOCKS_READ || count == crl_max || !webpki_crl_read(crl, crl_len, &read)) {
             return CH_EINVAL;

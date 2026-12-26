@@ -32,7 +32,7 @@
 #include "handshake_parser.c"
 
 int main(void) {
-    // Room for a whole hybrid share plus its two length words, and
+    // Space for a whole hybrid share plus its two length words, and
     // enough slack that a short extension exercises every refusal.
     uint8_t body[4 + MLKEM_CT_LEN + X25519_LEN + 8];
     fill_nondet(body, sizeof body);

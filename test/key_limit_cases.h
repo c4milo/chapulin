@@ -33,12 +33,12 @@
 //     last one RFC 9846 §4.7.3 allows; with 2^48 - 1 sent, it fails with
 //     CH_ECAP and internal_error under the old key, which the reader reads
 //     as the peer's fatal alert;
-//   - the answer the reader's request owes: at the ceiling one KeyUpdate is
+//   - the answer the reader's request requires: at the ceiling one KeyUpdate is
 //     the answer and retires the key, and three records before it the
 //     answer goes first and the write's three records follow under the
 //     next key, with no second KeyUpdate.
 // Then ch_writable_len against the real write at the ceiling and one and
-// two records before it, with no answer owed and with one owed, and
+// two records before it, with no answer pending and with one pending, and
 // ChaCha20-Poly1305 at the same sequence numbers, where no KeyUpdate goes
 // out.
 //
@@ -306,31 +306,31 @@ static void key_limit_check_sender_cap(uint16_t suite, int server_writes) {
 // The reader asks the writer for a KeyUpdate, as a peer does: it seals a
 // KeyUpdate with request_update 1 under its write key, moves that key on,
 // and seals one byte of data under the next. The writer reads the byte
-// and sends nothing back, and owes the answer.
+// and sends nothing back, and has the answer to send.
 static void key_limit_request_answer(const key_limit_pair *pair) {
     static const uint8_t requested[5] = {HS_KEY_UPDATE, 0, 0, 1, 1};
     uint8_t *out = pair->back->bytes + pair->back->len;
-    size_t room = sizeof pair->back->bytes - pair->back->len;
+    size_t space = sizeof pair->back->bytes - pair->back->len;
     size_t n = 0;
-    CHECK(rec_seal(&pair->reader->wr, REC_HANDSHAKE, requested, sizeof requested, out, room, &n) ==
+    CHECK(rec_seal(&pair->reader->wr, REC_HANDSHAKE, requested, sizeof requested, out, space, &n) ==
           0);
     pair->back->len += n;
     rec_dir_update(pair->reader->wr_secret, &pair->reader->wr);
-    CHECK(rec_seal(&pair->reader->wr, REC_APPDATA, (const uint8_t *)"r", 1, out + n, room - n,
+    CHECK(rec_seal(&pair->reader->wr, REC_APPDATA, (const uint8_t *)"r", 1, out + n, space - n,
                    &n) == 0);
     pair->back->len += n;
     uint8_t got[8];
     size_t sends = pair->wire->sends;
     CHECK(test_read(tls_public(pair->writer), got, sizeof got) == 1 && got[0] == 'r');
-    CHECK(pair->wire->sends == sends && pair->writer->key_update_owed == 1);
+    CHECK(pair->wire->sends == sends && pair->writer->key_update_pending == 1);
 }
 
-// The answer a request owes meets the ceiling. At the ceiling, the one
+// The answer a request requires meets the ceiling. At the ceiling, the one
 // KeyUpdate the write sends is the answer and retires the key. Three
 // records before it, the answer goes first, at the key's third-to-last
 // sequence number, and moves the writer to the next key, so the write's
 // three records follow it and no second KeyUpdate goes out.
-static void key_limit_check_owed_answer(uint16_t suite, int server_writes) {
+static void key_limit_check_pending_answer(uint16_t suite, int server_writes) {
     key_limit_pair pair;
     CHECK(key_limit_open_pair(suite, server_writes, &pair));
     key_limit_request_answer(&pair);
@@ -339,7 +339,7 @@ static void key_limit_check_owed_answer(uint16_t suite, int server_writes) {
     uint8_t got[8];
     CHECK(test_write(tls_public(pair.writer), (const uint8_t *)"g", 1) == CH_OK);
     CHECK(pair.wire->sends == 2 && pair.wire->send_len[0] == CH_KEY_UPDATE_RECORD_LEN);
-    CHECK(pair.writer->send_epochs == epochs + 1 && pair.writer->key_update_owed == 0);
+    CHECK(pair.writer->send_epochs == epochs + 1 && pair.writer->key_update_pending == 0);
     CHECK(pair.writer->wr.seq == 1);
     CHECK(test_read(tls_public(pair.reader), got, sizeof got) == 1 && got[0] == 'g');
 
@@ -389,7 +389,7 @@ static size_t key_limit_sent_by_write(const key_limit_pair *pair, size_t n) {
 #endif
 
 // The cap bytes a KeyUpdate before a write takes, and the most records
-// one write seals from two records before the ceiling with no answer owed.
+// one write seals from two records before the ceiling with no answer pending.
 // ch_write sends a KeyUpdate in the cap it counts and seals the first
 // record under the old key. The in-place seal writes the KeyUpdate into
 // side and seals every record of one write under the next key.
@@ -415,8 +415,8 @@ static void key_limit_check_writable_len(uint16_t suite) {
     CHECK(key_limit_open_pair(suite, 0, &pair));
     pair.writer->peer_limit = 63;
     const size_t record = 63 + REC_OVERHEAD;
-    for (uint8_t owed = 0; owed <= 1; owed++) {
-        pair.writer->key_update_owed = owed;
+    for (uint8_t pending = 0; pending <= 1; pending++) {
+        pair.writer->key_update_pending = pending;
         for (uint64_t back = 1; back <= 3; back++) {
             key_limit_seed(&pair, REC_AES_GCM_RECORDS_MAX - back);
             for (size_t cap = 0; cap <= 3 * record + CH_KEY_UPDATE_RECORD_LEN + 1; cap++) {
@@ -426,7 +426,7 @@ static void key_limit_check_writable_len(uint16_t suite) {
             }
         }
     }
-    // With an answer owed two records before the ceiling, the KeyUpdate goes
+    // With an answer pending two records before the ceiling, the KeyUpdate goes
     // first, and the next key carries REC_AES_GCM_RECORDS_MAX - 1 records.
     key_limit_seed(&pair, REC_AES_GCM_RECORDS_MAX - 2);
     const size_t key_update_and_byte = KEY_LIMIT_UPDATE_IN_CAP + REC_OVERHEAD + 1;
@@ -434,7 +434,7 @@ static void key_limit_check_writable_len(uint16_t suite) {
     CHECK(ch_writable_len(tls_public(pair.writer), key_update_and_byte) == 1);
     CHECK(ch_writable_len(tls_public(pair.writer), SIZE_MAX) ==
           (size_t)(REC_AES_GCM_RECORDS_MAX - 1) * 63);
-    pair.writer->key_update_owed = 0;
+    pair.writer->key_update_pending = 0;
     key_limit_seed(&pair, REC_AES_GCM_RECORDS_MAX - 1);
     CHECK(ch_writable_len(tls_public(pair.writer), key_update_and_byte - 1) == 0);
     CHECK(ch_writable_len(tls_public(pair.writer), key_update_and_byte) == 1);
@@ -478,7 +478,7 @@ static void check_key_limit(void) {
             key_limit_check_boundary(suites[i], server_writes);
             key_limit_check_one_write(suites[i], server_writes);
             key_limit_check_sender_cap(suites[i], server_writes);
-            key_limit_check_owed_answer(suites[i], server_writes);
+            key_limit_check_pending_answer(suites[i], server_writes);
         }
         key_limit_check_writable_len(suites[i]);
     }

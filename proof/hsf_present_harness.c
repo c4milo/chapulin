@@ -185,7 +185,7 @@ static void prove_present(uint16_t sigalg) {
 }
 #else
 static int send_ctx;
-static size_t room;
+static size_t record_max;
 static size_t sealed_total;
 static size_t sealed_calls;
 static size_t sealed_last_n;
@@ -201,7 +201,7 @@ int rec_seal(rec_dir *d, uint8_t type, const uint8_t *pt, size_t n, uint8_t *out
                      "seal: a handshake record under the write key");
     __CPROVER_assert(!refused && !seal_refused && !seal_pending && !last_sent,
                      "seal: no record after a refusal or the last record");
-    __CPROVER_assert(n >= 1 && n <= room, "seal: 1 to room bytes");
+    __CPROVER_assert(n >= 1 && n <= record_max, "seal: 1 to buffer bytes");
     __CPROVER_assert(__CPROVER_r_ok(pt, n), "seal: plaintext readable");
     __CPROVER_assert(out == session.tx && cap == sizeof session.tx, "seal: into tx");
     __CPROVER_assert(n + REC_OVERHEAD <= cap, "seal: the record fits tx");
@@ -222,7 +222,8 @@ int rec_seal(rec_dir *d, uint8_t type, const uint8_t *pt, size_t n, uint8_t *out
 static int send(void *ctx, size_t sealed_len, int last) {
     __CPROVER_assert(ctx == &send_ctx, "send: the driver's context");
     __CPROVER_assert(seal_pending && sealed_len == sealed_last_len, "send: the record just sealed");
-    __CPROVER_assert(last || sealed_last_n == room, "send: every record but the last is full");
+    __CPROVER_assert(last || sealed_last_n == record_max,
+                     "send: every record but the last is full");
     seal_pending = 0;
     if (nondet_u8() & 1) {
         refused = 1;
@@ -238,7 +239,7 @@ static void prove_present(uint16_t sigalg) {
     uint16_t limit = (uint16_t)nondet_size_t();
     __CPROVER_assume(limit >= 63);
     session.peer_limit = limit;
-    room = limit < 512 ? limit : 512;
+    record_max = limit < 512 ? limit : 512;
     int rc = hsf_present_records(&state, sigalg, send, &send_ctx);
     __CPROVER_assert(wipe_calls == seal_attempts + 2,
                      "each record's plaintext, the Finished and the records' state wiped");
@@ -247,7 +248,7 @@ static void prove_present(uint16_t sigalg) {
         __CPROVER_assert(last_sent && !seal_pending, "the last record went out last");
         __CPROVER_assert(sealed_total == flight_len && transcript_len == flight_len,
                          "the records and the transcript take the flight once");
-        __CPROVER_assert(sealed_calls == (flight_len + room - 1) / room,
+        __CPROVER_assert(sealed_calls == (flight_len + record_max - 1) / record_max,
                          "as few records as the limit allows");
         return;
     }

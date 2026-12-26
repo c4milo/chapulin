@@ -5,10 +5,10 @@
 // contracts:
 //
 //   - srv_client_auth_config_ok answers 1 only for a configuration that
-//     asks nothing and sets no field of either arm and no room, or one
+//     asks nothing and sets no field of either arm and no buffer, or one
 //     that asks under one of the two modes and names one arm: anchors
 //     with their CRLs and no field of the device arm, or a configuration
-//     that the device arm's rule took and no anchor and no CRL. A room is
+//     that the device arm's rule took and no anchor and no CRL. A buffer is
 //     absent or holds cfg.buf_len bytes;
 //   - srv_send_certificate_request sends and hashes nothing where the
 //     handshake does not ask, and where it does, builds the request with
@@ -19,9 +19,9 @@
 //     configuration that does not require a certificate, and adds the
 //     message to the transcript exactly once on CH_OK and never on an
 //     error. An empty list under a configuration that requires one is
-//     CH_EAUTH with certificate_required. The room gets the entries the
+//     CH_EAUTH with certificate_required. The buffer gets the entries the
 //     check read, or no certificate, and nothing where the caller gave no
-//     room;
+//     buffer;
 //   - srv_read_client_certificate_verify returns CH_OK only when the
 //     verifier of the server's arm took the body, and only then records
 //     the client and the scheme and adds the message to the transcript;
@@ -70,15 +70,15 @@ uint16_t nondet_u16(void);
 #endif
 #define CH_PROOF_ANCHORS 2
 #define CH_PROOF_CRLS 2
-// A room of the least length the rule admits beside a session's buffer.
+// A buffer of the least length the rule admits beside a session's buffer.
 // No byte of it is read or written here: peer_chain.c's calls are stubs.
-#define CH_PROOF_ROOM CH_MIN_RXBUF
+#define CH_PROOF_CAP CH_MIN_RXBUF
 
 // The session, its state, and the message hsr_next_msg hands over.
 static ch_tls_priv session;
 static handshake_state state;
-// The room of the client's leaf, which the configuration names or not.
-static ch_client_leaf leaf_room;
+// The buffer of the client's leaf, which the configuration names or not.
+static ch_client_leaf leaf_buffer;
 static uint8_t message[CH_PROOF_MSG_LEN];
 static size_t message_len;
 // A CA key and a pin of the device arm. No byte of either is read here.
@@ -165,7 +165,7 @@ int srv_out_sealed(handshake_state *h, const uint8_t *pt, size_t n) {
 #ifdef CH_TRUST_WEBPKI
 static ch_trust_anchor anchors[CH_PROOF_ANCHORS];
 static ch_crl crls[CH_PROOF_CRLS];
-static uint8_t room[CH_PROOF_ROOM];
+static uint8_t buffer[CH_PROOF_CAP];
 
 // The host arm's fields over the harness's arrays, and its stubs' records.
 static void havoc_host_arm(void) {
@@ -177,8 +177,8 @@ static void havoc_host_arm(void) {
     __CPROVER_assume(crl_count <= CH_PROOF_CRLS);
     session.cfg.srv.client_crls = (nondet_u8() & 1) ? crls : NULL;
     session.cfg.srv.client_crl_count = crl_count;
-    session.cfg.peer_chain = (nondet_u8() & 1) ? room : NULL;
-    __CPROVER_assume(session.cfg.peer_chain_cap <= sizeof room);
+    session.cfg.peer_chain = (nondet_u8() & 1) ? buffer : NULL;
+    __CPROVER_assume(session.cfg.peer_chain_cap <= sizeof buffer);
     walk_calls = 0;
     keep_calls = 0;
     keep_none_calls = 0;
@@ -192,26 +192,26 @@ static void havoc_host_arm(void) {
 }
 
 // Whether the session's server checks its client on the host arm, how
-// many times a check that passed wrote the caller's room, and whether the
-// configuration sets no field of the host arm and no room.
+// many times a check that passed wrote the caller's buffer, and whether the
+// configuration sets no field of the host arm and no buffer.
 #define ON_HOST_ARM (session.cfg.srv.client_anchors != NULL)
-#define ROOM_GIVEN (session.cfg.peer_chain != NULL ? 1U : 0U)
+#define BUFFER_GIVEN (session.cfg.peer_chain != NULL ? 1U : 0U)
 #define HOST_ARM_CLEAR(cfg)                                                                        \
     ((cfg)->srv.client_anchors == NULL && (cfg)->srv.client_anchor_count == 0 &&                   \
      (cfg)->srv.client_crls == NULL && (cfg)->srv.client_crl_count == 0 &&                         \
      (cfg)->srv.client_crl_scope == CH_CRL_SCOPE_NONE)
-#define ROOM_CLEAR(cfg) ((cfg)->peer_chain == NULL && (cfg)->peer_chain_cap == 0)
-#define ROOM_HOLDS(cfg)                                                                            \
+#define BUFFER_CLEAR(cfg) ((cfg)->peer_chain == NULL && (cfg)->peer_chain_cap == 0)
+#define BUFFER_HOLDS(cfg)                                                                          \
     ((cfg)->peer_chain != NULL ? (cfg)->peer_chain_cap >= (cfg)->buf_len                           \
                                : (cfg)->peer_chain_cap == 0)
 #else
 static void havoc_host_arm(void) {
 }
 #define ON_HOST_ARM 0
-#define ROOM_GIVEN 0U
+#define BUFFER_GIVEN 0U
 #define HOST_ARM_CLEAR(cfg) 1
-#define ROOM_CLEAR(cfg) 1
-#define ROOM_HOLDS(cfg) 1
+#define BUFFER_CLEAR(cfg) 1
+#define BUFFER_HOLDS(cfg) 1
 #endif
 
 // A session and its state over any configuration, with the stubs' records cleared.
@@ -222,7 +222,7 @@ static void havoc_session(void) {
     session.client_certified = 0;
     session.cfg.srv.client_ca_key = (nondet_u8() & 1) ? ca_key : NULL;
     session.cfg.srv.client_pins = (nondet_u8() & 1) ? pins : NULL;
-    session.cfg.srv.client_leaf = (nondet_u8() & 1) ? &leaf_room : NULL;
+    session.cfg.srv.client_leaf = (nondet_u8() & 1) ? &leaf_buffer : NULL;
     havoc_host_arm();
     __CPROVER_assume(session.hash_len == SHA256_LEN);
     fill_nondet(message, sizeof message);
@@ -236,7 +236,7 @@ static void havoc_session(void) {
 }
 
 // A session whose configuration asks, as the init call that made it checked: this file's rule, and
-// srv_config_ok's floor for cfg.buf (srv.h), under which a room the rule admits is not empty.
+// srv_config_ok's floor for cfg.buf (srv.h), under which a buffer the rule admits is not empty.
 static void havoc_asking_session(void) {
     havoc_session();
     __CPROVER_assume(session.cfg.buf_len >= CH_MIN_RXBUF);
@@ -281,14 +281,14 @@ static void prove_config(void) {
     int device_clear = srv_client_device_unset(&cfg->srv);
     if (cfg->srv.client_auth == CH_CLIENT_AUTH_NONE) {
         __CPROVER_assert(
-            HOST_ARM_CLEAR(cfg) && device_clear && ROOM_CLEAR(cfg),
-            "config: a server that asks nothing sets no field of either arm and no room");
+            HOST_ARM_CLEAR(cfg) && device_clear && BUFFER_CLEAR(cfg),
+            "config: a server that asks nothing sets no field of either arm and no buffer");
         return;
     }
     __CPROVER_assert(cfg->srv.client_auth == CH_CLIENT_AUTH_OPTIONAL ||
                          cfg->srv.client_auth == CH_CLIENT_AUTH_REQUIRED,
                      "config: one of the two modes that ask");
-    __CPROVER_assert(ROOM_HOLDS(cfg), "config: no room, or one that holds any message");
+    __CPROVER_assert(BUFFER_HOLDS(cfg), "config: no buffer, or one that holds any message");
     if (device_clear) {
 #ifdef CH_TRUST_WEBPKI
         assert_host_arm_config(cfg);
@@ -388,8 +388,8 @@ static void prove_certificate(void) {
 #ifdef CH_TRUST_WEBPKI
         __CPROVER_assert(walk_calls == 0 && keep_calls == 0,
                          "certificate: an empty list is not walked");
-        __CPROVER_assert(keep_none_calls == ROOM_GIVEN,
-                         "certificate: the room then holds no certificate");
+        __CPROVER_assert(keep_none_calls == BUFFER_GIVEN,
+                         "certificate: the buffer then holds no certificate");
 #endif
         return;
     }
@@ -402,9 +402,9 @@ static void prove_certificate(void) {
                          "certificate: presented only after the device arm accepted");
     }
 #ifdef CH_TRUST_WEBPKI
-    __CPROVER_assert((ON_HOST_ARM || walk_calls == 0) && keep_calls == ROOM_GIVEN &&
+    __CPROVER_assert((ON_HOST_ARM || walk_calls == 0) && keep_calls == BUFFER_GIVEN &&
                          keep_none_calls == 0,
-                     "certificate: the entries the check read go to the room the caller gave");
+                     "certificate: the entries the check read go to the buffer the caller gave");
 #endif
 }
 

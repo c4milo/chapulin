@@ -131,7 +131,8 @@ static int each_decodes(const ch_trust_anchor *decoded, size_t decoded_count) {
 // decodes it, or memory runs out, with nothing added.
 static int add_pem(trust_roots *roots, const uint8_t *pem, size_t pem_len) {
     size_t block_max = count_blocks(pem, pem_len);
-    size_t der_len = pem_len / 4 * 3 + 3; // a DER room of this length holds any file (pem_files.h)
+    size_t der_len =
+        pem_len / 4 * 3 + 3; // a DER buffer of this length holds any file (pem_files.h)
     if (block_max == 0) {
         return 0;
     }
@@ -172,7 +173,7 @@ static int append_crls(trust_roots *roots, const ch_crl *decoded, size_t decoded
 // nothing added and nothing left allocated.
 static int add_crl_pem(trust_roots *roots, const uint8_t *pem, size_t pem_len) {
     size_t block_max = count_blocks(pem, pem_len);
-    size_t der_len = pem_len / 4 * 3 + 3; // as add_pem's room
+    size_t der_len = pem_len / 4 * 3 + 3; // as add_pem's buffer
     if (block_max == 0) {
         return 0;
     }

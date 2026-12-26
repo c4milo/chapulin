@@ -23,10 +23,10 @@ the rest. `upperLane` is what the sum holds after the last triangle, and `carryP
 
 `squareRows_eq` proves that a square's rows put in each lane what a multiplication of `a` by
 itself puts there, so `square` is `multiply` of `a` and `a`. `lanes_fit` proves that no lane the
-C sums passes `2 ^ 64`, for any digit width and digit count that leave room for `2 n` digit
-products and two carries, and `room_28` and `room_27` that the C's widths and counts leave it.
+C sums passes `2 ^ 64`, for any digit width and digit count that leave space for `2 n` digit
+products and two carries, and `fits_28` and `fits_27` that the C's widths and counts leave it.
 `product_lt` and `product_mul` prove that the product of `a` and `b` below `2 m` is below `2 m`
-and is `a b 2 ^ (-D n)` modulo `m`, for `4 m ≤ 2 ^ (D n)`, which `digitCount_room` gives, and
+and is `a b 2 ^ (-D n)` modulo `m`, for `4 m ≤ 2 ^ (D n)`, which `digitCount_fits` gives, and
 `publicOp_eq` that `rsa_avx2_public`'s chain of products computes `base ^ 65537 mod m`.
 
 This module is written from the C, not from a standard, and CONTRACT.md says why.
@@ -633,7 +633,7 @@ end Product
 
 /-- `RSA_AVX2_DIGIT_COUNT`'s two spare bits: for every `m` below `2 ^ (64 k)`,
 `4 m < 2 ^ (D n)`, which `product_lt` and `product_mul` take. -/
-theorem digitCount_room {k m : Nat} (h_m : m < 2 ^ (64 * k)) :
+theorem digitCount_fits {k m : Nat} (h_m : m < 2 ^ (64 * k)) :
     4 * m < 2 ^ (digitBits k * digitCount k) := by
   have h_bits : 64 * k + 2 ≤ digitBits k * digitCount k := by
     unfold digitBits digitCount
@@ -645,11 +645,11 @@ theorem digitCount_room {k m : Nat} (h_m : m < 2 ^ (64 * k)) :
 /-- The number below `2 m`: `R W = a b + Q m` with `Q` below `W`, `a` and `b` below `2 m` and
 `4 m ≤ W`. -/
 private theorem lt_two_mul {R W Q a b m : Nat} (h_eq : R * W = a * b + Q * m) (h_Q : Q < W)
-    (h_a : a < 2 * m) (h_b : b < 2 * m) (h_room : 4 * m ≤ W) : R < 2 * m := by
+    (h_a : a < 2 * m) (h_b : b < 2 * m) (h_width : 4 * m ≤ W) : R < 2 * m := by
   have h_ab : a * b < m * W := calc
     a * b < 2 * m * (2 * m) := Nat.mul_lt_mul'' h_a h_b
     _ = m * (4 * m) := by ring
-    _ ≤ m * W := Nat.mul_le_mul_left _ h_room
+    _ ≤ m * W := Nat.mul_le_mul_left _ h_width
   have h_Qm : Q * m < W * m := Nat.mul_lt_mul_of_pos_right h_Q (by omega)
   refine Nat.lt_of_mul_lt_mul_right (a := W) ?_
   calc R * W = a * b + Q * m := h_eq
@@ -672,7 +672,7 @@ private theorem multiplyRows_value (D n a b : Nat) :
 `2 ^ (D n)` of it, and is below `2 m`, for `a` and `b` below `2 m`, `4 m ≤ 2 ^ (D n)`, `k0` the
 C's `-m⁻¹ mod 2 ^ D`, and the four digits a group takes at least. -/
 private theorem multiply_value {D n k0 a b m : Nat} (h_k0 : (k0 * m + 1) % 2 ^ D = 0)
-    (h_room : 4 * m ≤ 2 ^ (D * n)) (h_n : 4 ≤ n) (h_a : a < 2 * m) (h_b : b < 2 * m) :
+    (h_width : 4 * m ≤ 2 ^ (D * n)) (h_n : 4 ≤ n) (h_a : a < 2 * m) (h_b : b < 2 * m) :
     value D n (lanesOf (multiply D n k0 a b m)) < 2 * m ∧
       ∃ Q < 2 ^ (D * n), value D n (lanesOf (multiply D n k0 a b m)) * 2 ^ (D * n) =
         a * b + Q * m := by
@@ -697,7 +697,7 @@ private theorem multiply_value {D n k0 a b m : Nat} (h_k0 : (k0 * m + 1) % 2 ^ D
   have h_Y : Y < W := value_lt fun j _ => (lower_y_lt _ j).1
   set R := ∑ q ∈ range n, resultLanes D n k0 rows mDigits q * 2 ^ (D * q)
   have h_eq : R * W = a * b + Y * m := by rw [h_res]; ring
-  have h_R : R < 2 * m := lt_two_mul h_eq h_Y h_a h_b h_room
+  have h_R : R < 2 * m := lt_two_mul h_eq h_Y h_a h_b h_width
   have h_value : value D n (lanesOf (multiply D n k0 a b m)) = R :=
     product_digits (show R < W by omega)
   rw [h_value]
@@ -706,15 +706,15 @@ private theorem multiply_value {D n k0 a b m : Nat} (h_k0 : (k0 * m + 1) % 2 ^ D
 /-- The product is below `2 m`, for `a` and `b` below `2 m`, `4 m ≤ 2 ^ (D n)` and `k0` the C's
 `-m⁻¹ mod 2 ^ D`. -/
 theorem product_lt {D n k0 a b m : Nat} (h_k0 : (k0 * m + 1) % 2 ^ D = 0)
-    (h_room : 4 * m ≤ 2 ^ (D * n)) (h_n : 4 ≤ n) (h_a : a < 2 * m) (h_b : b < 2 * m) :
+    (h_width : 4 * m ≤ 2 ^ (D * n)) (h_n : 4 ≤ n) (h_a : a < 2 * m) (h_b : b < 2 * m) :
     value D n (lanesOf (multiply D n k0 a b m)) < 2 * m :=
-  (multiply_value h_k0 h_room h_n h_a h_b).1
+  (multiply_value h_k0 h_width h_n h_a h_b).1
 
 /-- The product is `a b 2 ^ (-D n)` modulo `m`, under `product_lt`'s hypotheses. -/
 theorem product_mul {D n k0 a b m : Nat} (h_k0 : (k0 * m + 1) % 2 ^ D = 0)
-    (h_room : 4 * m ≤ 2 ^ (D * n)) (h_n : 4 ≤ n) (h_a : a < 2 * m) (h_b : b < 2 * m) :
+    (h_width : 4 * m ≤ 2 ^ (D * n)) (h_n : 4 ≤ n) (h_a : a < 2 * m) (h_b : b < 2 * m) :
     (value D n (lanesOf (multiply D n k0 a b m)) : ZMod m) * 2 ^ (D * n) = a * b := by
-  obtain ⟨Q, _, h_eq⟩ := (multiply_value h_k0 h_room h_n h_a h_b).2
+  obtain ⟨Q, _, h_eq⟩ := (multiply_value h_k0 h_width h_n h_a h_b).2
   have h_cast := congrArg (Nat.cast : Nat → ZMod m) h_eq
   push_cast at h_cast
   rw [ZMod.natCast_self, mul_zero, add_zero] at h_cast
@@ -773,12 +773,12 @@ private theorem triangleSum_le (h_rows : ∀ p, rows p ≤ n * (2 ^ D - 1) ^ 2)
 /-- The carry out of every lane is below `2 ^ (64 - D)`, when `2 n` digit products and two carries
 fit in 64 bits. -/
 private theorem lower_carry_lt (h_D : D ≤ 32)
-    (h_room : 2 * n * (2 ^ D - 1) ^ 2 + 2 * 2 ^ (64 - D) ≤ 2 ^ 64)
+    (h_width : 2 * n * (2 ^ D - 1) ^ 2 + 2 * 2 ^ (64 - D) ≤ 2 ^ 64)
     (h_rows : ∀ p, rows p ≤ n * (2 ^ D - 1) ^ 2) (h_m : ∀ j, m j < 2 ^ D) :
     ∀ p, (lower D n k0 rows m p).carry < 2 ^ (64 - D)
   | 0 => by positivity
   | p + 1 => by
-    have h_ih := lower_carry_lt h_D h_room h_rows h_m p
+    have h_ih := lower_carry_lt h_D h_width h_rows h_m p
     have h_x := triangleSum_le (k0 := k0) h_rows h_m p
     show triangleSum D n k0 rows m p / 2 ^ D < 2 ^ (64 - D)
     rw [Nat.div_lt_iff_lt_mul (by positivity), ← pow_add, show 64 - D + D = 64 by omega]
@@ -789,12 +789,12 @@ private theorem lower_carry_lt (h_D : D ≤ 32)
 carry into it, the most those lanes hold. Each sum the C forms in a lane before the last term is
 at most the lane's whole sum, for every term it adds is a natural number. -/
 theorem lanes_fit (h_D : D ≤ 32)
-    (h_room : 2 * n * (2 ^ D - 1) ^ 2 + 2 * 2 ^ (64 - D) ≤ 2 ^ 64)
+    (h_width : 2 * n * (2 ^ D - 1) ^ 2 + 2 * 2 ^ (64 - D) ≤ 2 ^ 64)
     (h_rows : ∀ p, rows p ≤ n * (2 ^ D - 1) ^ 2) (h_m : ∀ j, m j < 2 ^ D) :
     (∀ p, triangleSum D n k0 rows m p < 2 ^ 64) ∧
       ∀ q, resultLanes D n k0 rows m q + (carryPass D (resultLanes D n k0 rows m) q).2 <
         2 ^ 64 := by
-  have h_carry := lower_carry_lt (k0 := k0) h_D h_room h_rows h_m
+  have h_carry := lower_carry_lt (k0 := k0) h_D h_width h_rows h_m
   have h_small : 2 ^ D ≤ 2 ^ (64 - D) := Nat.pow_le_pow_right (by norm_num) (by omega)
   refine ⟨fun p => ?_, ?_⟩
   · have := triangleSum_le (k0 := k0) h_rows h_m p
@@ -845,9 +845,9 @@ theorem multiplyRows_le (D n a b p : Nat) :
   rw [sq]
   exact Nat.mul_le_mul (by omega) (by omega)
 
-/-- The C's digit counts leave room at its digit widths: 110 digits of 28 bits and 152 of 27, the
+/-- The C's digit counts leave space at its digit widths: 110 digits of 28 bits and 152 of 27, the
 counts at RSA-3072 and RSA-4096, and fewer. -/
-theorem room_28 {n : Nat} (h_n : n ≤ 110) :
+theorem fits_28 {n : Nat} (h_n : n ≤ 110) :
     2 * n * (2 ^ 28 - 1) ^ 2 + 2 * 2 ^ (64 - 28) ≤ 2 ^ 64 :=
   calc 2 * n * (2 ^ 28 - 1) ^ 2 + 2 * 2 ^ (64 - 28)
       ≤ 2 * 110 * (2 ^ 28 - 1) ^ 2 + 2 * 2 ^ (64 - 28) :=
@@ -855,7 +855,7 @@ theorem room_28 {n : Nat} (h_n : n ≤ 110) :
     _ ≤ 2 ^ 64 := by norm_num
 
 /-- The same at 27 bits, for 152 digits and fewer. -/
-theorem room_27 {n : Nat} (h_n : n ≤ 152) :
+theorem fits_27 {n : Nat} (h_n : n ≤ 152) :
     2 * n * (2 ^ 27 - 1) ^ 2 + 2 * 2 ^ (64 - 27) ≤ 2 ^ 64 :=
   calc 2 * n * (2 ^ 27 - 1) ^ 2 + 2 * 2 ^ (64 - 27)
       ≤ 2 * 152 * (2 ^ 27 - 1) ^ 2 + 2 * 2 ^ (64 - 27) :=
@@ -863,7 +863,7 @@ theorem room_27 {n : Nat} (h_n : n ≤ 152) :
     _ ≤ 2 ^ 64 := by norm_num
 
 /-- No lane of the C's multiplication passes `2 ^ 64` at any word count it takes, up to 64: its
-digit width and count leave room, and every digit of `a`, `b` and `m` is below `2 ^ D`. The
+digit width and count leave space, and every digit of `a`, `b` and `m` is below `2 ^ D`. The
 square's lanes hold the same sums (`square_eq_multiply`). -/
 theorem multiply_fits {k k0 a b m : Nat} (h_k : k ≤ 64) :
     let D := digitBits k
@@ -873,13 +873,13 @@ theorem multiply_fits {k k0 a b m : Nat} (h_k : k ≤ 64) :
       ∀ q, resultLanes D n k0 rows (lanesOf (toDigits D n m)) q +
         (carryPass D (resultLanes D n k0 rows (lanesOf (toDigits D n m))) q).2 < 2 ^ 64 := by
   intro D n rows
-  have h_room : 2 * n * (2 ^ D - 1) ^ 2 + 2 * 2 ^ (64 - D) ≤ 2 ^ 64 := by
+  have h_width : 2 * n * (2 ^ D - 1) ^ 2 + 2 * 2 ^ (64 - D) ≤ 2 ^ 64 := by
     simp only [D, n, digitBits, digitCount]
     split_ifs with h_48
-    · exact room_28 (by omega)
-    · exact room_27 (by omega)
+    · exact fits_28 (by omega)
+    · exact fits_27 (by omega)
   have h_D : D ≤ 32 := by simp only [D, digitBits]; split_ifs <;> omega
-  exact lanes_fit h_D h_room (fun p => multiplyRows_le D n a b p) (fun j => toDigits_lt D n m j)
+  exact lanes_fit h_D h_width (fun p => multiplyRows_le D n a b p) (fun j => toDigits_lt D n m j)
 
 /-! ## `base_times_power_of_two_mod` -/
 
@@ -992,7 +992,7 @@ theorem publicOp_eq {k k0 m base power : Nat} (h_k0 : (k0 * m + 1) % 2 ^ digitBi
     publicOp k k0 m base power = base ^ 65537 % m := by
   set D := digitBits k with h_D
   set n := digitCount k with h_n_def
-  have h_room : 4 * m ≤ 2 ^ (D * n) := (digitCount_room h_m).le
+  have h_width : 4 * m ≤ 2 ^ (D * n) := (digitCount_fits h_m).le
   have h_n : 4 ≤ n := by simp only [h_n_def, digitCount]; split_ifs <;> omega
   have h_D1 : 1 ≤ D := by simp only [h_D, digitBits]; split_ifs <;> omega
   have h_base_lt : base < 2 * m := by
@@ -1014,7 +1014,7 @@ theorem publicOp_eq {k k0 m base power : Nat} (h_k0 : (k0 * m + 1) % 2 ^ digitBi
       value D n (lanesOf (multiply D n k0 x y m)) < 2 * m ∧
         (value D n (lanesOf (multiply D n k0 x y m)) : ZMod m) * 2 ^ (D * n) = x * y :=
     fun x y h_x h_y =>
-      ⟨product_lt h_k0 h_room h_n h_x h_y, product_mul h_k0 h_room h_n h_x h_y⟩
+      ⟨product_lt h_k0 h_width h_n h_x h_y, product_mul h_k0 h_width h_n h_x h_y⟩
   set squareOf := fun p => value D n (lanesOf (square D n k0 p m)) with h_squareOf
   have h_square : ∀ p, squareOf p = value D n (lanesOf (multiply D n k0 p p m)) := by
     intro p

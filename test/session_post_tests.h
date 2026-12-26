@@ -66,7 +66,7 @@ static void test_post_handshake(void) {
     CHECK(m.tickets == 1);
     CHECK(t.state == CH_ST_CONNECTED);
     // The answer waits for the next data record (RFC 9846 §4.7.3).
-    CHECK(m.sends == 0 && t.key_update_owed == 1);
+    CHECK(m.sends == 0 && t.key_update_pending == 1);
 
     // Open the answer rather than counting bytes. §4.7.3 answers an
     // update_requested with update_not_requested, and the client rekeys
@@ -74,7 +74,7 @@ static void test_post_handshake(void) {
     // passes even when that second rekey is missing, which would leave
     // every later record sealed under the retired key.
     CHECK(ch_write(tls_public(&t), (const uint8_t *)"si", 2) == CH_OK);
-    CHECK(m.sends == 2 && t.key_update_owed == 0);
+    CHECK(m.sends == 2 && t.key_update_pending == 0);
     uint8_t sent[16];
     size_t sent_len = 0;
     uint8_t sent_type = 0;

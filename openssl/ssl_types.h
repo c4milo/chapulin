@@ -51,10 +51,10 @@
 // The buffers of an SSL, in bytes.
 //  - SSL_INPUT_CAP: the bytes read from the BIO and not yet opened. 17
 //    KiB holds one whole record of any length and the start of the next.
-//  - SSL_SIDE_CAP: room before the sealed records for the one record
+//  - SSL_SIDE_CAP: space before the sealed records for the one record
 //    chapulin writes beside them, a KeyUpdate or an alert.
 //  - SSL_OUTPUT_CAP: the sealed records of one piece of a write, 2^14
-//    bytes of plaintext in one record, behind the side room.
+//    bytes of plaintext in one record, behind the side buffer.
 //  - SSL_HANDSHAKE_CAP: ch_cfg.buf, which serves the handshake alone. It
 //    is one record long, so the record_size_limit the session sends is
 //    the full 2^14 + 1.
@@ -235,7 +235,7 @@ struct ssl_st {
     int needs_input; // 1: the handshake can take no step until the BIO gives bytes
 
     // Output: the bytes output[output_off .. output_len) are sealed and
-    // owed to the BIO.
+    // pending to the BIO.
     size_t output_off;
     size_t output_len;
     size_t output_cap;
@@ -249,7 +249,7 @@ struct ssl_st {
     // certificates it verified. A client has one, and a server that asks
     // its client for a certificate. peer is the layer's copy of them,
     // once the session is connected, or NULL.
-    uint8_t *peer_room;
+    uint8_t *peer_buffer;
     peer_chain *peer;
     uint8_t *output; // output_cap bytes, behind this struct
 

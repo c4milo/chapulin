@@ -46,7 +46,7 @@ static void start_asking_pair(test_pair *pair) {
 // with certificate_required, and the layer reports
 // SSL_R_PEER_DID_NOT_RETURN_A_CERTIFICATE, as OpenSSL does. One that does
 // not require one connects. Either way the server verified nobody, so it
-// holds no certificate, its verdict stays X509_V_OK and its callback heard
+// holds no certificate, its verdict stays X509_V_OK and its callback received
 // nothing.
 static void expect_no_client_certificate(test_pair *pair, int required) {
     int client_result = 0;

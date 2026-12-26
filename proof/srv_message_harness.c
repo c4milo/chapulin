@@ -225,7 +225,7 @@ static void prove_certificate_fits(void) {
     id.pub_len = 0;
 
     // Every entry names 1 to 2^24 - 1 bytes at a pointer, and the
-    // entries' frames and bytes leave the header's 3-byte length room for
+    // entries' frames and bytes leave the header's 3-byte length space for
     // the context and list lengths. Each len is below 2^24 before it is
     // added, so this sum cannot wrap.
     int shaped = 1;
@@ -245,9 +245,9 @@ static void prove_signed_messages(void) {
     size_t cap = nondet_cap();
     fill_nondet(sig, sizeof sig);
     size_t sig_len = nondet_size_t();
-    // The caller owes sig_len readable bytes, which SIG_MAX bounds. The
+    // The caller gives sig_len readable bytes, which SIG_MAX bounds. The
     // second arm is the refusal above the two-byte field, which the builder
-    // answers before it reads the signature, so no readable bytes are owed
+    // answers before it reads the signature, so no readable bytes are needed
     // there.
     __CPROVER_assume(sig_len <= SIG_MAX || sig_len > UINT16_MAX);
     size_t n = srv_build_certificate_verify(out, cap, nondet_u16(), sig, sig_len);

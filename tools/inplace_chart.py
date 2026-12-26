@@ -47,9 +47,9 @@ SECTIONS = [
     ("write", "Writes, per call", "ch_write, then ch_seal_in_place"),
 ]
 
-# The chart's width, its left margin, the room for a size's label, and the right edge of each
+# The chart's width, its left margin, the buffer for a size's label, and the right edge of each
 # column of figures: the copying call's ns, the in-place call's ns and the speed. The plot ends
-# COLUMN_W before the first column's right edge, which is that column's room.
+# COLUMN_W before the first column's right edge, which is that column's buffer.
 WIDTH = 960
 LEFT = 24
 LABEL_W = 150

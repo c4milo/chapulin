@@ -8,7 +8,7 @@
 #   through  it forwards to a function that has a row, with no state of its
 #            own on the stack
 #   inside   a row's call runs it with the secret
-#   pending  it takes a secret, and a row is owed: the reason says what stands
+#   pending  it takes a secret, and a row is still needed: the reason says what stands
 #            in the way
 #
 # A pending line is a gap of the check, and each one is work to do.
@@ -103,7 +103,7 @@ mlkem_keygen_dk pending its public key comes from the secret seed d, so the matr
 p256_sign pending a signature's R comes from the secret nonce, and the check cannot yet tell R's coordinates from residue
 p256_sign_hedged pending a signature's R comes from the secret nonce, and the check cannot yet tell R's coordinates from residue
 p256_sign_hedged_raw pending a signature's R comes from the secret nonce, and the check cannot yet tell R's coordinates from residue
-p256_sign_key_ok pending it compares a private key with the group order: a row is owed
+p256_sign_key_ok pending it compares a private key with the group order: a row is still needed
 p256_sign_fault_point public a test's hook that changes a point, which no session calls
 p256_sign_fault_scalar public a test's hook that changes a scalar, which no session calls
 rsa_pss_sign pending its blinding draws from the random source, so the two runs need a draw the check fixes

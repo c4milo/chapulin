@@ -46,7 +46,7 @@ static const char host[] = "db-1.compute.internal";
 #define YEAR_2050 UINT64_C(2524608000)
 #define AUTHORITY_END UINT64_C(2840140800)
 
-#define ROOM CH_CERTIFICATE_LEN_MAX(sizeof authority, sizeof host - 1)
+#define BUFFER_CAP CH_CERTIFICATE_LEN_MAX(sizeof authority, sizeof host - 1)
 
 static ch_dns_name text_name(const char *text) {
     return (ch_dns_name){.name = (const uint8_t *)text, .len = strlen(text)};
@@ -121,7 +121,7 @@ static void test_bytes(uint32_t cpu) {
         ch_certificate_order order = good_order();
         order.not_before = rows[i].not_before;
         order.not_after = rows[i].not_after;
-        uint8_t der[ROOM];
+        uint8_t der[BUFFER_CAP];
         size_t der_len = 0;
         CHECK(ch_certificate_sign(cpu, &order, der, sizeof der, &der_len) == CH_OK);
         // The outer header is four bytes, for a length of 256 or more.
@@ -139,7 +139,7 @@ static void test_bytes(uint32_t cpu) {
 // same under each CPU value, so one value runs every length. The request
 // comes from ch_certificate_request_write here, for another name.
 static void test_names(uint32_t cpu) {
-    uint8_t request[CH_CERTIFICATE_REQUEST_ROOM(11, 1)];
+    uint8_t request[CH_CERTIFICATE_REQUEST_LEN_MAX(11, 1)];
     const ch_dns_name asked = text_name("example.com");
     ch_certificate_order order = good_order();
     CHECK(ch_certificate_request_write(cpu, openssl_priv, noise, &asked, 1, request, sizeof request,
@@ -167,16 +167,17 @@ static void test_names(uint32_t cpu) {
     }
 }
 
-// One byte of room less than a certificate can need is refused, and nothing
-// is written past the room.
-static void test_room(uint32_t cpu) {
+// One byte of space less than a certificate can need is refused, and nothing
+// is written past the buffer.
+static void test_capacity(uint32_t cpu) {
     const ch_certificate_order order = good_order();
     // The outer header, the info and its algorithm, and a BIT STRING of the
     // longest signature, 72 bytes.
     const size_t least = 4 + sizeof openssl_info_utc + 12 + 3 + 72;
-    const size_t caps[] = {0, 1, 4, sizeof openssl_info_utc, least - 1, least, least + 1, ROOM};
+    const size_t caps[] = {0,         1,     4,         sizeof openssl_info_utc,
+                           least - 1, least, least + 1, BUFFER_CAP};
     for (size_t i = 0; i < COUNT(caps); i++) {
-        uint8_t der[ROOM];
+        uint8_t der[BUFFER_CAP];
         size_t der_len = 1;
         memset(der, 0x5a, sizeof der);
         CHECK(ch_certificate_sign(cpu, &order, der, caps[i], &der_len) ==
@@ -195,7 +196,7 @@ static void test_serial(uint32_t cpu) {
         uint8_t drawn[CH_CERTIFICATE_SERIAL_LEN] = {first[i], 0x99};
         ch_certificate_order order = good_order();
         order.serial = drawn;
-        uint8_t der[ROOM];
+        uint8_t der[BUFFER_CAP];
         size_t der_len = 0;
         CHECK(ch_certificate_sign(cpu, &order, der, sizeof der, &der_len) == CH_OK);
         // Behind the two headers and the version.
@@ -349,7 +350,7 @@ int main(void) {
     for (size_t i = 0; i < COUNT(cpus); i++) {
         test_bytes(cpus[i]);
         test_names(cpus[i]);
-        test_room(cpus[i]);
+        test_capacity(cpus[i]);
         test_serial(cpus[i]);
         test_request_changed(cpus[i]);
         test_authority(cpus[i]);

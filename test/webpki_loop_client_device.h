@@ -5,16 +5,16 @@
 // leaf that the vectors' intermediate signed, then the intermediate.
 //
 // A TRUST=webpki object holds both arms, so these cases also hold the
-// rule that a server names one, the room for the client's path, and the
+// rule that a server names one, the buffer for the client's path, and the
 // clock, which the device arm does not read.
 //
-// Included by test/webpki_loop_client_auth.h, whose room and sink it uses.
+// Included by test/webpki_loop_client_auth.h, whose buffer and sink it uses.
 #ifndef CH_TEST_WEBPKI_LOOP_CLIENT_DEVICE_H
 #define CH_TEST_WEBPKI_LOOP_CLIENT_DEVICE_H
 
 #include "x509_client_vectors.h"
 
-// The room where the server keeps the key of its client's leaf (srv_cfg.h).
+// The buffer where the server keeps the key of its client's leaf (srv_cfg.h).
 static ch_client_leaf loop_device_client_leaf;
 
 static ch_cert device_client_chain[2];
@@ -36,13 +36,13 @@ static void device_client(ch_cfg *ccfg) {
     ccfg->on_record_out = client_sink;
 }
 
-// The server of server_config, which asks under mode with a room for the
+// The server of server_config, which asks under mode with a buffer for the
 // client's path and no field of either arm.
 static void device_server(ch_cfg *scfg, uint8_t mode) {
     server_config(scfg, ticket_key);
     scfg->srv.client_auth = mode;
-    scfg->peer_chain = loop_client_room;
-    scfg->peer_chain_cap = sizeof loop_client_room;
+    scfg->peer_chain = loop_client_buffer;
+    scfg->peer_chain_cap = sizeof loop_client_buffer;
 }
 
 static void name_ca_key(ch_cfg *scfg, uint8_t algorithm) {
@@ -113,7 +113,7 @@ static void check_device_presents(void) {
     device_client(&ccfg);
     CHECK(run(&ccfg, &scfg));
     check_device_reported(CH_CLIENT_MATCHED_PIN, 1, 1, tickets);
-    // No room: the server reports the client and hands over no path.
+    // No buffer: the server reports the client and hands over no path.
     const uint8_t *der = NULL;
     size_t der_len = 0;
     device_server(&scfg, CH_CLIENT_AUTH_REQUIRED);
@@ -162,7 +162,7 @@ static void check_device_refuses(void) {
 }
 
 // The rules of a TRUST=webpki object's server (srv_cfg.h): one arm, a
-// room that holds any Certificate message, and no clock for this arm.
+// buffer that holds any Certificate message, and no clock for this arm.
 static void check_device_rules(void) {
     ch_cfg scfg;
     ch_cfg changed;
@@ -181,7 +181,7 @@ static void check_device_rules(void) {
     changed = scfg;
     changed.srv.client_crl_scope = CH_CRL_SCOPE_LEAF;
     CHECK(ch_srv_tcp_init(tcp_public(&server), &changed) == CH_EINVAL);
-    // A room one byte short of the buffer.
+    // A buffer one byte short of the buffer.
     changed = scfg;
     changed.peer_chain_cap = changed.buf_len - 1;
     CHECK(ch_srv_tcp_init(tcp_public(&server), &changed) == CH_EINVAL);

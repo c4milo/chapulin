@@ -23,7 +23,7 @@
 #define IDENTITY_MLDSA_SECRET_LEN 4896
 #define IDENTITY_MLDSA_PUBLIC_LEN 2592
 
-// One chain: its certificates' DER in one room, the entries that point
+// One chain: its certificates' DER in one buffer, the entries that point
 // into it, and its first certificate as an X509, which
 // SSL_get_certificate gives.
 typedef struct {
@@ -119,7 +119,7 @@ EVP_PKEY *own_identity_private_key(own_identity *identity);
 // Copies the chain that waits in from into identity, in place of the
 // chain that waits there, so that identity takes its key next. Returns 1,
 // or 0 with an error queued when from holds no chain that waits, or a
-// room cannot be allocated.
+// buffer cannot be allocated.
 int own_identity_copy_waiting(own_identity *identity, const own_identity *from);
 
 // 1 when identity holds an ML-DSA-87 chain with its key.

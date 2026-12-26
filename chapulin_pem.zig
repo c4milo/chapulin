@@ -2,7 +2,7 @@
 //! keys, a client's CA bundle, and a server's CRLs. The C calls that pem_files.h declares decode
 //! them, and chapulin.zig declares the values as chapulin.Chain, chapulin.EcdsaP256Key,
 //! chapulin.RsaKey, chapulin.MlDsa87Key, chapulin.Anchors and chapulin.Crls. A chain, a bundle
-//! and a file of CRLs decode into rooms the caller places and sizes, and each value names the
+//! and a file of CRLs decode into buffers the caller places and sizes, and each value names the
 //! entries the C call filled. A key decodes into the value's own storage. It sits in a file of its own
 //! because chapulin.zig stands near the 500-line cap CLAUDE.md sets and make lint-size holds.
 //! docs/zig.md is the reference.
@@ -31,8 +31,8 @@ const has_client_rsa = @hasField(c.ch_cfg, "client_rsa_pss");
 const has_device_rsa_key = has_client_rsa and !@hasField(c.ch_rsa_priv, "p");
 
 /// A server's or a TRUST=webpki client's certificate chain, decoded from a PEM file by
-/// ch_chain_from_pem into the caller's rooms. certs is the start of the caller's slices that the call filled. Each slice points into
-/// the caller's DER room. So both rooms stay where from_pem filled them for as long as a session
+/// ch_chain_from_pem into the caller's buffers. certs is the start of the caller's slices that the call filled. Each slice points into
+/// the caller's DER buffer. So both buffers stay where from_pem filled them for as long as a session
 /// uses certs.
 pub const Chain = if (has_chain) struct {
     /// The certificates' DER, end-entity first, as the identities' chain fields take them.
@@ -108,7 +108,7 @@ pub const RsaKey = if (has_rsa_key or has_client_rsa) struct {
     /// A device object's key, the two integers rsa_key.h names: the modulus n and the private
     /// exponent d, each big-endian. It copies n to the key's n, and d to the key's d with zero
     /// bytes before it to n.len bytes, and sets n_len. error.Invalid, with every byte of the key
-    /// zero, for an n longer than the key's room or a d longer than n. A session's init holds the
+    /// zero, for an n longer than the key's buffer or a d longer than n. A session's init holds the
     /// key to rsa_key.h's other rules (cfg.h).
     pub const init = if (has_device_rsa_key) init_of else @compileError("RsaKey.init needs TRUST=raw-rsa or TRUST=ca-rsa");
 
@@ -169,36 +169,36 @@ pub const MlDsa87Key = if (has_mldsa_key) struct {
 /// Trust anchors, as the C array each session borrows: ch_cfg.anchors or srv.client_anchors
 /// (docs/decisions.md 324). A program builds one value for a configuration, and every session of
 /// that configuration points at it, so a pool of sessions holds one array. The entries live in
-/// the caller's room, and each anchor points into the caller's bytes: the DER room of from_pem,
-/// or the slices init took. So the room and those bytes stay where they are for as long as a
+/// the caller's buffer, and each anchor points into the caller's bytes: the DER buffer of from_pem,
+/// or the slices init took. So the buffer and those bytes stay where they are for as long as a
 /// session uses the value.
 pub const Anchors = if (has_webpki) struct {
-    /// The entries the value holds, the start of the caller's room.
+    /// The entries the value holds, the start of the caller's buffer.
     entries: []const Entry = &.{},
 
-    /// The storage of one anchor. The caller sizes its room by it and reads no field.
+    /// The storage of one anchor. The caller sizes its buffer by it and reads no field.
     pub const Entry = extern struct { anchor: c.ch_trust_anchor = std.mem.zeroes(c.ch_trust_anchor) };
 
-    /// Each anchor of the list into room, in the list's order. error.Invalid for more anchors
-    /// than room.len.
-    pub fn init(anchors: []const chapulin.TrustAnchor, room: []Entry) error{Invalid}!@This() {
-        if (anchors.len > room.len) return error.Invalid;
-        for (anchors, room[0..anchors.len]) |anchor, *entry| entry.anchor = entry_of(anchor);
-        return .{ .entries = room[0..anchors.len] };
+    /// Each anchor of the list into buffer, in the list's order. error.Invalid for more anchors
+    /// than buffer.len.
+    pub fn init(anchors: []const chapulin.TrustAnchor, buffer: []Entry) error{Invalid}!@This() {
+        if (anchors.len > buffer.len) return error.Invalid;
+        for (anchors, buffer[0..anchors.len]) |anchor, *entry| entry.anchor = entry_of(anchor);
+        return .{ .entries = buffer[0..anchors.len] };
     }
 
     /// ch_anchors_from_pem: one or more CERTIFICATE blocks, with the text lines around them
-    /// skipped, each read for its subject Name and SubjectPublicKeyInfo, into der and room.
+    /// skipped, each read for its subject Name and SubjectPublicKeyInfo, into der and buffer.
     /// Each anchor's certificate is the block's whole DER certificate, which the walk reads as
     /// an issuer's (docs/decisions.md 263).
     /// A BEGIN line of any other label refuses the file (pem_files.h).
     /// error.Invalid for a file pem_files.h refuses, for DER over der.len bytes, and for more
-    /// blocks than room.len. The C call writes its entries into room itself.
-    pub fn from_pem(pem: []const u8, der: []u8, room: []Entry) error{Invalid}!@This() {
+    /// blocks than buffer.len. The C call writes its entries into buffer itself.
+    pub fn from_pem(pem: []const u8, der: []u8, buffer: []Entry) error{Invalid}!@This() {
         var count: usize = 0;
-        const array: [*c]c.ch_trust_anchor = if (room.len == 0) null else &room[0].anchor;
-        try chapulin.from_code(error{Invalid}, c.ch_anchors_from_pem(pem.ptr, pem.len, der.ptr, der.len, array, room.len, &count));
-        return .{ .entries = room[0..count] };
+        const array: [*c]c.ch_trust_anchor = if (buffer.len == 0) null else &buffer[0].anchor;
+        try chapulin.from_code(error{Invalid}, c.ch_anchors_from_pem(pem.ptr, pem.len, der.ptr, der.len, array, buffer.len, &count));
+        return .{ .entries = buffer[0..count] };
     }
 
     /// The anchor at index, which is below entries.len.
@@ -221,8 +221,8 @@ pub const Anchors = if (has_webpki) struct {
 } else @compileError("Anchors needs TRUST=webpki");
 
 /// A server's certificate revocation lists, decoded from a PEM file by ch_crls_from_pem into the
-/// caller's rooms. crls is the start of the caller's slices that the call filled. Each slice
-/// points into the caller's DER room. So both rooms stay where from_pem filled them for as long as
+/// caller's buffers. crls is the start of the caller's slices that the call filled. Each slice
+/// points into the caller's DER buffer. So both buffers stay where from_pem filled them for as long as
 /// a session uses crls.
 pub const Crls = if (has_crls) struct {
     /// Each CRL's DER, in the file's order, as ServerOptions.client_crls takes them.

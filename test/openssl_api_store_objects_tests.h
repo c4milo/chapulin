@@ -14,7 +14,7 @@
 #include "openssl_api_store_tests.h"
 #include "openssl_api_verify_tests.h"
 
-// Room for crl_list.der and one byte more.
+// Space for crl_list.der and one byte more.
 #define CRL_DER_LEN_MAX 512
 
 // OpenSSL 4 marks X509_STORE_get0_objects deprecated and still has it,
@@ -78,28 +78,28 @@ static void test_store_objects(void) {
     X509_STORE_free(store);
 }
 
-// What the store's callback of these tests heard, and what it answers.
+// What the store's callback of these tests received, and what it answers.
 static struct {
     int calls;
-    int ok;              // the verdict the last call heard
+    int ok;              // the verdict the last call received
     X509_STORE *store;   // X509_STORE_CTX_get0_store at that call
     int had_certificate; // 1 when X509_STORE_CTX_get_current_cert gave one
-    int answer;          // what the callback returns, or -1 to return what it heard
-} store_heard;
+    int answer;          // what the callback returns, or -1 to return what it received
+} store_log;
 
 static int store_callback(int preverify_ok, X509_STORE_CTX *x509_ctx) {
-    store_heard.calls++;
-    store_heard.ok = preverify_ok;
-    store_heard.store = X509_STORE_CTX_get0_store(x509_ctx);
-    store_heard.had_certificate = X509_STORE_CTX_get_current_cert(x509_ctx) != NULL;
-    return store_heard.answer < 0 ? preverify_ok : store_heard.answer;
+    store_log.calls++;
+    store_log.ok = preverify_ok;
+    store_log.store = X509_STORE_CTX_get0_store(x509_ctx);
+    store_log.had_certificate = X509_STORE_CTX_get_current_cert(x509_ctx) != NULL;
+    return store_log.answer < 0 ? preverify_ok : store_log.answer;
 }
 
 // Starts a pair whose client's context has no callback, and whose store
 // holds store_callback, which answers answer.
 static void start_pair_with_store_callback(test_pair *pair, int answer) {
-    memset(&store_heard, 0, sizeof store_heard);
-    store_heard.answer = answer;
+    memset(&store_log, 0, sizeof store_log);
+    store_log.answer = answer;
     pair->client_ctx = new_client_ctx("root.pem");
     pair->server_ctx = new_server_ctx("chain.pem", "key.pem");
     X509_STORE_set_verify_cb_func(SSL_CTX_get_cert_store(pair->client_ctx), store_callback);
@@ -108,26 +108,26 @@ static void start_pair_with_store_callback(test_pair *pair, int answer) {
 
 // A client whose SSL has no callback calls its store's, as Seastar's
 // client does, and the callback reads the store from its context.
-static void test_store_callback_hears_the_server(void) {
+static void test_store_callback_gets_the_server(void) {
     test_pair pair = {0};
     start_pair_with_store_callback(&pair, -1);
     connect_pair(&pair);
-    CHECK(store_heard.calls == 1 && store_heard.ok == 1 && store_heard.had_certificate);
-    CHECK(store_heard.store == SSL_CTX_get_cert_store(pair.client_ctx));
+    CHECK(store_log.calls == 1 && store_log.ok == 1 && store_log.had_certificate);
+    CHECK(store_log.store == SSL_CTX_get_cert_store(pair.client_ctx));
     free_pair(&pair);
-    // A server that chapulin refused: the callback hears it and cannot
+    // A server that chapulin refused: the callback gets it and cannot
     // rescue it.
     start_pair_with_store_callback(&pair, 1);
     CHECK(set_host(pair.client, "wrong.example.test") == 1);
     expect_server_refused(&pair, X509_V_ERR_CERT_REJECTED);
-    CHECK(store_heard.calls == 1 && store_heard.ok == 0 && !store_heard.had_certificate);
+    CHECK(store_log.calls == 1 && store_log.ok == 0 && !store_log.had_certificate);
     free_pair(&pair);
     // A callback that answers 0 refuses a server that chapulin verified.
     int client_result = 0;
     int server_result = 0;
     start_pair_with_store_callback(&pair, 0);
     CHECK(handshake_pair(&pair, &client_result, &server_result) == 0);
-    CHECK(store_heard.calls == 1 && store_heard.ok == 1);
+    CHECK(store_log.calls == 1 && store_log.ok == 1);
     CHECK(client_result <= 0 && SSL_get_error(pair.client, client_result) == SSL_ERROR_SSL);
     CHECK(ERR_GET_REASON(ERR_peek_error()) == SSL_R_CERTIFICATE_VERIFY_FAILED);
     CHECK(SSL_get_verify_result(pair.client) == X509_V_ERR_UNSPECIFIED);
@@ -135,21 +135,21 @@ static void test_store_callback_hears_the_server(void) {
     free_pair(&pair);
 }
 
-// The SSL's callback comes first, and the store's then hears nothing. A
+// The SSL's callback comes first, and the store's then gets nothing. A
 // NULL callback takes the store's away.
 static void test_store_callback_comes_second(void) {
     test_pair pair = {0};
     start_pair_with_store_callback(&pair, 0);
-    memset(&heard, 0, sizeof heard);
-    heard.answer = -1;
+    memset(&verify_log, 0, sizeof verify_log);
+    verify_log.answer = -1;
     SSL_set_verify(pair.client, SSL_VERIFY_PEER, recording_callback);
     connect_pair(&pair);
-    CHECK(heard.calls == 1 && store_heard.calls == 0);
+    CHECK(verify_log.calls == 1 && store_log.calls == 0);
     free_pair(&pair);
     start_pair_with_store_callback(&pair, 0);
     X509_STORE_set_verify_cb(SSL_CTX_get_cert_store(pair.client_ctx), NULL);
     connect_pair(&pair);
-    CHECK(store_heard.calls == 0);
+    CHECK(store_log.calls == 0);
     free_pair(&pair);
 }
 
@@ -275,7 +275,7 @@ static void test_crl_from_der_refused(void) {
 
 static void run_store_objects_tests(void) {
     test_store_objects();
-    test_store_callback_hears_the_server();
+    test_store_callback_gets_the_server();
     test_store_callback_comes_second();
     test_verify_params_null();
     test_verify_params_reach_the_store();

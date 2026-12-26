@@ -22,13 +22,13 @@ pub const runs = @hasField(c.ch_srv_cfg, "client_anchors");
 
 const receive_len = 20_480;
 var client_handshake: [receive_len]u8 = undefined;
-var roomless_server: chapulin.tcp.Server(.{}) = undefined;
+var bufferless_server: chapulin.tcp.Server(.{}) = undefined;
 var server_handshake: [receive_len]u8 = undefined;
 var sni_buf: [255]u8 = undefined;
 /// Each side's peer_chain, at least its handshake buffer's length
 /// (webpki_cfg.h).
-var client_room: [receive_len]u8 = undefined;
-var server_room: [receive_len]u8 = undefined;
+var client_buffer: [receive_len]u8 = undefined;
+var server_buffer: [receive_len]u8 = undefined;
 
 const server_alpn = [_][]const u8{"http/1.1"};
 
@@ -38,14 +38,14 @@ fn askingServer(mode: chapulin.ClientAuth) chapulin.ServerOptions {
     var values = fixture.server(&server_alpn, fixture.r2Row().now_seconds);
     values.client_auth = mode;
     values.client_anchors = fixture.clientAnchors();
-    values.peer_chain = &server_room;
+    values.peer_chain = &server_buffer;
     return values;
 }
 
 fn presentingClient() chapulin.ClientOptions {
     var values = record.clientValues();
     values.ecdsa_p256 = fixture.r2Identity();
-    values.peer_chain = &client_room;
+    values.peer_chain = &client_buffer;
     return values;
 }
 
@@ -89,7 +89,7 @@ fn closeBoth() void {
 
 /// The server verified the client's r2 chain under root_p384, the
 /// client's flight went through record_in_flight's output, and each side
-/// holds the other's path in its room.
+/// holds the other's path in its buffer.
 fn presented() !void {
     const server_values = askingServer(.required);
     // check reads no field of the request.
@@ -111,16 +111,16 @@ fn presented() !void {
 
 /// A server that names pins of client keys and no anchor: the second pin
 /// names the key of the client's r2 leaf, which the server reports with
-/// the pin's index, and its room holds the leaf alone (srv_cfg.h).
+/// the pin's index, and its buffer holds the leaf alone (srv_cfg.h).
 fn presentedUnderPin() !void {
     const pins = [_]chapulin.SpkiPin{ @splat(0x77), fixture.leafSpkiSha256() };
     var server_values = askingServer(.required);
     server_values.client_anchors = null;
     server_values.client_pins = &pins;
-    // check reads no pin, and its own lists hold no room for the client's leaf.
+    // check reads no pin, and its own lists hold no buffer for the client's leaf.
     try server_values.check();
-    // A server type without the room of the client's leaf refuses the pins (docs/decisions.md 324).
-    try check(roomless_server.init(&server_values, &sni_buf, &server_handshake) == error.Invalid, "a server with no room for the client's leaf took pins");
+    // A server type without the buffer of the client's leaf refuses the pins (docs/decisions.md 324).
+    try check(bufferless_server.init(&server_values, &sni_buf, &server_handshake) == error.Invalid, "a server with no space for the client's leaf took pins");
     try handshake(server_values, presentingClient());
     try check(record.client.state() == .connected and record.server.state() == .connected, "a client that a pin names did not connect");
     const who = record.server.client_auth() orelse return check(false, "the server reports no client");
@@ -140,7 +140,7 @@ fn presentedUnderPin() !void {
 /// answers its request with an empty Certificate, and reports no client.
 fn refusedWithout() !void {
     var values = record.clientValues();
-    values.peer_chain = &client_room;
+    values.peer_chain = &client_buffer;
     handshake(askingServer(.required), values) catch {};
     try check(record.client.state() == .connected and record.server.state() == .failed, "a server that requires a certificate took a client with none");
     try check(record.server.alert_sent() == .certificate_required and record.server.client_auth() == null, "the server did not refuse with certificate_required");

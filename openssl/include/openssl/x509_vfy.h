@@ -53,7 +53,7 @@ const char *X509_verify_cert_error_string(long n);
 
 // What a verify callback reads and writes (SSL_CTX_set_verify, ssl_ctx.h).
 // The layer makes one X509_STORE_CTX for one call of the callback, and
-// the callback hears one verdict for the whole chain, chapulin's.
+// the callback gets one verdict for the whole chain, chapulin's.
 //  - X509_STORE_CTX_get_error gives X509_V_OK for a peer that chapulin
 //    verified, and the verdict for one it refused.
 //  - X509_STORE_CTX_set_error sets the verdict that
@@ -161,8 +161,8 @@ int X509_load_crl_file(X509_LOOKUP *ctx, const char *file, int type);
 
 // The callback of a store. A connection whose SSL has no verify callback,
 // from SSL_CTX_set_verify or SSL_set_verify, calls its store's, as
-// OpenSSL does: the SSL's callback comes first. The callback hears what
-// the SSL's would hear (SSL_CTX_set_verify, openssl/ssl_ctx.h), and
+// OpenSSL does: the SSL's callback comes first. The callback gets what
+// the SSL's would receive (SSL_CTX_set_verify, openssl/ssl_ctx.h), and
 // X509_STORE_CTX_get0_store gives it the store. NULL takes the callback
 // away.
 typedef int (*X509_STORE_CTX_verify_cb)(int, X509_STORE_CTX *);

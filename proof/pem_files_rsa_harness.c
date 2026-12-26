@@ -24,7 +24,7 @@
 // lands in, and the wipes. buf.c and ct.c are real, and ct_wipe is
 // proof/ct_wipe_stub.c.
 //
-// The DER room is the call's own array, which CBMC treats as holding any
+// The DER buffer is the call's own array, which CBMC treats as holding any
 // bytes, so the stub of pem_blocks_next writes none of them.
 // proof/pem_files_rsa_host_harness.c runs this harness in a host object.
 #include "harness.h"
@@ -67,7 +67,7 @@ int pem_blocks_next(pem_blocks *b, uint8_t label, wbuf *der, const uint8_t **blo
                          __CPROVER_w_ok(block_len, sizeof *block_len),
                      "blocks_next: arguments writable");
     __CPROVER_assert(der->len <= der->cap && (der->cap == 0 || __CPROVER_w_ok(der->p, der->cap)),
-                     "blocks_next: a room the caller placed");
+                     "blocks_next: a buffer the caller placed");
     __CPROVER_assert(label == PEM_LABEL_PRIVATE_KEY, "blocks_next: PRIVATE KEY alone");
     __CPROVER_assert(!run_stopped, "blocks_next: no call after END or REFUSED");
     int pick = nondet_int();
@@ -174,7 +174,7 @@ static int stub_sign(int signer, const ch_rsa_priv *k, const uint8_t msg_hash[32
     __CPROVER_assert(__CPROVER_r_ok(msg_hash, 32) && __CPROVER_r_ok(salt, RSA_PSS_SALT_LEN),
                      "sign: digest and salt readable");
     __CPROVER_assert(k->n_len >= 1 && k->n_len <= cap && __CPROVER_w_ok(sig, k->n_len),
-                     "sign: a room of n_len bytes");
+                     "sign: a buffer of n_len bytes");
     if (!nondet_int()) {
         return 0;
     }
@@ -255,18 +255,18 @@ static int crt_signer_runs(uint32_t cpu) {
 }
 
 static uint8_t pem[8];
-static uint8_t room[16];
+static uint8_t buffer[16];
 static ch_rsa_priv key;
 
 int main(void) {
     fill_nondet(pem, sizeof pem);
-    fill_nondet(room, sizeof room);
-    // A NULL leaf with leaf_len 0, or a leaf in the room.
-    const uint8_t *leaf = nondet_int() ? room : NULL;
+    fill_nondet(buffer, sizeof buffer);
+    // A NULL leaf with leaf_len 0, or a leaf in the buffer.
+    const uint8_t *leaf = nondet_int() ? buffer : NULL;
     size_t pem_len = nondet_size_t();
     size_t leaf_len = nondet_size_t();
     __CPROVER_assume(pem_len <= sizeof pem &&
-                     (leaf == NULL ? leaf_len == 0 : leaf_len <= sizeof room));
+                     (leaf == NULL ? leaf_len == 0 : leaf_len <= sizeof buffer));
     asked_n = NULL;
     uint32_t cpu = nondet_u32();
     call_cpu = cpu;

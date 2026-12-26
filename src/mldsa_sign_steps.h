@@ -111,18 +111,18 @@ typedef struct {
 // object, and one in every other object. An x86-64 host object samples a whole row at a time on
 // a frame of its own (mldsa_sign_steps.c).
 #ifdef MLD_WIDE_CROSSES_ROWS
-#define MLDS_KEYGEN_ROOM MLD_WIDE_ENTRIES
+#define MLDS_KEYGEN_CAP MLD_WIDE_ENTRIES
 #else
-#define MLDS_KEYGEN_ROOM 1
+#define MLDS_KEYGEN_CAP 1
 #endif
 
-// The working state of key generation: NTT(s1), one row of t, the room for
+// The working state of key generation: NTT(s1), one row of t, the buffer for
 // entries of A, the sums of a row whose entries are sampled apart, one group
 // of polynomials of s2, and the three seeds.
 typedef struct {
     mld_poly s1_hat[MLD_L];
     mld_poly row;
-    mld_poly room[MLDS_KEYGEN_ROOM];
+    mld_poly buffer[MLDS_KEYGEN_CAP];
     mld_row_sums sums;
     mld_poly s2[MLDS_STREAM_GROUP];
     uint8_t seeds[128]; // rho, rho' and K (FIPS 204 Algorithm 6, step 1)
@@ -138,7 +138,7 @@ uint32_t mlds_sample_eta_group(uint32_t cpu, mld_poly *p, const uint8_t rho_prim
                                uint16_t nonce, unsigned count);
 
 // row = NTT^-1(sum over j of A[i][j] o v_hat[j]), each coefficient in
-// [0, q), with room for the entries of A. A is public and v_hat
+// [0, q), with space for the entries of A. A is public and v_hat
 // is not, so each sum is mldsa_sign_poly.c's mlds_poly_row, with one
 // reduction for each coefficient, and v_hat is a transform's output, as its
 // bounds require (docs/decisions.md 349). sums holds the sums between
@@ -147,11 +147,11 @@ uint32_t mlds_sample_eta_group(uint32_t cpu, mld_poly *p, const uint8_t rho_prim
 // defined values on that path too. cpu is the session's ch_cfg.cpu, which
 // picks the sums' path (mldsa_sign_poly.h).
 //
-// Where room holds a group of entries (MLDS_KEYGEN_ROOM above one), the last group of row i may
-// run on into row i + 1, and the call for row i + 1 reads its entries from room
+// Where buffer holds a group of entries (MLDS_KEYGEN_CAP above one), the last group of row i may
+// run on into row i + 1, and the call for row i + 1 reads its entries from buffer
 // (docs/decisions.md 354). So key generation calls it for rows 0 to MLD_K - 1 in turn, with one
-// room and one cpu, and stops at the first row that returns 0.
-int mlds_matrix_row(uint32_t cpu, mld_poly *row, mld_poly room[MLDS_KEYGEN_ROOM],
+// buffer and one cpu, and stops at the first row that returns 0.
+int mlds_matrix_row(uint32_t cpu, mld_poly *row, mld_poly buffer[MLDS_KEYGEN_CAP],
                     mld_row_sums *sums, const uint8_t rho[MLD_RHO_BYTES], unsigned i,
                     const mld_poly v_hat[MLD_L]);
 

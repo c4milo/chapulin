@@ -37,7 +37,7 @@
 // CertificateVerify after a Certificate that carried a list, and its
 // Finished last. The harness holds the step each call leaves to that
 // turn, so the driver reads no Finished where a Certificate or a
-// CertificateVerify is owed (INV-86).
+// CertificateVerify is pending (INV-86).
 //
 // Bounds. CH_PROOF_RXBUF is 8: two smallest messages. CH_PROOF_INBUF is
 // 13: one record of a 5-byte header and two 4-byte messages, or two empty

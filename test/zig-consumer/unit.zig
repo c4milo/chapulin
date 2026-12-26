@@ -121,8 +121,8 @@ test "the Client values\' ch_cfg under TRUST=webpki: anchors, hostname, clock, p
     if (!has_client or !has_webpki) return error.SkipZigTest;
     // The second anchor carries a certificate and holds RFC 5280's rules: toCfg passes the caller's bytes and its flag, and judges none.
     const anchors = [_]chapulin.TrustAnchor{ .{ .name = &anchor_name, .spki = &anchor_spki }, .{ .name = &anchor_name, .spki = &anchor_spki, .certificate = &anchor_name, .rfc5280 = true } };
-    var room: [2]chapulin.Anchors.Entry = undefined;
-    const bundle = try chapulin.Anchors.init(&anchors, &room);
+    var buffer: [2]chapulin.Anchors.Entry = undefined;
+    const bundle = try chapulin.Anchors.init(&anchors, &buffer);
     const alpn = [_][]const u8{ alpn_names[0], alpn_names[1] };
     const ticket = try sampleTicket();
     const age_ms: u64 = (1 << 32) + 1234;
@@ -137,7 +137,7 @@ test "the Client values\' ch_cfg under TRUST=webpki: anchors, hostname, clock, p
     }));
     var want = std.mem.zeroes(c.ch_cfg);
     // The session borrows the caller's array, and copies no anchor (docs/decisions.md 324).
-    want.anchors = &room[0].anchor;
+    want.anchors = &buffer[0].anchor;
     want.anchor_count = 2;
     want.hostname = "s3.example.test";
     want.hostname_len = "s3.example.test".len;
@@ -155,16 +155,16 @@ test "the Client values\' ch_cfg under TRUST=webpki: anchors, hostname, clock, p
     try expectEqual(@as(u32, 7200), got.ticket.*.ticket.lifetime_s);
     try expectEqual(@as(u32, 9), got.ticket.*.ticket.epoch);
     // The array holds each anchor's C form, pointing at the caller's bytes.
-    try expectEqual(@as([*c]const u8, &anchor_name), room[0].anchor.name);
-    try expectEqual(anchor_name.len, room[0].anchor.name_len);
-    try expectEqual(@as([*c]const u8, &anchor_spki), room[0].anchor.spki);
-    try expectEqual(anchor_spki.len, room[0].anchor.spki_len);
-    try expectEqual(@as([*c]const u8, null), room[0].anchor.certificate);
-    try expectEqual(@as(usize, 0), room[0].anchor.certificate_len);
-    try expectEqual(@as([*c]const u8, &anchor_name), room[1].anchor.certificate);
-    try expectEqual(anchor_name.len, room[1].anchor.certificate_len);
-    try expectEqual(@as(u32, 0), room[0].anchor.flags);
-    try expectEqual(@as(u32, c.CH_ANCHOR_RFC5280), room[1].anchor.flags);
+    try expectEqual(@as([*c]const u8, &anchor_name), buffer[0].anchor.name);
+    try expectEqual(anchor_name.len, buffer[0].anchor.name_len);
+    try expectEqual(@as([*c]const u8, &anchor_spki), buffer[0].anchor.spki);
+    try expectEqual(anchor_spki.len, buffer[0].anchor.spki_len);
+    try expectEqual(@as([*c]const u8, null), buffer[0].anchor.certificate);
+    try expectEqual(@as(usize, 0), buffer[0].anchor.certificate_len);
+    try expectEqual(@as([*c]const u8, &anchor_name), buffer[1].anchor.certificate);
+    try expectEqual(anchor_name.len, buffer[1].anchor.certificate_len);
+    try expectEqual(@as(u32, 0), buffer[0].anchor.flags);
+    try expectEqual(@as(u32, c.CH_ANCHOR_RFC5280), buffer[1].anchor.flags);
     // get gives each anchor back as the caller gave it.
     try expectEqual(anchors[1].certificate.?.ptr, bundle.get(1).certificate.?.ptr);
     try expect(bundle.get(1).rfc5280 and !bundle.get(0).rfc5280);
@@ -178,10 +178,10 @@ test "the Client values\' ch_cfg under TRUST=webpki: a list over its cap is refu
     if (!has_client or !has_webpki) return error.SkipZigTest;
     const one: chapulin.TrustAnchor = .{ .name = &anchor_name, .spki = &anchor_spki };
     const two = [_]chapulin.TrustAnchor{ one, one };
-    var room: [1]chapulin.Anchors.Entry = undefined;
-    // The room caps the anchors: the last list it takes, and the first it refuses.
-    try expectError(error.Invalid, chapulin.Anchors.init(&two, &room));
-    const bundle = try chapulin.Anchors.init(two[0..1], &room);
+    var buffer: [1]chapulin.Anchors.Entry = undefined;
+    // The buffer caps the anchors: the last list it takes, and the first it refuses.
+    try expectError(error.Invalid, chapulin.Anchors.init(&two, &buffer));
+    const bundle = try chapulin.Anchors.init(two[0..1], &buffer);
     const web = struct {
         fn values(anchors: *const chapulin.Anchors, alpn: []const []const u8) chapulin.ClientOptions {
             return .{ .trust = .{ .web_pki = .{ .anchors = anchors, .server_name = "s3.example.test", .clock = clockAt(&no_seconds) } }, .alpn = alpn };
@@ -482,8 +482,8 @@ test "RAND=session: init refuses a value with no random, and a session draws fro
     // certificate arrives here.
     const placeholder = [_]u8{ 0x30, 0x00 };
     const anchors = [_]chapulin.TrustAnchor{.{ .name = &placeholder, .spki = &placeholder }};
-    var room: [1]chapulin.Anchors.Entry = undefined;
-    const bundle = try chapulin.Anchors.init(&anchors, &room);
+    var buffer: [1]chapulin.Anchors.Entry = undefined;
+    const bundle = try chapulin.Anchors.init(&anchors, &buffer);
     const seconds: u64 = 1789000000;
     var values: chapulin.ClientOptions = .{ .trust = .{ .web_pki = .{ .anchors = &bundle, .server_name = "dns.example", .clock = clockAt(&seconds) } } };
     // A host object's init refuses a value without CH_CPU_PROBED, so the
@@ -516,11 +516,11 @@ test "RAND=session: init refuses a value with no random, and a session draws fro
     session.close();
 }
 
-test "the PEM files: a refusal is error.Invalid, a room is the caller's, and a refused key is zero" {
+test "the PEM files: a refusal is error.Invalid, a buffer is the caller's, and a refused key is zero" {
     if (!has_server and !has_webpki) return error.SkipZigTest;
     const not_pem = "-----BEGIN CERTIFICATE-----\nnot base64!\n-----END CERTIFICATE-----\n";
     // One certificate's outer fields, a one-byte UTF8String subject and a
-    // NULL key: 27 bytes of DER, which both rooms below hold exactly.
+    // NULL key: 27 bytes of DER, which both buffers below hold exactly.
     const one = "-----BEGIN CERTIFICATE-----\nMBkwEgIBATAAMAAwADADDAFhMAIFADAAAwEA\n-----END CERTIFICATE-----\n";
     var der: [27]u8 = undefined;
     if (has_server) {
@@ -572,7 +572,7 @@ test "the PEM files: a refusal is error.Invalid, a room is the caller's, and a r
         // A bundle's root holds the web profile until the caller sets the flag.
         try expect(!anchors.get(0).rfc5280);
         try expectError(error.Invalid, chapulin.Anchors.from_pem(one, der[0..26], &entries));
-        // A bundle over the room is refused.
+        // A bundle over the buffer is refused.
         try expectError(error.Invalid, chapulin.Anchors.from_pem(one, &der, entries[0..0]));
     }
 }
@@ -650,15 +650,15 @@ test "JWS=on: tokens std.crypto signs verify, and base64url matches std.base64" 
     // The JWS Signing Input of a token: the base64url header, '.', and the base64url claims.
     const header = "{\"alg\":\"ES256\",\"typ\":\"JWT\"}";
     const claims = "{\"iss\":\"chapulin\",\"sub\":\"the Zig API\"}";
-    var input_room: [128]u8 = undefined;
-    const header_text = try jws.base64url_encode(&input_room, header);
+    var input_buffer: [128]u8 = undefined;
+    const header_text = try jws.base64url_encode(&input_buffer, header);
     try std.testing.expectEqual(jws.base64url_len(header.len), header_text.len);
-    input_room[header_text.len] = '.';
-    const claims_text = try jws.base64url_encode(input_room[header_text.len + 1 ..], claims);
-    const input = input_room[0 .. header_text.len + 1 + claims_text.len];
-    var want_room: [128]u8 = undefined;
-    try std.testing.expectEqualSlices(u8, url.Encoder.encode(&want_room, header), header_text);
-    try std.testing.expectEqualSlices(u8, url.Encoder.encode(&want_room, claims), claims_text);
+    input_buffer[header_text.len] = '.';
+    const claims_text = try jws.base64url_encode(input_buffer[header_text.len + 1 ..], claims);
+    const input = input_buffer[0 .. header_text.len + 1 + claims_text.len];
+    var want_buffer: [128]u8 = undefined;
+    try std.testing.expectEqualSlices(u8, url.Encoder.encode(&want_buffer, header), header_text);
+    try std.testing.expectEqualSlices(u8, url.Encoder.encode(&want_buffer, claims), claims_text);
 
     // ES256: std.crypto signs over SHA-256, and the signature is R then S.
     const Ecdsa = std.crypto.sign.ecdsa.EcdsaP256Sha256;
@@ -668,11 +668,11 @@ test "JWS=on: tokens std.crypto signs verify, and base64url matches std.base64" 
     try jws.verify(&.{ .cpu = .{}, .algorithm = .es256, .key = key[1..], .input = input, .signature = &sig });
 
     // The signature as a token carries it: base64url text, which decodes to the same bytes.
-    var sig_text_room: [jws_sig_text_len]u8 = undefined;
-    const sig_text = try jws.base64url_encode(&sig_text_room, &sig);
-    var sig_room: [64]u8 = undefined;
+    var sig_text_buffer: [jws_sig_text_len]u8 = undefined;
+    const sig_text = try jws.base64url_encode(&sig_text_buffer, &sig);
+    var sig_buffer: [64]u8 = undefined;
     try std.testing.expectEqual(@as(usize, 64), jws.base64url_decoded_len_max(sig_text.len));
-    const decoded = try jws.base64url_decode(&sig_room, sig_text);
+    const decoded = try jws.base64url_decode(&sig_buffer, sig_text);
     try std.testing.expectEqualSlices(u8, &sig, decoded);
     try jws.verify(&.{ .cpu = .{}, .algorithm = .es256, .key = key[1..], .input = input, .signature = decoded });
 
@@ -696,12 +696,12 @@ test "JWS=on: tokens std.crypto signs verify, and base64url matches std.base64" 
     ed_bad[0] ^= 1;
     try expectError(error.Auth, jws.verify(&.{ .cpu = .{}, .algorithm = .eddsa, .key = &ed_key, .input = input, .signature = &ed_bad }));
 
-    // The rooms: one byte short is refused, and text outside the alphabet is refused.
-    try expectError(error.Cap, jws.base64url_encode(sig_text_room[0 .. jws_sig_text_len - 1], &sig));
-    try expectError(error.Cap, jws.base64url_decode(sig_room[0..63], sig_text));
-    try expectError(error.Invalid, jws.base64url_decode(&sig_room, "Zg=="));
-    try expectError(error.Invalid, jws.base64url_decode(&sig_room, "+_8"));
-    try expectError(error.Invalid, jws.base64url_decode(&sig_room, "Zh"));
+    // The buffers: one byte short is refused, and text outside the alphabet is refused.
+    try expectError(error.Cap, jws.base64url_encode(sig_text_buffer[0 .. jws_sig_text_len - 1], &sig));
+    try expectError(error.Cap, jws.base64url_decode(sig_buffer[0..63], sig_text));
+    try expectError(error.Invalid, jws.base64url_decode(&sig_buffer, "Zg=="));
+    try expectError(error.Invalid, jws.base64url_decode(&sig_buffer, "+_8"));
+    try expectError(error.Invalid, jws.base64url_decode(&sig_buffer, "Zh"));
 }
 
 /// The base64url text of a 64-byte signature: 21 groups of 3 bytes, and 2 characters for the last
@@ -714,13 +714,13 @@ test "JWS=on ROLE=both: tokens jws.sign writes verify under std.crypto's keys" {
     const input = "eyJhbGciOiJFZERTQSJ9.c2lnbmVkIGJ5IHRoZSBaaWcgQVBJ";
     const noise = [_]u8{0x5c} ** c.CH_JWS_NOISE_LEN;
     const cpu: chapulin.Cpu = .{ .constant_time_multiply = true };
-    var room: [c.CH_JWS_SIG_LEN_MAX]u8 = undefined;
+    var buffer: [c.CH_JWS_SIG_LEN_MAX]u8 = undefined;
 
     // EdDSA: Ed25519 is deterministic, so the signature is std.crypto's own bytes.
     const Ed25519 = std.crypto.sign.Ed25519;
     const seed = [_]u8{0x61} ** Ed25519.KeyPair.seed_length;
     const ed = try Ed25519.KeyPair.generateDeterministic(seed);
-    const ed_sig = try jws.sign(&room, &.{ .cpu = cpu, .key = .{ .eddsa = &seed }, .noise = &noise, .input = input });
+    const ed_sig = try jws.sign(&buffer, &.{ .cpu = cpu, .key = .{ .eddsa = &seed }, .noise = &noise, .input = input });
     try std.testing.expectEqualSlices(u8, &(try ed.sign(input, null)).toBytes(), ed_sig);
     const ed_key = ed.public_key.toBytes();
     try jws.verify(&.{ .cpu = .{}, .algorithm = .eddsa, .key = &ed_key, .input = input, .signature = ed_sig });
@@ -730,14 +730,14 @@ test "JWS=on ROLE=both: tokens jws.sign writes verify under std.crypto's keys" {
     const Ecdsa = std.crypto.sign.ecdsa.EcdsaP256Sha256;
     const kp = try Ecdsa.KeyPair.generateDeterministic([_]u8{0x62} ** Ecdsa.KeyPair.seed_length);
     const scalar = kp.secret_key.toBytes();
-    const es_sig = try jws.sign(&room, &.{ .cpu = cpu, .key = .{ .es256 = &scalar }, .noise = &noise, .input = input });
+    const es_sig = try jws.sign(&buffer, &.{ .cpu = cpu, .key = .{ .es256 = &scalar }, .noise = &noise, .input = input });
     try std.testing.expectEqual(@as(usize, 64), es_sig.len);
     const point = kp.public_key.toUncompressedSec1();
     try jws.verify(&.{ .cpu = .{}, .algorithm = .es256, .key = point[1..], .input = input, .signature = es_sig });
 
-    // The refusals: EdDSA without the multiply bit, and a room one byte short.
-    try expectError(error.Invalid, jws.sign(&room, &.{ .cpu = .{}, .key = .{ .eddsa = &seed }, .noise = &noise, .input = input }));
-    try expectError(error.Cap, jws.sign(room[0..63], &.{ .cpu = cpu, .key = .{ .es256 = &scalar }, .noise = &noise, .input = input }));
+    // The refusals: EdDSA without the multiply bit, and a buffer one byte short.
+    try expectError(error.Invalid, jws.sign(&buffer, &.{ .cpu = .{}, .key = .{ .eddsa = &seed }, .noise = &noise, .input = input }));
+    try expectError(error.Cap, jws.sign(buffer[0..63], &.{ .cpu = cpu, .key = .{ .es256 = &scalar }, .noise = &noise, .input = input }));
 }
 
 test "SCRAM=on: the parts match std.crypto under the portable and the host's Cpu, and a SCRAM-SHA-256 proof checks" {
@@ -750,8 +750,8 @@ test "SCRAM=on: the parts match std.crypto under the portable and the host's Cpu
     var salted: [32]u8 = undefined;
     try expectError(error.Invalid, scram.pbkdf2_hmac_sha256(other, &salted, &.{ .password = "pencil", .salt = "a salt", .iteration_count = 1 }));
     const bare = [_]u8{ 0x30, 0x11, 0x30, 0x00, 0x30, 0x0a, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x03, 0x03, 0x01, 0x00 };
-    var binding_room: [scram.tls_server_end_point_len_max]u8 = undefined;
-    try expectError(error.Invalid, scram.tls_server_end_point(other, &binding_room, &bare));
+    var binding_buffer: [scram.tls_server_end_point_len_max]u8 = undefined;
+    try expectError(error.Invalid, scram.tls_server_end_point(other, &binding_buffer, &bare));
 }
 
 /// The parts of SCRAM-SHA-256 under cpu. SCRAM's H() and HMAC() are chapulin.hash's sha256 and
@@ -781,14 +781,14 @@ fn expectScram(cpu: chapulin.Cpu) !void {
     try hash.hmac(cpu, &signature, &.{ .algorithm = .sha256, .key = &stored_key, .message = message });
     var proof: [32]u8 = undefined;
     for (&proof, client_key, signature) |*p, k, s| p.* = k ^ s;
-    var proof_text_room: [44]u8 = undefined;
-    const proof_text = try scram.base64_encode(&proof_text_room, &proof);
+    var proof_text_buffer: [44]u8 = undefined;
+    const proof_text = try scram.base64_encode(&proof_text_buffer, &proof);
     try std.testing.expectEqual(scram.base64_len(proof.len), proof_text.len);
-    var std_text_room: [44]u8 = undefined;
-    try std.testing.expectEqualSlices(u8, std.base64.standard.Encoder.encode(&std_text_room, &proof), proof_text);
-    var received_room: [33]u8 = undefined;
+    var std_text_buffer: [44]u8 = undefined;
+    try std.testing.expectEqualSlices(u8, std.base64.standard.Encoder.encode(&std_text_buffer, &proof), proof_text);
+    var received_buffer: [33]u8 = undefined;
     try std.testing.expectEqual(@as(usize, 33), scram.base64_decoded_len_max(proof_text.len));
-    const received = try scram.base64_decode(&received_room, proof_text);
+    const received = try scram.base64_decode(&received_buffer, proof_text);
     var recovered: [32]u8 = undefined;
     for (&recovered, received, signature) |*r, p, s| r.* = p ^ s;
     var recovered_hash: [32]u8 = undefined;
@@ -800,22 +800,22 @@ fn expectScram(cpu: chapulin.Cpu) !void {
     try std.testing.expect(!scram.timing_safe_eql(recovered_hash[0..31], &stored_key));
     try std.testing.expect(scram.timing_safe_eql("", ""));
 
-    // The rooms and the text the decoder refuses.
-    try expectError(error.Cap, scram.base64_encode(proof_text_room[0..43], &proof));
-    try expectError(error.Cap, scram.base64_decode(received_room[0..31], proof_text));
-    try expectError(error.Invalid, scram.base64_decode(&received_room, "Zg"));
-    try expectError(error.Invalid, scram.base64_decode(&received_room, "Zh=="));
-    try expectError(error.Invalid, scram.base64_decode(&received_room, "-_8="));
+    // The buffers and the text the decoder refuses.
+    try expectError(error.Cap, scram.base64_encode(proof_text_buffer[0..43], &proof));
+    try expectError(error.Cap, scram.base64_decode(received_buffer[0..31], proof_text));
+    try expectError(error.Invalid, scram.base64_decode(&received_buffer, "Zg"));
+    try expectError(error.Invalid, scram.base64_decode(&received_buffer, "Zh=="));
+    try expectError(error.Invalid, scram.base64_decode(&received_buffer, "-_8="));
 
     // tls-server-end-point: the least bytes the call reads as a certificate, an empty
     // TBSCertificate, ecdsa-with-SHA384 and an empty signature. The value is their SHA-384.
     const bare = [_]u8{ 0x30, 0x11, 0x30, 0x00, 0x30, 0x0a, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x03, 0x03, 0x01, 0x00 };
-    var binding_room: [scram.tls_server_end_point_len_max]u8 = undefined;
-    const binding = try scram.tls_server_end_point(cpu, &binding_room, &bare);
+    var binding_buffer: [scram.tls_server_end_point_len_max]u8 = undefined;
+    const binding = try scram.tls_server_end_point(cpu, &binding_buffer, &bare);
     var binding_want: [48]u8 = undefined;
     std.crypto.hash.sha2.Sha384.hash(&bare, &binding_want, .{});
     try std.testing.expectEqualSlices(u8, &binding_want, binding);
-    try expectError(error.Invalid, scram.tls_server_end_point(cpu, &binding_room, bare[0..18]));
+    try expectError(error.Invalid, scram.tls_server_end_point(cpu, &binding_buffer, bare[0..18]));
 }
 
 /// What the CPU that builds this test has of the hash instructions and kernels, as a Cpu value: the
@@ -974,7 +974,7 @@ test "CERTIFICATE_REQUEST=on: a new key's file reads back, and its request holds
         try std.testing.expectEqualSlices(u8, &key.private_key, &read.private_key);
 
         var der: [256 + 24 + 8]u8 = undefined;
-        try expectEqual(der.len, certificate_request.room(24, 2));
+        try expectEqual(der.len, certificate_request.request_len_max(24, 2));
         const request = try certificate_request.write(cpu, &der, &.{ .private_key = &key.private_key, .noise = &noise, .names = &names });
         // SEQUENCE { info, the algorithm of 12 bytes, BIT STRING { 0, signature } }, whose lengths
         // take one byte after 0x81 for the first two.
@@ -1050,17 +1050,17 @@ test "X509_FIELDS=on: a certificate's fields, its subject, its extension and its
     const fields = try x509.Fields.read(&der);
     try expectEqual(@as(u8, 3), fields.version);
     try expectBytes(u8, &.{0x07}, fields.serial);
-    var room: [4]u8 = undefined;
-    const serial = try x509.Integer.read(fields.serial, &room);
+    var buffer: [4]u8 = undefined;
+    const serial = try x509.Integer.read(fields.serial, &buffer);
     try expect(!serial.negative);
     try expectBytes(u8, &.{0x07}, serial.abs);
     // 255 behind its byte of 0, and -129, whose negation has a leading byte of 0.
-    try expectBytes(u8, &.{0xff}, (try x509.Integer.read(&.{ 0x00, 0xff }, &room)).abs);
-    const below_zero = try x509.Integer.read(&.{ 0xff, 0x7f }, &room);
+    try expectBytes(u8, &.{0xff}, (try x509.Integer.read(&.{ 0x00, 0xff }, &buffer)).abs);
+    const below_zero = try x509.Integer.read(&.{ 0xff, 0x7f }, &buffer);
     try expect(below_zero.negative);
     try expectBytes(u8, &.{0x81}, below_zero.abs);
-    try expectError(error.Proto, x509.Integer.read(&.{ 0x00, 0x7f }, &room));
-    try expectError(error.Cap, x509.Integer.read(&.{ 0x01, 0x00 }, room[0..1]));
+    try expectError(error.Proto, x509.Integer.read(&.{ 0x00, 0x7f }, &buffer));
+    try expectError(error.Cap, x509.Integer.read(&.{ 0x01, 0x00 }, buffer[0..1]));
     try expectBytes(u8, &tbs, fields.tbs);
     try expectBytes(u8, &subject, fields.subject);
     try expectBytes(u8, "260101000000Z", fields.not_before);
@@ -1078,7 +1078,7 @@ test "X509_FIELDS=on: a certificate's fields, its subject, its extension and its
     try expectEqual(@as(u8, 56), generalized.second);
     try expectError(error.Proto, x509.Time.read("260230000000Z"));
     try expectBytes(u8, &.{0x2a}, fields.signature_algorithm);
-    // The algorithm's arcs, 1.2; the attribute type's, 2.5.4.3; a room one arc short; and a
+    // The algorithm's arcs, 1.2; the attribute type's, 2.5.4.3; a buffer one arc short; and a
     // subidentifier cut at the content's end.
     var arcs: [4]u64 = undefined;
     try expectBytes(u64, &.{ 1, 2 }, try x509.Arcs.read(fields.signature_algorithm, &arcs));
@@ -1222,7 +1222,7 @@ test "every declaration this object has compiles" {
     if (@hasDecl(c, "ch_keylog")) compile(chapulin, &.{"hook_context"});
     if (@hasDecl(c, "ch_dnssec_verify")) compile(chapulin.dnssec, &.{ "Algorithm", "DigestType", "Hash", "verify" });
     if (@hasDecl(c, "ch_x509_fields_read")) compile(chapulin.x509, &.{ "Fields", "PublicKey", "Name", "Attributes", "Attribute", "Extensions", "Extension", "GeneralNames", "GeneralName", "GeneralNameTag", "Objects", "BasicConstraints", "KeyUsage", "SubjectKeyIdentifier", "AuthorityKeyIdentifier", "Integer", "Characters", "Time", "Arcs" });
-    if (@hasDecl(c, "ch_certificate_request_write")) compile(chapulin.certificate_request, &.{ "key_random_len", "key_pem_len", "noise_len", "names_max", "name_len_max", "serial_len", "authority_len_max", "generate_key", "key_to_pem", "room", "WriteOptions", "write", "certificate_len_max", "CertificateOrder", "sign_certificate" });
+    if (@hasDecl(c, "ch_certificate_request_write")) compile(chapulin.certificate_request, &.{ "key_random_len", "key_pem_len", "noise_len", "names_max", "name_len_max", "serial_len", "authority_len_max", "generate_key", "key_to_pem", "buffer", "WriteOptions", "write", "certificate_len_max", "CertificateOrder", "sign_certificate" });
     if (@hasDecl(c, "ch_xchacha20_poly1305_seal")) {
         compile(chapulin.xchacha20, &.{ "key_len", "nonce_len", "tag_len", "SealOptions", "seal", "OpenOptions", "open" });
         compile(chapulin.chacha20_poly1305, &.{ "key_len", "nonce_len", "tag_len", "SealOptions", "seal", "OpenOptions", "open" });

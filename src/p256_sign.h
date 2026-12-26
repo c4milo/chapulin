@@ -108,7 +108,7 @@
 int p256_sign_key_ok(const uint8_t priv[P256_PRIV_LEN]);
 
 // Signs msg_hash, the 32-byte SHA-256 of the content RFC 9846 §4.5.2
-// defines, and writes the DER ECDSA-Sig-Value to sig. cap is the room
+// defines, and writes the DER ECDSA-Sig-Value to sig. cap is the buffer
 // sig has, and sig_len takes the number of bytes written. Returns 1 on
 // success and 0 when p256_sign_key_ok refuses the key, when cap is
 // below the length the signature needs, or when the nonce generator

@@ -3,7 +3,7 @@
 // client_mldsa87 slot, whole handshakes where the mock asks for a
 // certificate and verifies the client's ML-DSA-87 CertificateVerify, the
 // answer to a request that names no scheme of the slot, a key the signer
-// refuses, the room the CertificateVerify takes, and the content it signs.
+// refuses, the buffer the CertificateVerify takes, and the content it signs.
 // Include it after test/cnsa2_mldsa_cases.h. Not a standalone translation
 // unit.
 #ifndef CH_CNSA2_MLDSA_CLIENT_CASES_H
@@ -160,9 +160,9 @@ static void test_mldsa_client_bad_key(void) {
     CHECK(s.m.client_cv_scheme == 0 && !s.m.client_finished_ok);
 }
 
-// hca_write_certificate_verify takes a room of 8 bytes and the 4627-byte
+// hca_write_certificate_verify takes a buffer of 8 bytes and the 4627-byte
 // signature, and refuses one byte less with CH_ECAP: it writes zero to
-// each byte of that room and to no byte after it. The signature covers
+// each byte of that buffer and to no byte after it. The signature covers
 // hsa_client_signed_content's bytes: 64 spaces, the client's context
 // string with its NUL, and the hash.
 static void test_mldsa_client_certificate_verify(void) {
@@ -177,15 +177,15 @@ static void test_mldsa_client_certificate_verify(void) {
     size_t out_len = 1;
     uint8_t alert = 0;
     memset(out, 0xa5, sizeof out);
-    const size_t short_room = 8 + MLDSA87_SIG_LEN - 1;
-    CHECK(hca_write_certificate_verify(&cfg, SIGALG_MLDSA87, hash, sizeof hash, out, short_room,
+    const size_t short_cap = 8 + MLDSA87_SIG_LEN - 1;
+    CHECK(hca_write_certificate_verify(&cfg, SIGALG_MLDSA87, hash, sizeof hash, out, short_cap,
                                        &out_len, &alert) == CH_ECAP);
     CHECK(out_len == 0 && alert == ALERT_INTERNAL_ERROR);
     size_t nonzero = 0;
-    for (size_t i = 0; i < short_room; i++) {
+    for (size_t i = 0; i < short_cap; i++) {
         nonzero += out[i] != 0;
     }
-    CHECK(nonzero == 0 && out[short_room] == 0xa5);
+    CHECK(nonzero == 0 && out[short_cap] == 0xa5);
     CHECK(hca_write_certificate_verify(&cfg, SIGALG_MLDSA87, hash, sizeof hash, out,
                                        8 + MLDSA87_SIG_LEN, &out_len, &alert) == CH_OK);
     CHECK(out_len == 8 + MLDSA87_SIG_LEN && out[0] == HS_CERTIFICATE_VERIFY);

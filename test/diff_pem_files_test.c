@@ -17,7 +17,7 @@
 // one rule at a time and at random. A break changes a byte, cuts the
 // text, inserts a byte, or puts text or a second block around a block. Each limit of the three
 // calls runs at its last admitted value and one past it. The limits are
-// the caller's DER room and entries for a chain and a bundle, a chain's
+// the caller's DER buffer and entries for a chain and a bundle, a chain's
 // 255 certificates, and the key file's text cap. The key rows draw a
 // scalar, take its point from p256_ecdh_keygen, and put that point in a
 // leaf that the spec's own P-256 reads. So an accepted key is the spec's
@@ -50,18 +50,18 @@ noreturn void ch_assert_fail(const char *cond, const char *file, int line) {
 // The largest text a row builds: a chain of thirteen certificates of up
 // to 6,200 bytes each. A mutation may double it, up to this size.
 #define TEXT_MAX (160 * 1024)
-// The largest DER room a row gives, which every text above fits.
-#define ROOM_MAX (64 * 1024)
-// Room for the largest request: the largest text, as hex, and the words
+// The largest DER buffer a row gives, which every text above fits.
+#define BUFFER_MAX (64 * 1024)
+// Space for the largest request: the largest text, as hex, and the words
 // before it.
 #define CMD_MAX (2 * TEXT_MAX + 128)
 static char cmd[CMD_MAX];
-// Room for the largest reply this file builds: the DER of a full room as
+// Space for the largest reply this file builds: the DER of a full buffer as
 // hex, and the separators.
-#define WANT_MAX (2 * ROOM_MAX + 2048)
+#define WANT_MAX (2 * BUFFER_MAX + 2048)
 static char want[WANT_MAX];
 static uint8_t text[TEXT_MAX];
-static uint8_t room[ROOM_MAX];
+static uint8_t buffer[BUFFER_MAX];
 // Rows whose answer is an acceptance, so a run that only ever refused
 // shows as such.
 static long accepted;
@@ -110,16 +110,16 @@ static const char *const label_names[PEM_LABEL_COUNT] = {
 static const char *const label_texts[PEM_LABEL_COUNT] = {
     "CERTIFICATE", "PRIVATE KEY", "EC PRIVATE KEY", "EC PARAMETERS", "X509 CRL"};
 
-// One pemone row: pem_decode_one under a text cap and a room of der_max.
+// One pemone row: pem_decode_one under a text cap and a buffer of der_max.
 static void row_one(uint8_t label, const uint8_t *pem, size_t n, size_t text_max, size_t der_max) {
     int ok = 0;
     wbuf w;
-    wb_init(&w, room, der_max);
+    wb_init(&w, buffer, der_max);
     if (n <= text_max) {
         ok = pem_decode_one(pem, n, label, &w);
     }
     if (ok) {
-        const uint8_t *parts[1] = {room};
+        const uint8_t *parts[1] = {buffer};
         size_t lens[1] = {w.len};
         reply_list(parts, lens, 1);
     } else {
@@ -182,9 +182,9 @@ static void diff_one(void) {
         row_one(label, text, n, n, der_len);
         row_one(label, text, n, n - 1, der_len);
         row_one(label, text, n, n, der_len - 1);
-        row_one(label, text, n, sizeof text, sizeof room);
+        row_one(label, text, n, sizeof text, sizeof buffer);
         n = mutate(text, n, sizeof text);
-        row_one(label, text, n, sizeof text, sizeof room);
+        row_one(label, text, n, sizeof text, sizeof buffer);
     }
 }
 
@@ -222,13 +222,13 @@ static const char *const gaps[] = {
     "-----BEGIN\tCERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"};
 
 // One pemcerts row over the text at p. It calls pem_blocks_next until the
-// text ends or a rule breaks, into a room of room_max bytes. It refuses a
+// text ends or a rule breaks, into a buffer of buffer_max bytes. It refuses a
 // run of no block, as both of its callers refuse it.
-static void row_certs(size_t room_max, const uint8_t *p, size_t n) {
+static void row_certs(size_t buffer_max, const uint8_t *p, size_t n) {
     static const uint8_t *parts[TEXT_MAX / 32];
     static size_t lens[TEXT_MAX / 32];
     wbuf w;
-    wb_init(&w, room, room_max);
+    wb_init(&w, buffer, buffer_max);
     pem_blocks blocks;
     pem_blocks_init(&blocks, p, n);
     size_t count = 0;
@@ -252,15 +252,15 @@ static void row_certs(size_t room_max, const uint8_t *p, size_t n) {
         (void)snprintf(want, sizeof want, "ERR pemcerts reject");
     }
     char head[96];
-    (void)snprintf(head, sizeof head, "pemcerts %zu", room_max);
+    (void)snprintf(head, sizeof head, "pemcerts %zu", buffer_max);
     request(head, p, n);
     compare();
 }
 
-// A room for a row: one every text here fits, or a small one a few blocks
+// A buffer for a row: one every text here fits, or a small one a few blocks
 // of random DER fill.
-static size_t draw_room(void) {
-    return rng_below(2) == 0 ? ROOM_MAX : 1 + rng_below(600);
+static size_t draw_cap(void) {
+    return rng_below(2) == 0 ? BUFFER_MAX : 1 + rng_below(600);
 }
 
 // The largest DER blocks_text writes in one block.
@@ -305,13 +305,13 @@ static void diff_certs(void) {
     for (int i = 0; i < 400; i++) {
         size_t count = rng_below(14);
         size_t n = blocks_text(count, 200);
-        size_t room_max = draw_room();
-        row_certs(room_max, text, n);
+        size_t buffer_max = draw_cap();
+        row_certs(buffer_max, text, n);
         n = mutate(text, n, sizeof text);
-        row_certs(room_max, text, n);
+        row_certs(buffer_max, text, n);
     }
-    // A block of 4,096 bytes of DER in a room of that size and in one byte
-    // less. Two blocks that fill a room of 600 bytes, and one byte less.
+    // A block of 4,096 bytes of DER in a buffer of that size and in one byte
+    // less. Two blocks that fill a buffer of 600 bytes, and one byte less.
     static uint8_t der[BLOCK_DER_MOST];
     rng_fill(der, sizeof der);
     for (size_t short_by = 0; short_by < 2; short_by++) {

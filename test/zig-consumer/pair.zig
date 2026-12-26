@@ -48,10 +48,10 @@ fn readSeconds(clock_io: ?*anyopaque) callconv(.c) u64 {
 fn clientValues(comptime api: type) api.ClientOptions {
     const anchors = struct {
         const list = [_]api.TrustAnchor{.{ .name = &anchor_name, .spki = &anchor_spki }};
-        var room: [1]api.Anchors.Entry = undefined;
+        var buffer: [1]api.Anchors.Entry = undefined;
         var value: api.Anchors = .{};
     };
-    anchors.value = api.Anchors.init(&anchors.list, &anchors.room) catch unreachable;
+    anchors.value = api.Anchors.init(&anchors.list, &anchors.buffer) catch unreachable;
     var values: api.ClientOptions = .{ .trust = .{ .web_pki = .{
         .anchors = &anchors.value,
         .server_name = hostname,

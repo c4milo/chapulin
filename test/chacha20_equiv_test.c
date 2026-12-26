@@ -143,7 +143,7 @@ typedef struct {
 static _Alignas(32) uint8_t input_buffer[ALIGN_MAX + LARGE_LENGTH];
 static uint8_t want[LARGE_LENGTH];
 // The vector path's buffer, and a copy of it made before the call: a
-// guard, the offset, the output, room for the input when it sits past the
+// guard, the offset, the output, space for the input when it sits past the
 // output, and a guard.
 #define WORK_BYTES (GUARD + ALIGN_MAX + SHIFT_MAX + LARGE_LENGTH + GUARD)
 static _Alignas(32) uint8_t work[WORK_BYTES];

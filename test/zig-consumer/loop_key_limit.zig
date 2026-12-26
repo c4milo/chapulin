@@ -10,7 +10,7 @@
 //! API alone. Under each AES-GCM suite:
 //!
 //! - writable_len counts no KeyUpdate record, because seal writes it into
-//!   side, and seal_room counts it where a write needs one
+//!   side, and seal_len_max counts it where a write needs one
 //!   (docs/decisions.md 253);
 //! - a seal of the one data record the key has left writes no KeyUpdate;
 //! - the next seal, of two records, refuses whole a buffer one byte less
@@ -18,7 +18,7 @@
 //!   sequence number, into side and both records under the next key;
 //! - read reads the KeyUpdate record as a record of no plaintext, then the
 //!   two records, and sends nothing into reply: this KeyUpdate's
-//!   request_update is 0, so the reader owes none;
+//!   request_update is 0, so the reader needs none;
 //! - neither side reports an alert;
 //! - the next seal writes no KeyUpdate, and the reader reads it under the
 //!   key the KeyUpdate moved it to.
@@ -50,7 +50,7 @@ const overhead: usize = c.REC_OVERHEAD;
 /// One write of two records: a whole record, then 100 bytes.
 var data: [per_record + 100]u8 = undefined;
 var got: [data.len]u8 = undefined;
-/// Room for everything one read may send: the alert of a read that fails.
+/// Space for everything one read may send: the alert of a read that fails.
 var reply: [tcp.alert_record_len]u8 = undefined;
 
 /// Each server selects the one suite its list names.
@@ -93,9 +93,9 @@ fn crossCeiling(writer: anytype, reader: anytype, wire: *loop.Pipe) !void {
     const whole = per_record + overhead;
     const key_update = tcp.key_update_record_len;
     try check(writer.writable_len(whole) == per_record and writer.writable_len(2 * whole) == 2 * per_record, "writable_len counted a KeyUpdate record");
-    // seal_room: one record goes out under this key, and a second needs the
+    // seal_len_max: one record goes out under this key, and a second needs the
     // KeyUpdate first.
-    try check(writer.seal_room(whole) == per_record and writer.seal_room(2 * whole + key_update) == 2 * per_record and writer.seal_room(2 * whole + key_update - 1) == 2 * per_record - 1, "seal_room does not count the KeyUpdate a write of two records needs");
+    try check(writer.seal_len_max(whole) == per_record and writer.seal_len_max(2 * whole + key_update) == 2 * per_record and writer.seal_len_max(2 * whole + key_update - 1) == 2 * per_record - 1, "seal_len_max does not count the KeyUpdate a write of two records needs");
 
     // The key has one data record left, so a seal of one record writes no
     // KeyUpdate.
@@ -110,7 +110,7 @@ fn crossCeiling(writer: anytype, reader: anytype, wire: *loop.Pipe) !void {
     const rest = data.len - per_record;
     const sealed = data.len + 2 * overhead;
     try check(writer.writable_len(sealed) == data.len and writer.writable_len(sealed - 1) == data.len - 1, "writable_len does not match the seal across the ceiling");
-    try check(writer.seal_room(key_update + sealed) == data.len and writer.seal_room(key_update + sealed - 1) == data.len - 1, "seal_room does not count the KeyUpdate of the seal across the ceiling");
+    try check(writer.seal_len_max(key_update + sealed) == data.len and writer.seal_len_max(key_update + sealed - 1) == data.len - 1, "seal_len_max does not count the KeyUpdate of the seal across the ceiling");
     try check(loop.seal_in(writer, wire, &data, sealed - 1) == error.Cap, "a seal across the ceiling into one byte less than its records was not refused");
     try check(wire.pending().len == 0 and fixture.tcpPriv(&writer.tcp).t.wr.seq == ceiling - 1, "a refused seal sealed a record");
     const written = try loop.seal_in(writer, wire, &data, sealed);
@@ -120,7 +120,7 @@ fn crossCeiling(writer: anytype, reader: anytype, wire: *loop.Pipe) !void {
 
     // The next seal, under the next key, writes no KeyUpdate.
     const next = "under the next key";
-    try check(writer.writable_len(next.len + overhead) == next.len and writer.seal_room(next.len + overhead) == next.len, "writable_len or seal_room counted a KeyUpdate record under the next key");
+    try check(writer.writable_len(next.len + overhead) == next.len and writer.seal_len_max(next.len + overhead) == next.len, "writable_len or seal_len_max counted a KeyUpdate record under the next key");
     const sent = try loop.seal_to(writer, wire, next);
     try check(sent == next.len + overhead, "the seal after the ceiling wrote more than one record");
     try readRecords(reader, wire, &.{.{ sent, next.len }}, next);

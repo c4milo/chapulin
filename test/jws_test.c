@@ -42,9 +42,9 @@ static void expect(int got, int want, const char *what) {
 
 #define VECTOR_COUNT (sizeof jws_vectors / sizeof jws_vectors[0])
 
-// The room for a token's parts: the longest token here holds a 513-byte
+// The buffer for a token's parts: the longest token here holds a 513-byte
 // signature.
-#define ROOM 1024
+#define BUFFER_CAP 1024
 
 static int verify(const jws_vector *v) {
     return ch_jws_verify(jws_cpu, v->algorithm, v->key, v->key_len, (const uint8_t *)v->token,
@@ -70,7 +70,7 @@ static void token(const jws_vector *v) {
     {
         const uint8_t *text = (const uint8_t *)v->token + v->input_len + 1;
         size_t text_len = v->token_len - v->input_len - 1;
-        uint8_t sig[ROOM];
+        uint8_t sig[BUFFER_CAP];
         size_t sig_len = 0;
         expect(v->token[v->input_len], '.', "the signature part follows a '.'");
         expect(ch_base64url_decode(text, text_len, sig, sizeof sig, &sig_len), CH_OK,
@@ -88,7 +88,7 @@ static void token(const jws_vector *v) {
         expect(ch_jws_verify(jws_cpu, v->algorithm, v->key, v->key_len, (const uint8_t *)v->token,
                              v->input_len, sig, sig_len),
                CH_EAUTH, "a changed signature fails");
-        uint8_t input[ROOM];
+        uint8_t input[BUFFER_CAP];
         memcpy(input, v->token, v->input_len);
         input[v->input_len / 2] ^= 0x01;
         expect(ch_jws_verify(jws_cpu, v->algorithm, v->key, v->key_len, input, v->input_len, v->sig,
@@ -123,7 +123,7 @@ static void signature_lengths(void) {
         if (!v->in_bounds) {
             continue;
         }
-        uint8_t sig[ROOM] = {0};
+        uint8_t sig[BUFFER_CAP] = {0};
         memcpy(sig, v->sig, v->sig_len);
         expect(ch_jws_verify(jws_cpu, v->algorithm, v->key, v->key_len, (const uint8_t *)v->token,
                              v->input_len, sig, v->sig_len - 1),
@@ -223,7 +223,7 @@ static int verify_under(const uint8_t *key, size_t key_len) {
 // answer is then CH_EAUTH: the call read the key and ran the check.
 static void refused_rsa_keys(void) {
     const jws_vector *v = first_of(CH_JWS_RS256);
-    uint8_t key[ROOM];
+    uint8_t key[BUFFER_CAP];
     static const uint8_t even[] = {0x02};
     static const uint8_t one[] = {0x01};
     static const uint8_t leading_zero[] = {0x00, 0x03};
@@ -306,32 +306,32 @@ static void base64url_vectors(void) {
                                    &got),
                CH_OK, "a vector decodes");
         expect(got == n && memcmp(bytes, pairs[i].bytes, n) == 0, 1, "the bytes are the vector's");
-        // The exact room holds the value, and a room one byte short does
+        // The exact buffer holds the value, and a buffer one byte short does
         // not. The call writes nothing past what it reports.
         memset(text, 0x5a, sizeof text);
         expect(ch_base64url_encode((const uint8_t *)pairs[i].bytes, n, text, text_len, &got), CH_OK,
-               "the exact room holds the text");
+               "the exact buffer holds the text");
         expect(text[text_len], 0x5a, "the encoder writes no byte past the text");
         memset(bytes, 0x5a, sizeof bytes);
         expect(ch_base64url_decode((const uint8_t *)pairs[i].text, text_len, bytes, n, &got), CH_OK,
-               "the exact room holds the bytes");
+               "the exact buffer holds the bytes");
         expect(bytes[n], 0x5a, "the decoder writes no byte past the bytes");
         if (n != 0) {
             memset(text, 0x5a, sizeof text);
             expect(
                 ch_base64url_encode((const uint8_t *)pairs[i].bytes, n, text, text_len - 1, &got),
-                CH_ECAP, "a text room one byte short is refused");
+                CH_ECAP, "a text buffer one byte short is refused");
             expect(text[0], 0x5a, "a refused encode writes nothing");
             memset(bytes, 0x5a, sizeof bytes);
             got = 99;
             expect(
                 ch_base64url_decode((const uint8_t *)pairs[i].text, text_len, bytes, n - 1, &got),
-                CH_ECAP, "a byte room one byte short is refused");
+                CH_ECAP, "a byte buffer one byte short is refused");
             expect(bytes[0] == 0x5a && got == 0, 1, "a refused decode writes nothing");
         }
     }
     // The encoder's bound on its input: one byte past it is refused
-    // before a byte is read, whatever the room. At the bound a room one
+    // before a byte is read, whatever the buffer. At the bound a buffer one
     // character short is refused the same way. The pointers are NULL, so
     // a call that read or wrote would fault.
     size_t got = 99;
@@ -339,7 +339,7 @@ static void base64url_vectors(void) {
            "an input one byte over the bound is refused");
     expect(ch_base64url_encode(NULL, CH_BASE64URL_IN_LEN_MAX, NULL,
                                CH_BASE64URL_LEN(CH_BASE64URL_IN_LEN_MAX) - 1, &got),
-           CH_ECAP, "an input at the bound is refused by a room one character short");
+           CH_ECAP, "an input at the bound is refused by a buffer one character short");
     expect((int)got, 99, "a refused encode reports no length");
     expect(ch_base64url_encode(NULL, 0, NULL, 0, &got), CH_OK, "no bytes encode to no text");
     expect((int)got, 0, "and the length is 0");

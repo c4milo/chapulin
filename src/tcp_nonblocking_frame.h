@@ -1,5 +1,5 @@
 // What both tcp-nonblocking drivers do identically: refuse a configuration,
-// take one inbound record, and die with the alert record the death owes.
+// take one inbound record, and die with the alert record the death requires.
 //
 // tcp_nonblocking.c drives the client and srv_tcp_nonblocking.c the
 // server, and neither owns these. The framing is the same because a
@@ -43,7 +43,7 @@ void tcp_nonblocking_wipe(ch_tcp_priv *r);
 // the driver's.
 //
 // Returns the record's length: CH_ALERT_RECORD_LEN sealed, REC_HDR + 2 in
-// the clear, and 0 when no alert is owed, which is the case after the
+// the clear, and 0 when no alert is pending, which is the case after the
 // peer's fatal alert (RFC 9846 §6.2). The caller emits the record the way
 // its driver emits every other one: the client stages it for
 // ch_tcp_out, and the server pushes it through cfg.srv.on_record_out.

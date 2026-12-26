@@ -23,7 +23,7 @@
 #include "tcp_nonblocking_close_tests.h"
 #include "test_write.h"
 
-// Everything the client owes, taken out of its staging array.
+// Everything the client has to send, taken out of its staging array.
 static size_t take_client_bytes(ch_tcp_priv *client, uint8_t *wire) {
     size_t total = 0;
     size_t n = 0;
@@ -43,11 +43,11 @@ static size_t take_client_alert(ch_tcp_priv *client, uint8_t out[64], size_t ste
     size_t calls = 0;
     int rc = CH_OK;
     while (rc == CH_OK && calls < 64) {
-        size_t room = 64 - total < step ? 64 - total : step;
+        size_t space = 64 - total < step ? 64 - total : step;
         size_t n = 0;
-        rc = ch_tcp_out(tcp_public(client), out + total, room, &n);
+        rc = ch_tcp_out(tcp_public(client), out + total, space, &n);
         calls++;
-        CHECK(rc != CH_OK || (n > 0 && n <= room));
+        CHECK(rc != CH_OK || (n > 0 && n <= space));
         total += rc == CH_OK ? n : 0;
     }
     CHECK(rc == CH_EINVAL && calls == (total + step - 1) / step + 1);
@@ -243,7 +243,7 @@ static void test_server_key_update_ends_record(ch_tcp_priv *client, ch_tcp_priv 
     memcpy(secret, server->t.wr_secret, sizeof secret);
     int rc = server_reads_record(client, server, REC_HANDSHAKE, two_requested, 5);
     CHECK(rc == CH_TCP_AGAIN && ch_tcp_state(tcp_public(server)) == CH_ST_CONNECTED);
-    CHECK(server_sends == 0 && server->t.key_update_owed == 1);
+    CHECK(server_sends == 0 && server->t.key_update_pending == 1);
     (void)check_answer_then_data(server, &reader, secret, 0);
 
     reader = start_held_server(client, server, ccfg, scfg);
@@ -268,7 +268,7 @@ static void server_reads_requests(ch_tcp_priv *client, ch_tcp_priv *server, size
 
 // The run limit across reads, the shape colibri's server reads in
 // (docs/decisions.md 138). Two full runs of requests, each ended by a data
-// record of one byte, send nothing and owe one answer, which the next
+// record of one byte, send nothing and require one answer, which the next
 // write sends. Then a third full run, and a write that sends the answer.
 // The server's own KeyUpdate ends no run, so one more KeyUpdate from the
 // client fails the session with CH_KEY_UPDATE_LIMIT and an

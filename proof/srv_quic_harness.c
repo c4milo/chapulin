@@ -136,7 +136,7 @@ void ct_wipe(void *p, size_t n) {
 #include "quic_fail.c"
 #include "srv_quic.c"
 
-// cfg.on_level_ready: the bit is set before the caller hears of a level.
+// cfg.on_level_ready: the bit is set before the caller learns of a level.
 static int app_read_announced;
 static void level_ready(void *io, uint8_t level, uint8_t direction) {
     (void)io;
@@ -145,7 +145,7 @@ static void level_ready(void *io, uint8_t level, uint8_t direction) {
     __CPROVER_assert(direction == CH_KEY_READ || direction == CH_KEY_WRITE,
                      "ready: one direction per call");
     __CPROVER_assert((q.levels_ready & CH_QUIC_LEVEL_BIT(level, direction)) != 0,
-                     "ready: the bit is set before the caller hears about it");
+                     "ready: the bit is set before the caller learns about it");
     if (level == CH_LEVEL_APPLICATION && direction == CH_KEY_READ) {
         __CPROVER_assert(q.t.state == CH_ST_CONNECTED,
                          "ready: 1-RTT read once the client Finished verified");

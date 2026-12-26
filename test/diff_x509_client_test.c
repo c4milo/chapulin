@@ -89,7 +89,7 @@ static uint8_t pool_pin[POOL_COUNT][SHA256_LEN];
 // The most entries a row frames, and the most bytes a break adds.
 #define ENTRIES_MAX 3
 #define BREAK_EXTRA 8
-// Room for the longest list: three certificates of 1,537 bytes, each
+// Space for the longest list: three certificates of 1,537 bytes, each
 // behind 5 bytes of framing, and a break's bytes.
 #define LIST_MAX 5120
 static uint8_t list[LIST_MAX];
@@ -107,11 +107,11 @@ static size_t list_chain;
 static uint8_t pins[PINS_MAX * SHA256_LEN];
 static size_t pin_count;
 
-// Room for the longest request: the list and the pins as hex, a CA key
+// Space for the longest request: the list and the pins as hex, a CA key
 // of 384 bytes as hex, and the words between them.
 #define CMD_MAX (2 * LIST_MAX + 2 * PINS_MAX * SHA256_LEN + 2 * X509_CLIENT_KEY_MAX + 128)
 static char cmd[CMD_MAX];
-// Room for the longest reply: a SubjectPublicKeyInfo, a key and a hash as
+// Space for the longest reply: a SubjectPublicKeyInfo, a key and a hash as
 // hex, and the words between them.
 #define REPLY_MAX (2 * SPKI_MAX + 2 * X509_CLIENT_KEY_MAX + 2 * SHA256_LEN + 128)
 static char want[REPLY_MAX];

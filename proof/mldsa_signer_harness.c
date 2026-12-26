@@ -41,14 +41,14 @@ int nondet_int(void);
 
 #include "mldsa_signer.c"
 
-static uint8_t key_room[MLDSA87_SK_LEN];
-static uint8_t pk_room[MLDSA87_PK_LEN];
+static uint8_t key_buffer[MLDSA87_SK_LEN];
+static uint8_t pk_buffer[MLDSA87_PK_LEN];
 static uint8_t sig[MLDSA87_SIG_LEN];
 
 void ct_wipe(void *p, size_t n) {
     __CPROVER_assert(n == 0 || __CPROVER_w_ok(p, n), "ct_wipe: the bytes are writable");
-    if (__CPROVER_same_object(p, sig) || __CPROVER_same_object(p, key_room) ||
-        __CPROVER_same_object(p, pk_room)) {
+    if (__CPROVER_same_object(p, sig) || __CPROVER_same_object(p, key_buffer) ||
+        __CPROVER_same_object(p, pk_buffer)) {
         volatile uint8_t *v = (volatile uint8_t *)p;
         for (size_t i = 0; i < n; i++) {
             v[i] = 0;
@@ -172,11 +172,11 @@ void shake_squeeze(shake *s, uint8_t *out, size_t n) {
 static void prove_keygen(void) {
     uint8_t seed[MLDSA87_SEED_LEN];
     fill_nondet(seed, sizeof seed);
-    int ok = mldsa87_keygen(key_room, pk_room, seed);
+    int ok = mldsa87_keygen(key_buffer, pk_buffer, seed);
     size_t at = nondet_size_t();
     __CPROVER_assume(at < MLDSA87_PK_LEN);
     __CPROVER_assert(ok == 0 || ok == 1, "mldsa87_keygen: 0 or 1");
-    __CPROVER_assert(ok == 1 || (key_room[at] == 0 && pk_room[at] == 0),
+    __CPROVER_assert(ok == 1 || (key_buffer[at] == 0 && pk_buffer[at] == 0),
                      "mldsa87_keygen: a refusal leaves sk and pk zero");
 }
 

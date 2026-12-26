@@ -203,7 +203,7 @@ static void digits_of_words(uint64_t out[3], const uint32_t w[5]) {
 // four the groups take. Every group but the last multiplies each lane by
 // by_16 and by_8, r^16 and r^8 in every lane. The last multiplies lane l
 // by last_first, r^(16 - b_l), and last_second, r^(8 - b_l), the powers
-// its two blocks are owed, b_l as load_blocks gives it. Every vector a
+// its two blocks need, b_l as load_blocks gives it. Every vector a
 // power passes through is a member here, read and written in place.
 typedef struct {
     uint64_t r[3];

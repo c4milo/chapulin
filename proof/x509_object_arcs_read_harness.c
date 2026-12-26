@@ -38,7 +38,7 @@
 #ifndef CONTENT_MAX
 #define CONTENT_MAX 11
 #endif
-#define ARCS_ROOM (CONTENT_MAX + 1)
+#define ARCS_CAP (CONTENT_MAX + 1)
 #define ARM_NULL_OID 1
 #define ARM_NULL_ARCS 2
 #define ARM_NULL_COUNT 3
@@ -48,7 +48,7 @@
 #define DIGITS_64_BITS 10
 
 static uint8_t content[CONTENT_MAX];
-static uint64_t arcs[ARCS_ROOM];
+static uint64_t arcs[ARCS_CAP];
 
 // The harness's own reading of the len bytes at start: the value of each
 // whole subidentifier, which wraps where wide is set, their count, and
@@ -88,7 +88,7 @@ static void read_content(const uint8_t *start, size_t len, reading *out) {
 
 static int untouched_from(size_t from) {
     int same = 1;
-    for (size_t i = from; i < ARCS_ROOM; i++) {
+    for (size_t i = from; i < ARCS_CAP; i++) {
         same &= arcs[i] == ARC_SENTINEL;
     }
     return same;
@@ -118,7 +118,7 @@ int main(void) {
     if (arm == ARM_NULL_BYTES) {
         oid.bytes = NULL;
     }
-    for (size_t i = 0; i < ARCS_ROOM; i++) {
+    for (size_t i = 0; i < ARCS_CAP; i++) {
         arcs[i] = ARC_SENTINEL;
     }
     size_t count = COUNT_SENTINEL;
@@ -138,7 +138,7 @@ int main(void) {
     __CPROVER_assert((got == CH_EPROTO) == !r.well_formed,
                      "CH_EPROTO exactly for no identifier's content");
     __CPROVER_assert((got == CH_ECAP) == (r.well_formed && (arc_max <= len || r.wide)),
-                     "CH_ECAP exactly for a short room or a subidentifier past 64 bits");
+                     "CH_ECAP exactly for a short buffer or a subidentifier past 64 bits");
     __CPROVER_assert(got == CH_OK || got == CH_EPROTO || got == CH_ECAP, "no other answer");
     if (got != CH_OK) {
         __CPROVER_assert(count == COUNT_SENTINEL && untouched_from(0), "nothing written");

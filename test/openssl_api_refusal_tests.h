@@ -207,9 +207,9 @@ static void test_forged_record(void) {
 
 // The most bytes of a ClientHello that the test moves by hand. A hello
 // with a hybrid key share takes about 1,500.
-#define HELLO_ROOM 4096
+#define HELLO_CAP 4096
 
-// The place of the first len bytes equal to want in the room bytes, or
+// The place of the first len bytes equal to want in the buffer bytes, or
 // NULL.
 static unsigned char *find_bytes(unsigned char *bytes, size_t bytes_len, const char *want,
                                  size_t len) {
@@ -226,7 +226,7 @@ static unsigned char *find_bytes(unsigned char *bytes, size_t bytes_len, const c
 // does, and sends no byte.
 static void test_server_name_with_zero(void) {
     test_pair pair = {0};
-    static unsigned char hello[HELLO_ROOM];
+    static unsigned char hello[HELLO_CAP];
     unsigned char probe[8];
     start_pair(&pair, "chain.pem", "key.pem");
     int rc = SSL_connect(pair.client);
@@ -281,7 +281,7 @@ static int lengthen_server_name(unsigned char *hello, int hello_len, size_t name
     unsigned char *name = find_bytes(hello, (size_t)hello_len, TEST_HOST, old_len);
     REQUIRE(name != NULL && name_len >= old_len);
     size_t growth = name_len - old_len;
-    REQUIRE((size_t)hello_len + growth <= HELLO_ROOM);
+    REQUIRE((size_t)hello_len + growth <= HELLO_CAP);
     // The record header (5), the message header (4), legacy_version (2)
     // and the random (32), then the three lists of a ClientHello's head.
     size_t at = 5 + 4 + 2 + 32;
@@ -304,7 +304,7 @@ static int lengthen_server_name(unsigned char *hello, int hello_len, size_t name
 // HostName name_len bytes long, put back, and read by the server.
 // Returns SSL_accept's result.
 static int accept_lengthened_hello(test_pair *pair, size_t name_len) {
-    static unsigned char hello[HELLO_ROOM];
+    static unsigned char hello[HELLO_CAP];
     start_pair(pair, "chain.pem", "key.pem");
     int rc = SSL_connect(pair->client);
     CHECK(rc == -1 && would_block(pair->client, rc)); // the ClientHello is out

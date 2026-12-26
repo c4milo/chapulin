@@ -156,7 +156,7 @@ int CH_MUST_USE ch_tcp_init(ch_tcp *r, const ch_cfg *cfg);
 int CH_MUST_USE ch_tcp_in(ch_tcp *r, uint8_t *p, size_t n, size_t *consumed);
 
 // Collects bytes the caller must send. out_len is 0 when nothing is
-// owed, which is the normal answer while waiting for the peer. A caller
+// pending, which is the normal answer while waiting for the peer. A caller
 // whose buffer is smaller than the staged record gets what fits and
 // calls again; the record is finished when out_len is 0.
 //
@@ -182,7 +182,7 @@ int CH_MUST_USE ch_tcp_out(ch_tcp *r, uint8_t *out, size_t cap, size_t *out_len)
 uint8_t ch_tcp_state(const ch_tcp *r);
 
 // Returns the ch_tls inside r, which ch_read_in_place, ch_seal_in_place,
-// ch_writable_len, ch_seal_room, ch_close_out, ch_fail_out, alert.h's calls
+// ch_writable_len, ch_seal_len_max, ch_close_out, ch_fail_out, alert.h's calls
 // and session_report.h's calls take. Requires: r is not NULL. It cannot fail
 // and changes nothing.
 ch_tls *ch_tcp_tls(ch_tcp *r);
@@ -322,7 +322,7 @@ typedef struct {
 // n + ceil(n / limit) * REC_OVERHEAD bytes become the records, each
 // header before its ciphertext, and the caller sends them from buf.
 // ch_writable_len(t, cap) is the largest n whose records fit cap, and
-// ch_seal_room(t, cap) the largest whose records and KeyUpdate fit it.
+// ch_seal_len_max(t, cap) the largest whose records and KeyUpdate fit it.
 //
 // The call writes one record into side, which holds side_cap bytes, when
 // a KeyUpdate goes before the data: one that answers the peer's request
@@ -334,7 +334,7 @@ typedef struct {
 //
 // The call seals every record or none. Returns:
 //   - CH_OK when it sealed them all, or for an n of 0, which seals and
-//     writes nothing, an owed KeyUpdate included.
+//     writes nothing, a pending KeyUpdate included.
 //   - CH_EINVAL for a NULL result or side, a side_cap below
 //     CH_KEY_UPDATE_RECORD_LEN, a NULL buf with n above 0, or a connected
 //     session at another address than its init call recorded (above).
@@ -370,18 +370,18 @@ int CH_MUST_USE ch_seal_in_place(ch_tls *t, uint8_t *buf, size_t cap, size_t n, 
 //
 // It reads the session and changes nothing. The answer holds for the
 // session as it stands: a record ch_read_in_place opens after this call can
-// owe an answer to the peer's KeyUpdate. So a caller asks after its reads
+// require an answer to the peer's KeyUpdate. So a caller asks after its reads
 // and before the seal. A write that needs a KeyUpdate past the cap that
 // ch_seal_in_place lists still fails the session.
 //
 // Requires: t is not NULL.
-size_t ch_seal_room(const ch_tls *t, size_t cap);
+size_t ch_seal_len_max(const ch_tls *t, size_t cap);
 
 // Closes this side's direction: writes this side's close_notify into out,
 // one record of CH_ALERT_RECORD_LEN bytes sealed under the write key, and
 // its length to *out_len, then wipes every key and leaves the session
 // CH_ST_CLOSED (RFC 9846 §6.1). It writes no KeyUpdate first, even when an
-// answer to the peer's request is owed: RFC 9846 §4.7.3 owes that answer
+// answer to the peer's request is pending: RFC 9846 §4.7.3 requires that answer
 // before application data alone, and none follows the close. The caller
 // sends the record after every record it sealed before this call.
 //

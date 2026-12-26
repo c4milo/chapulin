@@ -11,10 +11,10 @@
 #define CH_TEST_WEBPKI_LOOP_CLIENT_AUTH_H
 
 static ch_trust_anchor loop_client_anchors[1];
-static uint8_t loop_client_room[sizeof srv_buf];
+static uint8_t loop_client_buffer[sizeof srv_buf];
 
 // Makes scfg's server ask its clients for a certificate under mode, with
-// the r2 chain's root as their one anchor and a room for their path.
+// the r2 chain's root as their one anchor and a buffer for their path.
 static void ask_for_certificate(ch_cfg *scfg, uint8_t mode) {
     const webpki_corpus_anchor *root = &webpki_corpus_anchors_root_p384[0];
     loop_client_anchors[0] =
@@ -22,8 +22,8 @@ static void ask_for_certificate(ch_cfg *scfg, uint8_t mode) {
     scfg->srv.client_auth = mode;
     scfg->srv.client_anchors = loop_client_anchors;
     scfg->srv.client_anchor_count = 1;
-    scfg->peer_chain = loop_client_room;
-    scfg->peer_chain_cap = sizeof loop_client_room;
+    scfg->peer_chain = loop_client_buffer;
+    scfg->peer_chain_cap = sizeof loop_client_buffer;
 }
 
 // The server asked in a full handshake, the client answered with an

@@ -121,7 +121,7 @@ int rec_seal(rec_dir *d, uint8_t type, const uint8_t *pt, size_t n, uint8_t *out
     __CPROVER_assert(out == buf + i * (limit_seen + REC_OVERHEAD),
                      "seal: record i starts at i * (limit + REC_OVERHEAD)");
     __CPROVER_assert(pt == out + REC_HDR, "seal: the plaintext lies REC_HDR after its record");
-    __CPROVER_assert(cap_out == n + REC_OVERHEAD, "seal: the record's room is its length");
+    __CPROVER_assert(cap_out == n + REC_OVERHEAD, "seal: the record's buffer is its length");
     __CPROVER_assert(n >= 1 && n <= limit_seen, "seal: 1 to limit bytes in a record");
     __CPROVER_assert(n == limit_seen || i + 1 == seal_count, "seal: only the last record is short");
     __CPROVER_assert(__CPROVER_w_ok(out, n + REC_OVERHEAD), "seal: the record is in buf");
@@ -140,7 +140,7 @@ int rec_seal(rec_dir *d, uint8_t type, const uint8_t *pt, size_t n, uint8_t *out
 
 // handshake_post.h's contract: one record of CH_KEY_UPDATE_RECORD_LEN
 // bytes in out, the next key, one more KeyUpdate counted and no answer
-// owed; CH_ECAP with nothing written at the last sequence number.
+// pending; CH_ECAP with nothing written at the last sequence number.
 int hspost_seal_key_update(ch_tls_priv *session, uint8_t *out, size_t out_cap, size_t *out_len) {
     __CPROVER_assert(session == &t, "key update: the session sealed for");
     __CPROVER_assert(seals == 0, "key update: before the first record");
@@ -156,7 +156,7 @@ int hspost_seal_key_update(ch_tls_priv *session, uint8_t *out, size_t out_cap, s
     session->wr.seq = 0;
     seq_first = 0;
     session->send_epochs++;
-    session->key_update_owed = 0;
+    session->key_update_pending = 0;
     key_updates++;
     return CH_OK;
 }
@@ -198,12 +198,12 @@ void tlsi_wipe(ch_tls_priv *session) {
 }
 
 // The data records the write key has left before a KeyUpdate is due:
-// none while the peer's request is owed an answer (RFC 9846 §4.7.3),
+// none while the peer's request waits for an answer (RFC 9846 §4.7.3),
 // REC_AES_GCM_RECORDS_MAX - 1 less the sequence number under an AES-GCM
 // key, whose last number the KeyUpdate takes (RFC 9846 §5.5), and no
 // limit under ChaCha20-Poly1305.
 static size_t records_left(const ch_tls_priv *s) {
-    if (s->key_update_owed) {
+    if (s->key_update_pending) {
         return 0;
     }
 #ifdef CH_SUITE_AES_GCM
@@ -228,13 +228,13 @@ static int fits(size_t m, size_t limit, size_t cap_in) {
 // The fields of the session a refusal must leave as they were.
 typedef struct {
     uint8_t state;
-    uint8_t owed;
+    uint8_t pending;
     uint64_t seq;
     uint64_t epochs;
 } session_fields;
 
 static session_fields fields_of(const ch_tls_priv *s) {
-    session_fields f = {s->state, s->key_update_owed, s->wr.seq, s->send_epochs};
+    session_fields f = {s->state, s->key_update_pending, s->wr.seq, s->send_epochs};
     return f;
 }
 
@@ -245,7 +245,7 @@ static int copied(session_fields f) {
 }
 
 static int fields_kept(session_fields f) {
-    return f.state == t.state && f.owed == t.key_update_owed && f.seq == t.wr.seq &&
+    return f.state == t.state && f.pending == t.key_update_pending && f.seq == t.wr.seq &&
            f.epochs == t.send_epochs;
 }
 
@@ -260,7 +260,8 @@ static void check_sealed(size_t n, size_t left_before) {
     int due = left_before < records;
     __CPROVER_assert(key_updates == (size_t)due, "seal: a KeyUpdate exactly when one is due");
     __CPROVER_assert(res.side_len == (due ? CH_KEY_UPDATE_RECORD_LEN : 0), "seal: side_len");
-    __CPROVER_assert(!due || t.key_update_owed == 0, "seal: no answer owed after a KeyUpdate");
+    __CPROVER_assert(!due || t.key_update_pending == 0,
+                     "seal: no answer pending after a KeyUpdate");
     __CPROVER_assert(t.wr.seq == seq_first + records, "seal: the key ends past the last record");
     if (pick >= res.records_len) {
         __CPROVER_assert(buf[pick] == picked, "seal: no byte past the records changes");
@@ -420,9 +421,9 @@ static void check_fail(void) {
     }
 }
 
-#ifdef CH_PROOF_SEAL_ROOM
-// proof/tcp_seal_room_harness.c defines it after it includes this file.
-static void check_seal_room(void);
+#ifdef CH_PROOF_SEAL_LEN_MAX
+// proof/tcp_seal_len_max_harness.c defines it after it includes this file.
+static void check_seal_len_max(void);
 #endif
 
 #ifdef CH_PROOF_SEAL_REST
@@ -448,7 +449,7 @@ int main(void) {
     __CPROVER_assume(t.state <= CH_ST_FAILED);
     t.keys = t.state == CH_ST_CONNECTED ? 1 : nondet_u8();
     t.peer_limit = (uint16_t)nondet_u32();
-    t.key_update_owed = nondet_u8() & 1;
+    t.key_update_pending = nondet_u8() & 1;
     t.send_epochs = (uint64_t)nondet_i64();
     t.wr.seq = (uint64_t)nondet_i64();
     // The session's own address (session.h, self). tcp_seal_rest gives it
@@ -457,10 +458,10 @@ int main(void) {
 #ifdef CH_SUITE_AES_GCM
     t.wr.suite = (uint16_t)nondet_u32();
 #endif
-#if defined(CH_PROOF_SEAL_ROOM)
-    // ch_seal_room over any session and any cap, then its answer.
-    (void)tls_seal_room(&t, nondet_size_t());
-    check_seal_room();
+#if defined(CH_PROOF_SEAL_LEN_MAX)
+    // ch_seal_len_max over any session and any cap, then its answer.
+    (void)tls_seal_len_max(&t, nondet_size_t());
+    check_seal_len_max();
 #elif defined(CH_PROOF_SEAL_REST)
     // ch_writable_len over any session and any cap, then its answer, the
     // close and the failure.

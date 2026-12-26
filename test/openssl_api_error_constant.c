@@ -1,5 +1,5 @@
 // What ERRQ_PUT and ERRQ_PUT_SYSTEM take as a text (openssl/error_queue.h,
-// INV-96): a string literal that the queue's room holds, or NULL. The
+// INV-96): a string literal that the queue's buffer holds, or NULL. The
 // Makefile's openssl-api-check compiles this file as it compiles a source
 // of the layer. It must compile as it stands. With REFUSED_TEXT set to 1,
 // 2, 3 or 4, the compile must stop at the macro's own message. It runs

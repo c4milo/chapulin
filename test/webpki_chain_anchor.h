@@ -19,7 +19,7 @@
 #define ROW_ANCHOR_CERTIFICATE 35
 #define ROW_ANCHOR_EXPIRED 36
 // Above the corpus anchors' 516 bytes and a rewrite's 4.
-#define ANCHOR_CERTIFICATE_ROOM 600
+#define ANCHOR_CERTIFICATE_CAP 600
 
 // The offset of the last copy of needle in haystack, or haystack_len
 // when it holds none.
@@ -72,7 +72,7 @@ static int walk_anchors(const webpki_corpus_chain *row, const ch_trust_anchor *a
 static ch_trust_anchor changed_anchor(uint8_t *copy, int change_key) {
     const webpki_corpus_chain *row = row_named(ROW_ANCHOR_CERTIFICATE, "anchor_certificate");
     ch_trust_anchor anchor = anchor_of(row, 0);
-    CHECK(anchor.certificate_len <= ANCHOR_CERTIFICATE_ROOM);
+    CHECK(anchor.certificate_len <= ANCHOR_CERTIFICATE_CAP);
     memcpy(copy, anchor.certificate, anchor.certificate_len);
     const uint8_t *field = change_key ? anchor.spki : anchor.name;
     size_t field_len = change_key ? anchor.spki_len : anchor.name_len;
@@ -92,7 +92,7 @@ static ch_trust_anchor changed_anchor(uint8_t *copy, int change_key) {
 // ends with unknown_ca, and the unchanged certificate still admits.
 static void test_anchor_certificate_names(void) {
     const webpki_corpus_chain *row = row_named(ROW_ANCHOR_CERTIFICATE, "anchor_certificate");
-    static uint8_t copy[ANCHOR_CERTIFICATE_ROOM];
+    static uint8_t copy[ANCHOR_CERTIFICATE_CAP];
     uint8_t alert = 0;
     for (int change_key = 0; change_key <= 1; change_key++) {
         ch_trust_anchor anchor = changed_anchor(copy, change_key);
@@ -114,7 +114,7 @@ static void test_anchor_fields_not_judged(void) {
     uint8_t alert = 0;
     CHECK(webpki_parse_certificate(anchor.certificate, anchor.certificate_len, WEBPKI_ARM_ISSUER,
                                    &root, &alert) == CH_OK);
-    static uint8_t copy[ANCHOR_CERTIFICATE_ROOM];
+    static uint8_t copy[ANCHOR_CERTIFICATE_CAP];
     for (int variant = 0; variant < ANCHOR_VARIANT_COUNT; variant++) {
         size_t copy_len =
             anchor_variant(anchor.certificate, anchor.certificate_len, variant, copy, sizeof copy);
@@ -142,7 +142,7 @@ static void test_anchor_order(void) {
     const webpki_corpus_chain *row = row_named(ROW_ANCHOR_CERTIFICATE, "anchor_certificate");
     const webpki_corpus_chain *expired = row_named(ROW_ANCHOR_EXPIRED, "anchor_expired");
     const webpki_corpus_chain *impostor = row_named(ROW_ANCHOR_KEY_MISMATCH, "anchor_key_mismatch");
-    static uint8_t copy[ANCHOR_CERTIFICATE_ROOM];
+    static uint8_t copy[ANCHOR_CERTIFICATE_CAP];
     ch_trust_anchor anchors[3] = {anchor_of(impostor, 0), anchor_of(expired, 0), anchor_of(row, 0)};
     uint8_t alert = 0;
     CHECK(walk_anchors(row, anchors, 2, &alert) == CH_EAUTH && alert == ALERT_CERTIFICATE_EXPIRED);

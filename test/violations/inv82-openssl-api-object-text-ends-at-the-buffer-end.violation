@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/object_text.c
+catches: test/openssl-api-check.sh
+reason: OBJ_obj2txt writes the terminator at the buffer's last byte and not after the text.
+
+--- old
+        text->buffer[text->len < text->buffer_len ? text->len : text->buffer_len - 1] = '\0';
+--- new
+        text->buffer[text->buffer_len - 1] = '\0';

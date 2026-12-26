@@ -76,10 +76,10 @@ static void test_key_update_one_answer(void) {
     mock_push(&c.m, &c.peer, REC_APPDATA, (const uint8_t *)"hola", 4);
     uint8_t out[16];
     CHECK(ch_read(tls_public(&c.t), out, sizeof out) == 4 && memcmp(out, "hola", 4) == 0);
-    CHECK(c.m.sends == 0 && c.t.key_update_owed == 1 && c.t.key_update_run == 0);
+    CHECK(c.m.sends == 0 && c.t.key_update_pending == 1 && c.t.key_update_run == 0);
 
     CHECK(ch_write(tls_public(&c.t), (const uint8_t *)"si", 2) == CH_OK);
-    CHECK(c.m.sends == 2 && c.t.send_epochs == 1 && c.t.key_update_owed == 0);
+    CHECK(c.m.sends == 2 && c.t.send_epochs == 1 && c.t.key_update_pending == 0);
     uint8_t pt[16];
     size_t pt_len = 0;
     uint8_t type = 0;
@@ -96,16 +96,16 @@ static void test_key_update_one_answer(void) {
     CHECK(type == REC_APPDATA && pt_len == 2 && at == c.m.tx_len);
 }
 
-// A session that owes the answer and closes sends its close_notify alone,
-// under the write key it started with: RFC 9846 §4.7.3 owes the answer
+// A session that has to send the answer and closes sends its close_notify alone,
+// under the write key it started with: RFC 9846 §4.7.3 requires the answer
 // before application data, and none follows the close.
-static void test_key_update_owed_at_close(void) {
+static void test_key_update_pending_at_close(void) {
     update_run_case c;
     update_run_start(&c);
     update_run_push(&c, 1, 1);
     mock_push(&c.m, &c.peer, REC_APPDATA, (const uint8_t *)"x", 1);
     uint8_t out[16];
-    CHECK(ch_read(tls_public(&c.t), out, sizeof out) == 1 && c.t.key_update_owed == 1);
+    CHECK(ch_read(tls_public(&c.t), out, sizeof out) == 1 && c.t.key_update_pending == 1);
     ch_close(tls_public(&c.t));
     uint8_t pt[16];
     size_t pt_len = 0;
@@ -118,7 +118,7 @@ static void test_key_update_owed_at_close(void) {
 // A sender at the KeyUpdate epoch cap ignores update_requested instead of
 // answering it (RFC 9846 §4.7.3, rfc9846.txt:3405-3408). The read key
 // still moves, since the data after the request opens under the peer's
-// next key. No answer is owed, and the next write sends its data record
+// next key. No answer is pending, and the next write sends its data record
 // alone.
 static void test_key_update_at_epoch_cap(void) {
     update_run_case c;
@@ -128,7 +128,7 @@ static void test_key_update_at_epoch_cap(void) {
     mock_push(&c.m, &c.peer, REC_APPDATA, (const uint8_t *)"hola", 4);
     uint8_t out[16];
     CHECK(ch_read(tls_public(&c.t), out, sizeof out) == 4 && memcmp(out, "hola", 4) == 0);
-    CHECK(c.m.sends == 0 && c.t.key_update_owed == 0);
+    CHECK(c.m.sends == 0 && c.t.key_update_pending == 0);
     CHECK(ch_write(tls_public(&c.t), (const uint8_t *)"x", 1) == CH_OK);
     CHECK(c.m.sends == 1 && c.m.sent == REC_OVERHEAD + 1);
     CHECK(c.t.send_epochs == 0xffffffffffffULL);
@@ -211,13 +211,13 @@ static void test_key_update_run_refusal_order(void) {
 
 // One ch_read fails with CH_EPROTO once it has read CH_QUIET_CAP records
 // that give no data (tls.c). A full run and the KeyUpdate after it leave
-// room for CH_QUIET_CAP - CH_KEY_UPDATE_RUN_MAX - 1 other such records in
+// space for CH_QUIET_CAP - CH_KEY_UPDATE_RUN_MAX - 1 other such records in
 // the same call. With that many empty data records among the KeyUpdates,
 // the run limit refuses the next KeyUpdate. With one more, the quiet cap
 // fails the read first, with CH_EPROTO and the same alert.
 static void test_key_update_run_quiet_cap(void) {
-    const size_t room = CH_QUIET_CAP - CH_KEY_UPDATE_RUN_MAX - 1;
-    for (size_t empty = room; empty <= room + 1; empty++) {
+    const size_t empty_max = CH_QUIET_CAP - CH_KEY_UPDATE_RUN_MAX - 1;
+    for (size_t empty = empty_max; empty <= empty_max + 1; empty++) {
         update_run_case c;
         update_run_start(&c);
         for (size_t i = 0; i < CH_KEY_UPDATE_RUN_MAX; i++) {
@@ -227,7 +227,7 @@ static void test_key_update_run_quiet_cap(void) {
             }
         }
         update_run_push(&c, 1, 1);
-        int rc = empty == room ? CH_KEY_UPDATE_LIMIT : CH_EPROTO;
+        int rc = empty == empty_max ? CH_KEY_UPDATE_LIMIT : CH_EPROTO;
         check_run_read_fails(&c, rc, ALERT_UNEXPECTED_MESSAGE);
     }
 }

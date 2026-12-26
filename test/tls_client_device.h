@@ -23,7 +23,7 @@
 #include "mldsa_signer.h"
 #include "pem_files.h"
 
-// Room for the leaf, an ML-DSA-87 certificate of 7,500 bytes or so, and
+// Space for the leaf, an ML-DSA-87 certificate of 7,500 bytes or so, and
 // for the key's PEM file, whose both form holds 4,962 bytes of DER in
 // about 6,700 bytes of text.
 #define DEVICE_LEAF_MAX 8192
@@ -31,25 +31,25 @@
 #else
 #include "rsa_key.h"
 
-// Room for the leaf, and for the key's text: two halves of at most
+// Space for the leaf, and for the key's text: two halves of at most
 // CH_RSA_MODULUS_MAX bytes in hex, the colon and the end of the string.
 #define DEVICE_LEAF_MAX 4096
 #define DEVICE_KEY_TEXT_MAX (2 * 2 * CH_RSA_MODULUS_MAX + 2)
 #endif
 
-// One byte past the room, so a file that does not fit reads longer.
+// One byte past the buffer, so a file that does not fit reads longer.
 static uint8_t g_device_leaf[DEVICE_LEAF_MAX + 1];
 static ch_cert g_device_chain[1];
 static char g_device_key_text[DEVICE_KEY_TEXT_MAX + 1];
 
-// Reads the file at path into room, of cap bytes and one more. Returns
+// Reads the file at path into buffer, of cap bytes and one more. Returns
 // its length, or 0 when the file cannot be read or does not fit.
-static size_t read_device_file(const char *path, void *room, size_t cap) {
+static size_t read_device_file(const char *path, void *buffer, size_t cap) {
     FILE *f = fopen(path, "rb");
     if (f == NULL) {
         return 0;
     }
-    size_t n = fread(room, 1, cap + 1, f);
+    size_t n = fread(buffer, 1, cap + 1, f);
     (void)fclose(f);
     return n > cap ? 0 : n;
 }

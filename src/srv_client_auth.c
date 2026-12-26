@@ -48,10 +48,10 @@ static int client_anchors_ok(const ch_srv_cfg *srv) {
     return 1;
 }
 
-// The room for the client's chain: none, or one that holds any
+// The buffer for the client's chain: none, or one that holds any
 // Certificate message the session takes (webpki_cfg.h's rule for a
-// client's room).
-static int client_room_ok(const ch_cfg *cfg) {
+// client's buffer).
+static int client_buffer_ok(const ch_cfg *cfg) {
     if (cfg->peer_chain == NULL) {
         return cfg->peer_chain_cap == 0;
     }
@@ -84,8 +84,8 @@ static int host_arm_ok(const ch_srv_cfg *srv) {
     return client_anchors_ok(srv) && client_crls_ok(srv);
 }
 
-// Whether cfg gives no room for the client's chain.
-static int client_room_unset(const ch_cfg *cfg) {
+// Whether cfg gives no buffer for the client's chain.
+static int client_buffer_unset(const ch_cfg *cfg) {
     return cfg->peer_chain == NULL && cfg->peer_chain_cap == 0;
 }
 
@@ -101,9 +101,9 @@ int srv_client_auth_config_ok(const ch_cfg *cfg) {
     const ch_srv_cfg *srv = &cfg->srv;
     if (srv->client_auth == CH_CLIENT_AUTH_NONE) {
         // A server that asks for no certificate judges none: a field of
-        // either arm or a room beside it is one the caller set by mistake.
+        // either arm or a buffer beside it is one the caller set by mistake.
 #ifdef CH_TRUST_WEBPKI
-        if (!host_arm_unset(srv) || !client_room_unset(cfg)) {
+        if (!host_arm_unset(srv) || !client_buffer_unset(cfg)) {
             return 0;
         }
 #endif
@@ -114,7 +114,7 @@ int srv_client_auth_config_ok(const ch_cfg *cfg) {
         return 0;
     }
 #ifdef CH_TRUST_WEBPKI
-    if (!client_room_ok(cfg)) {
+    if (!client_buffer_ok(cfg)) {
         return 0;
     }
     // A server that asks names one arm. With no field of the device arm
@@ -221,7 +221,7 @@ static int read_certificate_body(const uint8_t *body, size_t n, const uint8_t **
 }
 
 #ifdef CH_TRUST_WEBPKI
-// The copy of the path a check accepted to the caller's room, where the
+// The copy of the path a check accepted to the caller's buffer, where the
 // caller gave one. path_entries is the count of entries the check read.
 static int keep_client_chain(handshake_state *h, const uint8_t *list, size_t list_len,
                              uint8_t path_entries) {
@@ -231,7 +231,7 @@ static int keep_client_chain(handshake_state *h, const uint8_t *list, size_t lis
     }
     int rc = peer_chain_keep(list, list_len, path_entries, cfg->peer_chain, cfg->peer_chain_cap);
     if (rc != CH_OK) {
-        // srv_client_auth_config_ok's rule for the room rules this out.
+        // srv_client_auth_config_ok's rule for the buffer rules this out.
         h->alert = ALERT_INTERNAL_ERROR;
     }
     return rc;
@@ -239,7 +239,7 @@ static int keep_client_chain(handshake_state *h, const uint8_t *list, size_t lis
 
 // The chain a client presented to a server on the host arm: the walk's
 // verdict under the server's anchors and clock, then the copy to the
-// caller's room. On CH_OK h->leaf holds the leaf's key and the session
+// caller's buffer. On CH_OK h->leaf holds the leaf's key and the session
 // holds what it reports.
 static int verify_host_chain(handshake_state *h, const uint8_t *list, size_t list_len) {
     ch_tls_priv *t = h->t;
@@ -286,7 +286,7 @@ static int verify_client_chain(handshake_state *h, const uint8_t *list, size_t l
 
 // The answer of a client that sent no certificate (RFC 9846 §4.5.1): a
 // server that requires one ends the handshake, and any other server
-// records that its room holds no certificate.
+// records that its buffer holds no certificate.
 static int no_client_certificate(handshake_state *h) {
     const ch_cfg *cfg = &h->t->cfg;
     if (cfg->srv.client_auth == CH_CLIENT_AUTH_REQUIRED) {

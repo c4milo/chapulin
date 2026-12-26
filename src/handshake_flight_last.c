@@ -133,13 +133,13 @@ int hsf_present(handshake_state *h, uint16_t sigalg, const hsf_writer *w,
 // off a 16 KiB stack frame, as the server's srv_frag does.
 #define HSF_RECORD_PT 512
 
-// What hsf_present_records cuts the flight with: records of room bytes of
+// What hsf_present_records cuts the flight with: records of buffer bytes of
 // plaintext, of which used are written.
 typedef struct {
     handshake_state *h;
     hsf_send_sealed send;
     void *ctx;
-    size_t room;
+    size_t record_max;
     size_t used;
     uint8_t pt[HSF_RECORD_PT];
 } hsf_records;
@@ -160,19 +160,19 @@ static int records_seal(hsf_records *o, int last) {
     return o->send(o->ctx, sealed_len, last);
 }
 
-// Copies n bytes into records of o->room bytes. A full record is sealed
+// Copies n bytes into records of o->record_max bytes. A full record is sealed
 // when the next byte arrives, so the record that ends the flight is never
 // empty.
 static int records_put(void *ctx, const uint8_t *p, size_t n) {
     hsf_records *o = ctx;
     while (n > 0) {
-        if (o->used == o->room) {
+        if (o->used == o->record_max) {
             int rc = records_seal(o, 0);
             if (rc != CH_OK) {
                 return rc;
             }
         }
-        size_t take = o->room - o->used < n ? o->room - o->used : n;
+        size_t take = o->record_max - o->used < n ? o->record_max - o->used : n;
         memcpy(o->pt + o->used, p, take);
         o->used += take;
         p += take;
@@ -184,7 +184,7 @@ static int records_put(void *ctx, const uint8_t *p, size_t n) {
 int hsf_present_records(handshake_state *h, uint16_t sigalg, hsf_send_sealed send, void *ctx) {
     CH_ASSERT(send != NULL && h->t->peer_limit > 0);
     hsf_records o = {.h = h, .send = send, .ctx = ctx, .used = 0};
-    o.room = h->t->peer_limit < HSF_RECORD_PT ? h->t->peer_limit : HSF_RECORD_PT;
+    o.record_max = h->t->peer_limit < HSF_RECORD_PT ? h->t->peer_limit : HSF_RECORD_PT;
     const hsf_writer w = {records_put, &o};
     uint8_t finished[HSF_FINISHED_MAX];
     size_t finished_len = 0;

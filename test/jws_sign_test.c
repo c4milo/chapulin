@@ -110,7 +110,7 @@ static void es256(void) {
         memset(first, 0x5a, sizeof first);
         expect(ch_jws_sign(cpus[c], CH_JWS_ES256, rfc7515_a3_d, sizeof rfc7515_a3_d, noise,
                            (const uint8_t *)A3->token, A3->input_len, first, 64, &sig_len),
-               CH_OK, "ES256 signs RFC 7515 A.3's input into a room of 64 bytes");
+               CH_OK, "ES256 signs RFC 7515 A.3's input into a buffer of 64 bytes");
         expect((int)sig_len, 64, "an ES256 signature is 64 bytes");
         expect(first[64], 0x5a, "ES256 writes no byte past the signature");
         expect(ch_jws_verify(cpus[c], CH_JWS_ES256, A3->key, A3->key_len,
@@ -176,11 +176,11 @@ static void eddsa(void) {
     expect(ch_jws_sign(cpu, CH_JWS_EDDSA, seed, 31, NULL, message, 1, sig, 64, &sig_len), CH_EINVAL,
            "an EdDSA seed of 31 bytes");
     expect(ch_jws_sign(cpu, CH_JWS_EDDSA, seed, 32, NULL, message, 1, sig, 63, &sig_len), CH_ECAP,
-           "an EdDSA room of 63 bytes");
+           "an EdDSA buffer of 63 bytes");
     expect(sig_len == 99 && sig[0] == 0x5a && sig[63] == 0x5a, 1, "a refused call writes nothing");
 }
 
-// A refused call writes nothing: the room and the length stay as they
+// A refused call writes nothing: the buffer and the length stay as they
 // were.
 static int refused(uint32_t cpu, uint8_t algorithm, const void *priv, size_t priv_len,
                    const uint8_t *noise, size_t sig_cap) {
@@ -213,7 +213,7 @@ static void refusals(void) {
     expect(refused(cpu, CH_JWS_ES256, d, 31, noise, 64), CH_EINVAL, "an ES256 key of 31 bytes");
     expect(refused(cpu, CH_JWS_ES256, d, 33, noise, 64), CH_EINVAL, "an ES256 key of 33 bytes");
     expect(refused(cpu, CH_JWS_ES256, d, 32, NULL, 64), CH_EINVAL, "ES256 with no noise");
-    expect(refused(cpu, CH_JWS_ES256, d, 32, noise, 63), CH_ECAP, "an ES256 room of 63 bytes");
+    expect(refused(cpu, CH_JWS_ES256, d, 32, noise, 63), CH_ECAP, "an ES256 buffer of 63 bytes");
     // The scalars outside 1 to n-1: zero, and the group order itself.
     static const uint8_t zero[32] = {0};
     static const uint8_t order[32] = {0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00,
@@ -225,9 +225,9 @@ static void refusals(void) {
            "the ES256 scalar n, the group order");
 
     expect(refused(cpu, CH_JWS_RS256, &a2_key, sizeof a2_key, noise, 256), CH_OK,
-           "RS256 into a room of exactly the modulus's length");
+           "RS256 into a buffer of exactly the modulus's length");
     expect(refused(cpu, CH_JWS_RS256, &a2_key, sizeof a2_key, noise, 255), CH_ECAP,
-           "an RS256 room one byte short");
+           "an RS256 buffer one byte short");
     expect(refused(cpu, CH_JWS_RS256, &a2_key, sizeof a2_key - 1, noise, 256), CH_EINVAL,
            "an RS256 key of another size");
     expect(refused(cpu, CH_JWS_RS256, &a2_key, sizeof a2_key, NULL, 256), CH_EINVAL,

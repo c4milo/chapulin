@@ -31,9 +31,9 @@
 #define MESSAGE_LEN_MAX 16384
 #define FILE_LEN_MAX (64 * 1024)
 #define WIRE_CAP (64 * 1024)
-// Room for one record of 2^14 bytes with its header and tag, and for the
+// Space for one record of 2^14 bytes with its header and tag, and for the
 // handshake buffer, which is one record long.
-#define RECORD_ROOM (16384 + 512)
+#define RECORD_CAP (16384 + 512)
 
 static const size_t message_lens[] = {100, 1024, 4096, 16384};
 #define MESSAGE_ROWS (sizeof message_lens / sizeof message_lens[0])
@@ -129,7 +129,7 @@ static void load_identity(const char *root, const char *chain_file, const char *
 // Runs one handshake between client and server, each with its own
 // handshake buffer, and leaves both connected.
 static void connect_pair(ch_tcp *client, ch_tcp *server) {
-    static uint8_t client_buf[RECORD_ROOM], server_buf[RECORD_ROOM];
+    static uint8_t client_buf[RECORD_CAP], server_buf[RECORD_CAP];
     static uint8_t to_server[WIRE_CAP];
     ch_cfg client_cfg = {0};
     ch_cfg server_cfg = {0};
@@ -195,7 +195,7 @@ static double time_handshakes(void) {
 }
 
 static double time_messages(ch_tcp *client, ch_tcp *server, size_t len) {
-    static uint8_t sealed[RECORD_ROOM], arrived[RECORD_ROOM];
+    static uint8_t sealed[RECORD_CAP], arrived[RECORD_CAP];
     uint8_t side[64];
     double start = now_ns();
     for (int i = 0; i < MESSAGES_A_SAMPLE; i++) {

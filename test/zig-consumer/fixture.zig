@@ -81,12 +81,12 @@ pub fn hostname() []const u8 {
 /// The anchor that carries the root's Name over another key, in the C array a session borrows.
 const anchors = if (has_webpki) struct {
     const impostor_list = [_]chapulin.TrustAnchor{.{ .name = &corpus.webpki_corpus_name_root_p384, .spki = &corpus.webpki_corpus_spki_impostor_p384 }};
-    var impostor_room: [1]chapulin.Anchors.Entry = undefined;
+    var impostor_buffer: [1]chapulin.Anchors.Entry = undefined;
     var impostor: chapulin.Anchors = .{};
 } else struct {};
 
-/// The values decoded from the PEM files, once, and the rooms they point
-/// into, kept where the sessions point at them. Each room is sized from
+/// The values decoded from the PEM files, once, and the buffers they point
+/// into, kept where the sessions point at them. Each buffer is sized from
 /// its file, as a program sizes it. The DER takes at most three quarters
 /// of the text, and the entries take one per block.
 var decoded = false;
@@ -118,7 +118,7 @@ fn decodeFiles() void {
     if (has_webpki) {
         pem_anchors = chapulin.Anchors.from_pem(&pem.pem_fixture_bundle, &bundle_der, &bundle_entries) catch @panic("the bundle does not decode");
         root_anchor = .{ .entries = pem_anchors.entries[pem_anchors.entries.len - 1 ..] };
-        anchors.impostor = chapulin.Anchors.init(&anchors.impostor_list, &anchors.impostor_room) catch @panic("the impostor does not fit its room");
+        anchors.impostor = chapulin.Anchors.init(&anchors.impostor_list, &anchors.impostor_buffer) catch @panic("the impostor does not fit its buffer");
         const root = pem_anchors.get(pem_anchors.entries.len - 1);
         if (!std.mem.eql(u8, root.name, &corpus.webpki_corpus_name_root_p384) or
             !std.mem.eql(u8, root.spki, &corpus.webpki_corpus_spki_root_p384)) @panic("the bundle's last root is not root_p384");

@@ -115,12 +115,12 @@ void sha256_final_hw(sha256 *s, uint8_t out[SHA256_LEN]) {
     ended(s, out, 1);
 }
 
-// One slot of the configuration: unset, or up to SLOT_MAX bytes of room.
-static const uint8_t *any_slot(uint8_t room[SLOT_MAX], size_t *len) {
-    fill_nondet(room, SLOT_MAX);
+// One slot of the configuration: unset, or up to SLOT_MAX bytes of space.
+static const uint8_t *any_slot(uint8_t buffer[SLOT_MAX], size_t *len) {
+    fill_nondet(buffer, SLOT_MAX);
     *len = nondet_size_t();
     __CPROVER_assume(*len <= SLOT_MAX);
-    return (nondet_u8() & 1) ? room : NULL;
+    return (nondet_u8() & 1) ? buffer : NULL;
 }
 
 // hspost_trust_holds over cfg and any ticket.
@@ -183,12 +183,12 @@ static void check_ticket_trust(const ch_cfg *cfg) {
 }
 
 int main(void) {
-    static uint8_t rooms[SLOTS][SLOT_MAX];
+    static uint8_t buffers[SLOTS][SLOT_MAX];
     ch_cfg cfg;
     __CPROVER_havoc_object(&cfg);
-    cfg.server_pubkey = any_slot(rooms[0], &cfg.server_pubkey_len);
-    cfg.server_pubkey2 = any_slot(rooms[1], &cfg.server_pubkey2_len);
-    cfg.psk = any_slot(rooms[2], &cfg.psk_len);
+    cfg.server_pubkey = any_slot(buffers[0], &cfg.server_pubkey_len);
+    cfg.server_pubkey2 = any_slot(buffers[1], &cfg.server_pubkey2_len);
+    cfg.psk = any_slot(buffers[2], &cfg.psk_len);
     want_cpu = cfg.cpu;
     if (nondet_u8() & 1) {
         check_holds(&cfg);

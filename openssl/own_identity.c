@@ -281,7 +281,7 @@ size_t own_identity_chain_len_max(const own_identity *identity) {
 }
 
 // Writes the len bytes at der as copy's next certificate, at *at in its
-// room, and moves *at past them.
+// buffer, and moves *at past them.
 static void chain_put(identity_chain *copy, size_t *at, const uint8_t *der, size_t len) {
     memcpy(copy->der + *at, der, len);
     copy->certificates[copy->count].der = copy->der + *at;
@@ -291,7 +291,7 @@ static void chain_put(identity_chain *copy, size_t *at, const uint8_t *der, size
 }
 
 // Writes to *copy the certificates of chain, and after them the added_len
-// bytes at added where added is not NULL, in rooms of copy's own. copy's
+// bytes at added where added is not NULL, in buffers of copy's own. copy's
 // leaf is chain's, with a reference of its own. Returns 1, or 0 with an
 // error queued and nothing to free: ERR_R_UNSUPPORTED past
 // CHAIN_COUNT_MAX certificates, and ERR_R_MALLOC_FAILURE.
@@ -389,7 +389,7 @@ static identity_chain *kind_slot(own_identity *identity, evp_pkey_kind kind) {
 }
 
 // Writes to *built x, then each certificate of chain, as a chain of
-// rooms of its own. Returns 1, or 0 with an error queued and nothing to
+// buffers of its own. Returns 1, or 0 with an error queued and nothing to
 // free.
 static int chain_build(identity_chain *built, X509 *x, const OPENSSL_STACK *chain) {
     identity_chain alone = {NULL, NULL, x, 0};

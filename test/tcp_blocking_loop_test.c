@@ -192,8 +192,8 @@ static void client_config(ch_cfg *cfg, recv_fn recv) {
 // The record_size_limit each driver sizes to its buffer, the arithmetic
 // ch_handshake and srv_handshake do.
 static uint16_t own_record_size_limit(size_t buf_len) {
-    size_t room = buf_len - REC_HDR - AEAD_TAG;
-    return room > 0x4001 ? 0x4001 : (uint16_t)room;
+    size_t space = buf_len - REC_HDR - AEAD_TAG;
+    return space > 0x4001 ? 0x4001 : (uint16_t)space;
 }
 
 // A session and handshake state set up as the blocking driver of that

@@ -618,7 +618,7 @@ rules:
       incomplete, aes_public_key.h holds the body, and only the sources
       tools/quic-footprint.py lists include it, which
       `make lint-quic-surface` checks. docs/invariants.md INV-26 states
-      what that closes and what review still owes.
+      what that closes and what review still has to check.
     paths:
       exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, quic_initial.c,
                 quic_retry.c, aes.c, gcm.c, quic_aes_soft.c,

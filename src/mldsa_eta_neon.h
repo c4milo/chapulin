@@ -61,7 +61,7 @@ static inline uint8x16_t eta_choose_narrow(uint8x16_t here, uint8x16_t above, ui
 // writes, and the steps go up, so each read sees the entry before this pass. The highest read
 // is position MLD_VECTOR_ETA_SPAN - 8 + 16 + 7, inside the array. Positions
 // MLD_VECTOR_ETA_HALVES and up hold 0, and a pass writes 0 there.
-_Static_assert(MLD_VECTOR_ETA_SPAN % 16 == 0 && MLD_VECTOR_ETA_SPAN + 16 <= MLD_VECTOR_ETA_ROOM,
+_Static_assert(MLD_VECTOR_ETA_SPAN % 16 == 0 && MLD_VECTOR_ETA_SPAN + 16 <= MLD_VECTOR_ETA_CAP,
                "every read of a pass on 16-bit entries stays in the array");
 static void eta_pass_wide_lanes(uint16_t *entries, unsigned bit) {
     const size_t step = (size_t)1 << bit;
@@ -82,7 +82,7 @@ static void eta_pass_wide_lanes(uint16_t *entries, unsigned bit) {
 // second loop uses. The pass for bit 7 reads up to byte MLD_VECTOR_ETA_SPAN - 16 + 128 + 15,
 // and the passes for bits 8 and 9 read below it.
 #define ETA_NEON_ZERO_END (MLD_VECTOR_ETA_SPAN + 128U)
-_Static_assert(ETA_NEON_ZERO_END <= 2 * MLD_VECTOR_ETA_ROOM,
+_Static_assert(ETA_NEON_ZERO_END <= 2 * MLD_VECTOR_ETA_CAP,
                "the bytes past the span lie in the 16-bit entries");
 static uint8_t *eta_narrow_lanes(uint16_t *entries) {
     uint8_t *narrow = (uint8_t *)entries;

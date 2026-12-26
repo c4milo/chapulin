@@ -61,7 +61,7 @@ noreturn void ch_assert_fail(const char *cond, const char *file, int line) {
 // and CH_MIN_RXBUF is the buffer the mode demands for it.
 #define FLIGHT_MAX (2 * (CH_MIN_RXBUF + REC_HDR))
 // The CertificateVerify message: a header, a scheme, a length and an
-// RSA-2048 signature fit with room to spare.
+// RSA-2048 signature fit with space to spare.
 #define VERIFY_MSG_MAX 1024
 
 typedef struct {

@@ -9,7 +9,7 @@ void wb_init(wbuf *w, uint8_t *p, size_t cap) {
     w->err = 0;
 }
 
-static int wb_room(wbuf *w, size_t n) {
+static int wb_fits(wbuf *w, size_t n) {
     if (w->err || n > w->cap - w->len) {
         w->err = 1;
         return 0;
@@ -18,7 +18,7 @@ static int wb_room(wbuf *w, size_t n) {
 }
 
 void wb_u8(wbuf *w, uint8_t v) {
-    if (wb_room(w, 1)) {
+    if (wb_fits(w, 1)) {
         w->p[w->len++] = v;
     }
 }
@@ -35,7 +35,7 @@ void wb_u24(wbuf *w, uint32_t v) {
 }
 
 void wb_bytes(wbuf *w, const uint8_t *src, size_t n) {
-    if (wb_room(w, n)) {
+    if (wb_fits(w, n)) {
         memcpy(w->p + w->len, src, n);
         w->len += n;
     }
@@ -43,7 +43,7 @@ void wb_bytes(wbuf *w, const uint8_t *src, size_t n) {
 
 size_t wb_mark(wbuf *w, size_t n) {
     size_t off = w->len;
-    if (wb_room(w, n)) {
+    if (wb_fits(w, n)) {
         memset(w->p + w->len, 0, n);
         w->len += n;
     }

@@ -99,18 +99,18 @@ static inline size_t pem_wrap_text(const uint8_t *body, size_t n, size_t width, 
     return pem_wrap_label("CERTIFICATE", body, n, width, eol, dst);
 }
 
-// The largest DER a test armours: past the chain room of 12,288 bytes
+// The largest DER a test armours: past the chain buffer of 12,288 bytes
 // that the tests give (test/pem_files_test.c). One certificate may fill
-// that room, or be a byte over it.
+// that buffer, or be a byte over it.
 #define PEM_ARMOR_DER_MAX 12800
-// The body room pem_armor_label needs: the larger of CH_X509_MAX's body
+// The body buffer pem_armor_label needs: the larger of CH_X509_MAX's body
 // and PEM_ARMOR_DER_MAX's.
 #define PEM_ARMOR_DER_BODY_MAX (4 * ((PEM_ARMOR_DER_MAX + 2) / 3))
 #define PEM_ARMOR_BODY_MAX                                                                         \
     (CH_PEM_BODY_MAX > PEM_ARMOR_DER_BODY_MAX ? CH_PEM_BODY_MAX : PEM_ARMOR_DER_BODY_MAX)
 
 // src as one block of label in dst. Returns 0 when src is longer than the
-// body room holds, and a test then sees a block that did not decode.
+// body buffer holds, and a test then sees a block that did not decode.
 static inline size_t pem_armor_label(const char *label, const uint8_t *src, size_t n, size_t width,
                                      const char *eol, uint8_t *dst) {
     static uint8_t body[PEM_ARMOR_BODY_MAX];

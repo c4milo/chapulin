@@ -138,8 +138,8 @@ static void pem_tests_limits(const uint8_t *buf, uint8_t *mut, size_t base, cons
     // body_ok rejects on that and never consults the writer -- the
     // wbuf's sticky error is the rule under test here.
     {
-        size_t room = CH_PEM_MAX - 27 - 1 - 25 - 1;
-        size_t body = room & ~(size_t)3; // whole quantums only
+        size_t space = CH_PEM_MAX - 27 - 1 - 25 - 1;
+        size_t body = space & ~(size_t)3; // whole quantums only
         size_t n = 0;
         memcpy(mut, "-----BEGIN CERTIFICATE-----", 27);
         n = 27;

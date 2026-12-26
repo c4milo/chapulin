@@ -1,14 +1,14 @@
 # The QUIC server role
 
 This document scoped `ROLE=server` with `TRANSPORT=quic-nonblocking` before it existed, and
-records what it owes now that it does. The Makefile refused the combination when
+records what it needs now that it does. The Makefile refused the combination when
 this was written and no longer does.
 
 **Read "What has since landed" first.** The sections under "What is missing"
 below are the original scope, kept because the reasoning in them is still the
 reasoning; every item they describe has since been built, and that section
 says which. Interop ran outside this tree, through colibri ("Verification
-owed" below).
+pending" below).
 
 `docs/quic.md` is the client's record and `docs/server.md` the role's. This
 one covers only what the two together do not.
@@ -64,7 +64,7 @@ byte, header protection included.
 
 **Retry minting (was item 2).** `quic_retry_tag` writes the tag
 `quic_retry_ok` checks, against A.4's printed bytes. One `gcm_seal` serves
-both, so minting and checking cannot disagree and no mutant is owed.
+both, so minting and checking cannot disagree and no mutant is needed.
 
 **The server's transport parameters (was item 3), in part.** The server's
 EncryptedExtensions carries a body its caller supplies, and the ClientHello
@@ -364,7 +364,7 @@ Which levels a server can close at depends on where it failed:
 - **After the client Finished.** An `on_crypto_out` that refuses the
   NewSessionTicket's 1-RTT bytes fails a server that is already connected,
   with internal_error and 0x0150. It keeps the write keys of the case
-  above, the 1-RTT ones among them, and owes a close at each.
+  above, the 1-RTT ones among them, and needs a close at each.
 
 colibri reads `ch_quic_error_code`, calls `ch_quic_seal_close` once at each of
 those levels, sends the packets, and calls `ch_quic_close`. A server sends a
@@ -632,7 +632,7 @@ claimed until `bin/srv_quic_test` showed a whole flight leaving the driver.
 The interop item below records its first finished handshake against another
 implementation.
 
-## Verification owed
+## Verification pending
 
 - RFC 9001 Appendix A vectors for both Initial directions and for a minted
   Retry tag.

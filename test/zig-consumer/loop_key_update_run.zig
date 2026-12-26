@@ -7,13 +7,13 @@
 //! peer stop the process.
 //!
 //! No call sends a KeyUpdate alone: seal writes one into side before its
-//! data when an answer is owed. So the test sets the client's
-//! key_update_owed before each seal of one byte, hands the server the
+//! data when an answer is pending. So the test sets the client's
+//! key_update_pending before each seal of one byte, hands the server the
 //! KeyUpdate record, and drops the data record, which would end the run. That record took sequence
 //! number 0 of the client's next key, so the test also moves the server's
 //! read sequence number past it. The API promises nothing about a
 //! session's fields (docs/zig.md, "What stays out"). Before each seal,
-//! seal_room keeps the KeyUpdate record's room in one buffer, where
+//! seal_len_max keeps the space for the KeyUpdate record in one buffer, where
 //! writable_len counts the data record alone (docs/decisions.md 253).
 const chapulin = @import("chapulin");
 const fixture = @import("fixture.zig");
@@ -26,11 +26,11 @@ const tcp = chapulin.tcp;
 const run_max: usize = c.CH_KEY_UPDATE_RUN_MAX;
 /// The bytes rec_seal adds to each record (record.h).
 const overhead: usize = c.REC_OVERHEAD;
-/// One seal of one byte while an answer is owed writes the KeyUpdate
+/// One seal of one byte while an answer is pending writes the KeyUpdate
 /// record into side and a record of one byte into buf.
 var buf: [overhead + 1]u8 = undefined;
 var side: [tcp.key_update_record_len]u8 = undefined;
-/// Room for everything one read may send: the alert of a read that fails.
+/// Space for everything one read may send: the alert of a read that fails.
 var reply: [tcp.alert_record_len]u8 = undefined;
 
 /// A fresh pair. The client sends run_max + 1 KeyUpdates and no data, and
@@ -40,12 +40,12 @@ pub fn run() !void {
     // The server's ticket, read before the run starts.
     _ = try loop.drain(&loop.client, &loop.to_client);
     for (0..run_max + 1) |i| {
-        fixture.tcpPriv(&loop.client.tcp).t.key_update_owed = 1;
+        fixture.tcpPriv(&loop.client.tcp).t.key_update_pending = 1;
         const both = side.len + buf.len;
-        try check(loop.client.writable_len(buf.len) == 1 and loop.client.seal_room(both) == 1 and loop.client.seal_room(both - 1) == 0, "seal_room did not keep the room of the KeyUpdate record that is owed");
+        try check(loop.client.writable_len(buf.len) == 1 and loop.client.seal_len_max(both) == 1 and loop.client.seal_len_max(both - 1) == 0, "seal_len_max did not keep space for the KeyUpdate record that is pending");
         buf[tcp.plaintext_offset] = 'k';
         const sealed = try loop.client.seal(&buf, 1, &side);
-        try check(sealed.side.len == tcp.key_update_record_len and sealed.records.len == buf.len, "a seal that owes an answer did not write a KeyUpdate record into side and a record of one byte");
+        try check(sealed.side.len == tcp.key_update_record_len and sealed.records.len == buf.len, "a seal that has to send an answer did not write a KeyUpdate record into side and a record of one byte");
         if (i > 0) fixture.tcpPriv(&loop.server.tcp).t.rd.seq = 1;
         const update = sealed.side;
         if (i < run_max) {

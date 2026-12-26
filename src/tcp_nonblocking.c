@@ -72,8 +72,8 @@ int tcp_init(ch_tcp_priv *r, const ch_cfg *cfg) {
     // This client's own record_size_limit, sized to the caller's buffer,
     // the same arithmetic ch_handshake does. The ClientHello carries it,
     // ahead of every record this side reads (io.h).
-    size_t room = r->t.cfg.buf_len - REC_HDR - AEAD_TAG;
-    r->hs.record_size_limit = room > 0x4001 ? 0x4001 : (uint16_t)room;
+    size_t space = r->t.cfg.buf_len - REC_HDR - AEAD_TAG;
+    r->hs.record_size_limit = space > 0x4001 ? 0x4001 : (uint16_t)space;
     r->t.limit_sent = 1;
     r->t.peer_limit = CH_TX_PT;
 #if defined(CH_TRUST_WEBPKI) || defined(CH_ROLE_SERVER)
@@ -137,7 +137,7 @@ static int drive(ch_tcp_priv *r) {
 
 // The answers tcp_in gives before it reads a byte, or CH_OK when it may
 // read. A staged record the caller has not collected means this endpoint
-// owes the peer bytes, so nothing the peer sent can be an answer yet.
+// has to send the peer bytes, so nothing the peer sent can be an answer yet.
 static int refusal_on_entry(ch_tcp_priv *r) {
     if (tcp_nonblocking_session_dead(r)) {
         return CH_EPROTO;

@@ -88,7 +88,7 @@ void hsf_begin(handshake_state *h);
 //
 // Requires hsf_begin to have run, and cap bytes at out. The caller
 // passes the staging array its transport wants: a TCP driver passes
-// t->tx + REC_HDR and leaves room for the record header it writes
+// t->tx + REC_HDR and leaves space for the record header it writes
 // itself, and a QUIC driver passes t->tx whole, because RFC 9001 §4.1.3
 // puts no record header in front of a CRYPTO frame's bytes
 // (rfc9001.txt:462-464).

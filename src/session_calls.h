@@ -43,7 +43,7 @@ int tlsi_fail_into(ch_tls_priv *t, uint8_t description, uint8_t *out, size_t *ou
 // ch_tcp_init both ask, and each checks the I/O callbacks itself.
 int tlsi_config_ok(const ch_cfg *cfg);
 
-// Loads the stored epoch and checks a resuming ticket against it, the step a CA build owes
+// Loads the stored epoch and checks a resuming ticket against it, the step a CA build needs
 // before its first handshake message. Returns CH_OK when no epoch is configured, and CH_EINVAL
 // for every refusal, a ticket the stored epoch retired among them. Both client drivers call it.
 int tlsi_epoch_init(ch_tls_priv *t, const ch_cfg *cfg, int psk_ok);

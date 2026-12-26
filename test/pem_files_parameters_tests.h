@@ -104,9 +104,9 @@ static void test_key_parameters(void) {
     //  - the OID with a length octet of 7;
     //  - the OID itself, which the call takes;
     //  - the OID without its last byte, 0x07.
-    // The last row comes after the row that the call takes. So the room
+    // The last row comes after the row that the call takes. So the buffer
     // of 10 bytes holds that row's 0x07 in its last byte, and a check of
-    // the whole room would find prime256v1 there.
+    // the whole buffer would find prime256v1 there.
     static const uint8_t trailing[] = {0x06, 0x08, 0x2a, 0x86, 0x48, 0xce,
                                        0x3d, 0x03, 0x01, 0x07, 0x00};
     static const uint8_t short_oid[] = {0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01};
@@ -132,7 +132,7 @@ static void test_key_parameters(void) {
         if (i == 2 ? rc != CH_OK : rc != CH_EINVAL) {
             (void)fprintf(stderr, "  key parameters body %zu\n", i);
         }
-        // The check itself. The call's room of 10 bytes refuses a longer
+        // The check itself. The call's buffer of 10 bytes refuses a longer
         // DER before the check runs.
         CHECK(x509_pem_parameters_are_p256(bodies[i].der, bodies[i].len) == (i == 2));
     }

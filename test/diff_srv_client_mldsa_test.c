@@ -137,11 +137,11 @@ static int refusal_matches(const char *name, int rc, uint8_t alert) {
     return 0;
 }
 
-// The room where the server keeps the key of its client's leaf (srv_cfg.h).
+// The buffer where the server keeps the key of its client's leaf (srv_cfg.h).
 static ch_client_leaf verdict_leaf;
 
 // The reply of an accepted list, from what the C wrote: the key in the
-// room of the client's leaf, and the session's report.
+// buffer of the client's leaf, and the session's report.
 static void want_verdict(const ch_tls_priv *t, uint8_t entries) {
     const x509_client_leaf_info *leaf = t->cfg.srv.client_leaf;
     if (leaf->key_len != MLDSA87_PK_LEN || leaf->algorithm != X509_CLIENT_MLDSA87) {

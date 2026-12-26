@@ -34,9 +34,9 @@
 #define UTF8_LEN_MAX 4
 // The bytes ASN1_STRING_print hands a BIO in one write, as OpenSSL does.
 #define PRINT_CHUNK_LEN 80
-// The room for the arcs of an attribute type the layer has no name for:
+// The buffer for the arcs of an attribute type the layer has no name for:
 // OpenSSL writes 79 characters of them at most.
-#define TYPE_ARCS_ROOM 80
+#define TYPE_ARCS_CAP 80
 
 // Where text goes: a BIO, or nowhere for the pass that counts and checks
 // before the pass that writes.
@@ -210,7 +210,7 @@ static void text_put_text(text_writer *w, const char *text) {
 // line, the arcs of a type the layer has no name for. Returns 0 for a
 // type that the form does not write.
 static int text_put_type(text_writer *w, const ASN1_OBJECT *object, const name_form *form) {
-    char arcs[TYPE_ARCS_ROOM];
+    char arcs[TYPE_ARCS_CAP];
     const char *type = NULL;
     if (object->nid != NID_undef) {
         type = OBJ_nid2sn(object->nid);
@@ -290,10 +290,10 @@ int X509_NAME_print_ex(BIO *out, const X509_NAME *nm, int indent, unsigned long 
     return text.failed ? -1 : text.written;
 }
 
-// The UTF-8 of a string's characters in room, or their count alone with
-// a NULL room. Returns the bytes, or -1 where text_put_string returns 0
+// The UTF-8 of a string's characters in buffer, or their count alone with
+// a NULL buffer. Returns the bytes, or -1 where text_put_string returns 0
 // and for text of more than INT_MAX bytes.
-static int utf8_of_string(const ASN1_STRING *str, uint8_t *room) {
+static int utf8_of_string(const ASN1_STRING *str, uint8_t *buffer) {
     ch_x509_range rest = {str->data, (size_t)str->length};
     uint32_t character = 0;
     int len = 0;
@@ -305,8 +305,8 @@ static int utf8_of_string(const ASN1_STRING *str, uint8_t *room) {
            (got = ch_x509_character_next((uint8_t)str->type, &rest, &character)) == 1) {
         uint8_t utf8[UTF8_LEN_MAX];
         size_t character_len = utf8_of(character, utf8);
-        if (room != NULL) {
-            memcpy(room + len, utf8, character_len);
+        if (buffer != NULL) {
+            memcpy(buffer + len, utf8, character_len);
         }
         len += (int)character_len;
     }

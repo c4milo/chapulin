@@ -143,10 +143,10 @@ static int entry_pin(const uint8_t *message, size_t message_len, size_t index,
     return entry_pin_arm(message, message_len, index, arm, pin);
 }
 
-// The room each pinned session gives for the certificates it verifies
+// The buffer each pinned session gives for the certificates it verifies
 // (webpki_cfg.h, peer_chain), and the byte that fills it before a flight.
-static uint8_t pin_room[PIN_MESSAGE_MAX];
-#define PIN_ROOM_UNWRITTEN 0xaa
+static uint8_t pin_buffer[PIN_MESSAGE_MAX];
+#define PIN_BUFFER_UNWRITTEN 0xaa
 
 // A session that selected cert_type and carries pins, and anchors only
 // when row is not NULL.
@@ -156,9 +156,9 @@ static void pinned_session(ch_tls_priv *t, ch_trust_anchor *anchors, const webpk
     if (row != NULL) {
         row_session(row, anchors, t);
     }
-    memset(pin_room, PIN_ROOM_UNWRITTEN, sizeof pin_room);
-    t->cfg.peer_chain = pin_room;
-    t->cfg.peer_chain_cap = sizeof pin_room;
+    memset(pin_buffer, PIN_BUFFER_UNWRITTEN, sizeof pin_buffer);
+    t->cfg.peer_chain = pin_buffer;
+    t->cfg.peer_chain_cap = sizeof pin_buffer;
     // ISO C has no implicit conversion that adds const to an array's
     // element type, so the pins take the field's type by cast.
     t->cfg.spki_pins = (const uint8_t *)pins;
@@ -215,7 +215,7 @@ static void test_raw_keys(void) {
         CHECK(raw_flight(v, v->message, v->message_len, pins, 2, &h) == CH_OK);
         CHECK(h.leaf.alg == scheme_family(v->scheme));
         CHECK(h.leaf.path_entries == 0 && h.leaf.anchor_index == 0);
-        CHECK(pin_room[0] == PIN_ROOM_UNWRITTEN); // a raw key is no certificate to copy
+        CHECK(pin_buffer[0] == PIN_BUFFER_UNWRITTEN); // a raw key is no certificate to copy
         pin_of_nothing(pins[0]);
         sha256_of(v->spki, v->spki_len, pins[1]);
         CHECK(raw_flight(v, v->message, v->message_len, pins, 2, &h) == CH_OK);
@@ -331,10 +331,10 @@ static void test_chain_path_pins(const webpki_auth_vector *v) {
     }
     sha256_of(row->anchors[0].spki, row->anchors[0].spki_len, pins[1]);
     CHECK(chain_flight(v, row, row->message, row->message_len, pins, 2, &h) == CH_OK);
-    CHECK(h.leaf.path_entries != 0 && pin_room[0] == h.leaf.path_entries);
+    CHECK(h.leaf.path_entries != 0 && pin_buffer[0] == h.leaf.path_entries);
     int rc = chain_flight(v, row, row->message, row->message_len, pins, 1, &h);
     check_refusal(v->name, rc, h.alert, CH_EAUTH, ALERT_BAD_CERTIFICATE);
-    CHECK(pin_room[0] == PIN_ROOM_UNWRITTEN); // a path that no pin names is not copied
+    CHECK(pin_buffer[0] == PIN_BUFFER_UNWRITTEN); // a path that no pin names is not copied
 }
 
 // A pinned certificate appended to a chain another CA signed does not

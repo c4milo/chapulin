@@ -1,6 +1,6 @@
 // buf.h's contract for wb_init and wb_bytes with the copy left out: the
 // writer moves its length as buf.c does, and wb_bytes checks that its
-// source is readable and its room writable, but writes no byte. The
+// source is readable and its buffer writable, but writes no byte. The
 // writable_len harnesses count lengths alone, and the copy of up to
 // 1,630 symbolic bytes into ch_tls.tx took their formula past the memory
 // of its weight. The buf harness proves buf.c's own copy, and
@@ -23,6 +23,7 @@ void wb_bytes(wbuf *w, const uint8_t *src, size_t n) {
         w->err = 1;
         return;
     }
-    __CPROVER_assert(n == 0 || __CPROVER_w_ok(w->p + w->len, n), "wb_bytes: the room is writable");
+    __CPROVER_assert(n == 0 || __CPROVER_w_ok(w->p + w->len, n),
+                     "wb_bytes: the buffer is writable");
     w->len += n;
 }

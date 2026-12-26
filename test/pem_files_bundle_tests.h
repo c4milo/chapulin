@@ -1,7 +1,7 @@
 // The bundle call, ch_anchors_from_pem: the curl-style bundle file, a
-// bundle of 300 roots, the caller's rooms at their boundaries, and the
+// bundle of 300 roots, the caller's buffers at their boundaries, and the
 // text rule. Included by test/pem_files_test.c alone, which declares
-// CHECK, the rooms, the file buffer, the corpus helpers and the fixtures
+// CHECK, the buffers, the file buffer, the corpus helpers and the fixtures
 // this file uses.
 #ifndef CH_TEST_PEM_FILES_BUNDLE_TESTS_H
 #define CH_TEST_PEM_FILES_BUNDLE_TESTS_H
@@ -118,10 +118,10 @@ static void test_bundle_counts(void) {
     CHECK(anchors_in(file, n, sizeof bundle_der, 0, &count) == CH_EINVAL && count == 0);
 }
 
-// The caller's DER room: the roots share it, so a room of exactly their
+// The caller's DER buffer: the roots share it, so a buffer of exactly their
 // DER reads, and one byte less is refused. A root past the 3,072 bytes a
 // session's chain walk takes in one entry reads too: a root is no entry.
-static void test_bundle_room(void) {
+static void test_bundle_capacity(void) {
     corpus_entries le =
         entries_of(webpki_corpus_message_letsencrypt, sizeof webpki_corpus_message_letsencrypt);
     size_t root_len = le.len[3];

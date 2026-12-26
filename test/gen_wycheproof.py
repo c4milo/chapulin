@@ -172,7 +172,7 @@ def gen_chacha20_counter(d, out):
             if len(ct) != len(msg):
                 raise SystemExit(f"chacha20 counter tc{t['tcId']}: ct/msg length mismatch")
             if len(msg) > WP_CHACHA20_COUNTER_MSG_MAX:
-                raise SystemExit(f"chacha20 counter tc{t['tcId']}: a message over the test's room")
+                raise SystemExit(f"chacha20 counter tc{t['tcId']}: a message over the test's buffer")
             # The case stays inside the counter: its last block is 2^32 - 1 or below.
             if counter + max(len(msg) - 1, 0) // 64 > 0xffffffff:
                 raise SystemExit(f"chacha20 counter tc{t['tcId']}: a valid case past the counter")

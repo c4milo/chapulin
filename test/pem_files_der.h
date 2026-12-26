@@ -38,9 +38,9 @@ static const uint8_t pfd_p256_spki_head[] = {0x30, 0x59, 0x30, 0x13, 0x06, 0x07,
                                              0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a, 0x86, 0x48,
                                              0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00, 0x04};
 // The largest extensions content pfd_tbs pads with, and the largest
-// certificate pfd_cert builds. Both are past the 12,288-byte room the
+// certificate pfd_cert builds. Both are past the 12,288-byte buffer the
 // tests give a chain. So a test can build one certificate that fills that
-// room and one that overflows it.
+// buffer and one that overflows it.
 #define PFD_PAD_MAX 12400
 #define PFD_CERT_MAX 12600
 

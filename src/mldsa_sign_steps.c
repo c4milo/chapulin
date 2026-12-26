@@ -7,7 +7,7 @@
 // and transforms it, so a round holds NTT(y) or z, w, NTT(c) and two
 // polynomials of work: 18 of them, 18 kB (docs/decisions.md 159). Each
 // entry of A is sampled from rho just before its product, as the verifier
-// samples it (mldsa.c), and the commit's sums of a row take the room of
+// samples it (mldsa.c), and the commit's sums of a row take the buffer of
 // NTT(c) and of one polynomial of work (docs/decisions.md 349). A host object's signer runs
 // mlds_expand once for each signature, and each step then reads A and the three NTTs from st->ex
 // (docs/decisions.md 191).
@@ -134,25 +134,25 @@ static unsigned row_flags(unsigned first, unsigned count) {
 
 #ifdef MLD_WIDE_ENTRIES
 // The sum mlds_matrix_row computes before its inverse NTT, with A's entries sampled
-// MLD_WIDE_ENTRIES at a time in row order into room (docs/decisions.md 354): on the eight-way or
+// MLD_WIDE_ENTRIES at a time in row order into buffer (docs/decisions.md 354): on the eight-way or
 // the four-way Keccak on x86-64 (mldsa_avx2.h) and on the three Keccak states on arm64
 // (mldsa_neon.h). On x86-64 a group is a whole row, so one call of mlds_row sums it, its sums
-// stay in registers, and its room is this frame's: room is not read. On arm64 a group of three may
-// run on into the next row. Row i then first sums the entries that the call for row i - 1 sampled
-// last, from room[held] on, and its own last group may leave entries in room for row i + 1. sums
-// holds the sums between the calls. Returns 1, or 0 when an entry stops at its sampling bound. The
-// entries are public, so room is not wiped.
+// stay in registers, and its buffer is this frame's: buffer is not read. On arm64 a group of three
+// may run on into the next row. Row i then first sums the entries that the call for row i - 1
+// sampled last, from buffer[held] on, and its own last group may leave entries in buffer for row i
+// + 1. sums holds the sums between the calls. Returns 1, or 0 when an entry stops at its sampling
+// bound. The entries are public, so buffer is not wiped.
 static int mlds_matrix_row_wide(uint32_t cpu, mld_poly *row, mld_row_sums *sums,
-                                mld_poly room[MLDS_KEYGEN_ROOM], const uint8_t rho[MLD_RHO_BYTES],
+                                mld_poly buffer[MLDS_KEYGEN_CAP], const uint8_t rho[MLD_RHO_BYTES],
                                 unsigned i, const mld_poly v_hat[MLD_L]) {
     unsigned first = 0;
-#if MLDS_KEYGEN_ROOM == 1
+#if MLDS_KEYGEN_CAP == 1
     // A row is a whole number of groups here, so no entry is left for the next row, and the
-    // group's room is this frame's.
-    (void)room;
+    // group's buffer is this frame's.
+    (void)buffer;
     mld_poly group[MLD_WIDE_ENTRIES];
 #else
-    mld_poly *group = room;
+    mld_poly *group = buffer;
     _Static_assert(MLD_WIDE_ENTRIES < MLD_L, "a row's held entries do not end it");
     unsigned held = i * MLD_L % MLD_WIDE_ENTRIES;
     if (held != 0) {
@@ -173,39 +173,39 @@ static int mlds_matrix_row_wide(uint32_t cpu, mld_poly *row, mld_row_sums *sums,
 #endif // MLD_WIDE_ENTRIES
 
 // The sum mlds_matrix_row computes before its inverse NTT: on the sampler of several entries where
-// mld_wide_runs holds, and otherwise each entry sampled into room[0], and its sums held in sums
+// mld_wide_runs holds, and otherwise each entry sampled into buffer[0], and its sums held in sums
 // between the entries.
-static int mlds_matrix_row_sum(uint32_t cpu, mld_poly *row, mld_poly room[MLDS_KEYGEN_ROOM],
+static int mlds_matrix_row_sum(uint32_t cpu, mld_poly *row, mld_poly buffer[MLDS_KEYGEN_CAP],
                                mld_row_sums *sums, const uint8_t rho[MLD_RHO_BYTES], unsigned i,
                                const mld_poly v_hat[MLD_L]) {
 #ifdef MLD_WIDE_ENTRIES
     if (mld_wide_runs(cpu)) {
-        return mlds_matrix_row_wide(cpu, row, sums, room, rho, i, v_hat);
+        return mlds_matrix_row_wide(cpu, row, sums, buffer, rho, i, v_hat);
     }
 #endif
     for (unsigned j = 0; j < MLD_L; j++) {
-        if (!mld_sample_ntt_cpu(cpu, &room[0], rho, (uint8_t)j, (uint8_t)i)) {
+        if (!mld_sample_ntt_cpu(cpu, &buffer[0], rho, (uint8_t)j, (uint8_t)i)) {
             return 0;
         }
-        mlds_row(cpu, row, sums, &room[0], &v_hat[j], 1, row_flags(j, 1));
+        mlds_row(cpu, row, sums, &buffer[0], &v_hat[j], 1, row_flags(j, 1));
     }
     return 1;
 }
 
-int mlds_matrix_row(uint32_t cpu, mld_poly *row, mld_poly room[MLDS_KEYGEN_ROOM],
+int mlds_matrix_row(uint32_t cpu, mld_poly *row, mld_poly buffer[MLDS_KEYGEN_CAP],
                     mld_row_sums *sums, const uint8_t rho[MLD_RHO_BYTES], unsigned i,
                     const mld_poly v_hat[MLD_L]) {
-    if (!mlds_matrix_row_sum(cpu, row, room, sums, rho, i, v_hat)) {
+    if (!mlds_matrix_row_sum(cpu, row, buffer, sums, rho, i, v_hat)) {
         // Defined values for the caller. Its ct_wipe of its state
         // writes zero to row afterwards as well.
         for (unsigned n = 0; n < MLD_N; n++) {
             row->coeffs[n] = 0;
         }
-#if MLDS_KEYGEN_ROOM > 1
-        // And for the next row, which reads the entries this row's last group left in room.
-        for (unsigned k = 0; k < MLDS_KEYGEN_ROOM; k++) {
+#if MLDS_KEYGEN_CAP > 1
+        // And for the next row, which reads the entries this row's last group left in buffer.
+        for (unsigned k = 0; k < MLDS_KEYGEN_CAP; k++) {
             for (unsigned n = 0; n < MLD_N; n++) {
-                room[k].coeffs[n] = 0;
+                buffer[k].coeffs[n] = 0;
             }
         }
 #endif
@@ -483,8 +483,8 @@ static uint32_t keygen_sample_s2(mlds_keygen_state *st, unsigned i) {
 }
 
 uint32_t mlds_keygen_row(mlds_keygen_state *st, uint8_t *sk, uint8_t *pk, unsigned i) {
-    uint32_t ok =
-        (uint32_t)mlds_matrix_row(st->cpu, &st->row, st->room, &st->sums, st->seeds, i, st->s1_hat);
+    uint32_t ok = (uint32_t)mlds_matrix_row(st->cpu, &st->row, st->buffer, &st->sums, st->seeds, i,
+                                            st->s1_hat);
     // Row i reads s2[i] from the group of s2 that the first row of the group sampled.
     ok &= keygen_sample_s2(st, i);
     mld_poly *s2 = &st->s2[mlds_group_at(i)];

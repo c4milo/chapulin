@@ -210,7 +210,7 @@ uint64_t SSL_CTX_get_options(const SSL_CTX *ctx);
 // How a connection reads its input. A new SSL takes the context's
 // read_ahead. With it clear, the default, the connection reads one record
 // at a time, as OpenSSL does, so a record it has not opened stays in the
-// BIO. With it set, the connection reads what the BIO gives into a room
+// BIO. With it set, the connection reads what the BIO gives into a buffer
 // of its own length, 17 KiB. OpenSSL reads ahead into a buffer of the
 // length set, and the layer keeps nothing of the length.
 #define SSL_CTX_get_read_ahead(ctx) SSL_CTX_ctrl(ctx, SSL_CTRL_GET_READ_AHEAD, 0, NULL)
@@ -229,7 +229,7 @@ void SSL_CTX_set_default_read_buffer_len(SSL_CTX *ctx, size_t len);
 //    changes no verdict: a chain or a name that does not verify fails
 //    the handshake, and a client with no root or no name fails
 //    SSL_connect before it sends a byte.
-//  - A client's callback hears one verdict, chapulin's, in one call, and
+//  - A client's callback gets one verdict, chapulin's, in one call, and
 //    can only refuse. For a server that chapulin verified,
 //    preverify_ok is 1 and the error is X509_V_OK. A callback that
 //    answers 0 fails the connection: the client sends the fatal alert
@@ -250,7 +250,7 @@ void SSL_CTX_set_default_read_buffer_len(SSL_CTX *ctx, size_t len);
 //    changes nothing, because TLS 1.3 has no second handshake.
 //    SSL_VERIFY_POST_HANDSHAKE fails SSL_accept: chapulin's server asks
 //    inside the handshake alone.
-//  - A server's callback hears one verdict too, in one call. For a
+//  - A server's callback gets one verdict too, in one call. For a
 //    client whose certificate chapulin verified, preverify_ok is 1, and
 //    an answer of 0 fails the connection. For one that chapulin refused,
 //    preverify_ok is 0 and the answer changes nothing. For a client that

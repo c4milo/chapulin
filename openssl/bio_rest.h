@@ -1,4 +1,4 @@
-// What a BIO holds up to its end, read whole into one room: the bytes of
+// What a BIO holds up to its end, read whole into one buffer: the bytes of
 // the d2i reads, which hold one object of DER. The layer's d2i calls
 // include this header, and a program sees none of it.
 #ifndef CHAPULIN_OPENSSL_BIO_REST_H
@@ -25,7 +25,7 @@ typedef struct {
 // allocation fails.
 int bio_rest_read(BIO *bio, bio_rest *rest);
 
-// Wipes the room, since a key's DER passes through it, and frees it.
+// Wipes the buffer, since a key's DER passes through it, and frees it.
 void bio_rest_free(bio_rest *rest);
 
 #endif

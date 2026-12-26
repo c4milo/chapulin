@@ -105,7 +105,7 @@ int ch_certificate_request_write(uint32_t cpu, const uint8_t priv[32],
     request_lengths n = measure(names_length(names, name_count));
     // The outer header comes first and states the signature's length, which
     // varies. So the info is written once at the start of der, where it is
-    // signed, and once more behind the header. The room is the longest
+    // signed, and once more behind the header. The buffer is the longest
     // signature's.
     if (der_cap < certificate_element_len(certificate_body_len(n.info, P256_SIG_MAX))) {
         return CH_ECAP;

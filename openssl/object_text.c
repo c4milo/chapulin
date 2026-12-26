@@ -28,17 +28,17 @@
 
 // Where an identifier's text goes. len counts every character.
 typedef struct {
-    char *room;   // not NULL: takes the first room_len - 1 characters
-    int room_len; // the bytes at room
-    BIO *out;     // not NULL: takes every character
-    int len;      // the characters so far
-    int failed;   // 1 once the BIO took fewer bytes than it was given
+    char *buffer;   // not NULL: takes the first buffer_len - 1 characters
+    int buffer_len; // the bytes at buffer
+    BIO *out;       // not NULL: takes every character
+    int len;        // the characters so far
+    int failed;     // 1 once the BIO took fewer bytes than it was given
 } object_text;
 
 static void object_text_put(object_text *text, const char *piece, int piece_len) {
-    for (int i = 0; text->room != NULL && i < piece_len; i++) {
-        if (text->len + i < text->room_len - 1) {
-            text->room[text->len + i] = piece[i];
+    for (int i = 0; text->buffer != NULL && i < piece_len; i++) {
+        if (text->len + i < text->buffer_len - 1) {
+            text->buffer[text->len + i] = piece[i];
         }
     }
     if (text->out != NULL && BIO_write(text->out, piece, piece_len) != piece_len) {
@@ -47,11 +47,11 @@ static void object_text_put(object_text *text, const char *piece, int piece_len)
     text->len += piece_len;
 }
 
-// Ends the text in room with a terminator, after the last character
-// that room took.
+// Ends the text in buffer with a terminator, after the last character
+// that buffer took.
 static void object_text_end(object_text *text) {
-    if (text->room != NULL) {
-        text->room[text->len < text->room_len ? text->len : text->room_len - 1] = '\0';
+    if (text->buffer != NULL) {
+        text->buffer[text->len < text->buffer_len ? text->len : text->buffer_len - 1] = '\0';
     }
 }
 
@@ -93,9 +93,9 @@ static int refused(void) {
     return -1;
 }
 
-int object_arcs_text(const ASN1_OBJECT *object, char *room, size_t room_len) {
-    object_text text = {room, (int)room_len, NULL, 0, 0};
-    if (!object_text_put_arcs(&text, object) || (size_t)text.len >= room_len) {
+int object_arcs_text(const ASN1_OBJECT *object, char *buffer, size_t buffer_len) {
+    object_text text = {buffer, (int)buffer_len, NULL, 0, 0};
+    if (!object_text_put_arcs(&text, object) || (size_t)text.len >= buffer_len) {
         return 0;
     }
     object_text_end(&text);

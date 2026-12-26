@@ -240,7 +240,7 @@ void SSL_CTX_set_post_handshake_auth(SSL_CTX *ctx, int val) {
     (void)val;
 }
 
-// Each SSL reads into a room of SSL_INPUT_CAP bytes, whatever the length
+// Each SSL reads into a buffer of SSL_INPUT_CAP bytes, whatever the length
 // (ssl_types.h).
 void SSL_CTX_set_default_read_buffer_len(SSL_CTX *ctx, size_t len) {
     (void)ctx;

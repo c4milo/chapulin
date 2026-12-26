@@ -104,7 +104,7 @@ int EVP_PKEY_get_group_name(const EVP_PKEY *pkey, char *name, size_t name_sz, si
     if (name != NULL) {
         if (name_sz <= len) {
             ERRQ_PUT(ERR_LIB_EVP, ERR_R_PASSED_INVALID_ARGUMENT,
-                     "the room does not hold the curve's name and its terminator");
+                     "the buffer does not hold the curve's name and its terminator");
             return 0;
         }
         memcpy(name, names->group, len + 1);
@@ -123,7 +123,7 @@ int EVP_PKEY_get_default_digest_name(EVP_PKEY *pkey, char *mdname, size_t mdname
     }
     const char *digest = names->digest_rule == DIGEST_MANDATORY ? SN_undef : SN_sha256;
     if (mdname != NULL && mdname_sz != 0) {
-        // As much of the name as the room holds before its terminator.
+        // As much of the name as the buffer holds before its terminator.
         size_t len = strlen(digest);
         size_t kept = len < mdname_sz ? len : mdname_sz - 1;
         memcpy(mdname, digest, kept);

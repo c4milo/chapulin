@@ -337,7 +337,7 @@ static void test_cpu(void) {
 }
 
 // The bytes the search reads below the caller: the call's frame, with the
-// DER room, and the signer's frames.
+// DER buffer, and the signer's frames.
 #define RESIDUE_BYTES 32768
 static uint8_t residue[RESIDUE_BYTES];
 

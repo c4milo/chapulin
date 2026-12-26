@@ -31,18 +31,18 @@ The model takes these facts from the C, which `tls_write.c`, `cfg.h`,
   before `ch_write` sends the KeyUpdate that retires it:
   `REC_AES_GCM_RECORDS_MAX - 1` under AES-GCM, and `SIZE_MAX` under
   ChaCha20-Poly1305 and in a build without `-DCH_SUITE_AES_GCM`.
-- `records_before_key_update` gives `room`. It answers 0 while
-  `key_update_owed` is set, because the KeyUpdate that a peer's request
-  owes goes out before the next data record. Otherwise under AES-GCM it
+- `records_before_key_update` gives `before`. It answers 0 while
+  `key_update_pending` is set, because the KeyUpdate that a peer's request
+  requires goes out before the next data record. Otherwise under AES-GCM it
   computes `perKey - seq` in `uint64_t` when `seq < perKey`, and answers 0
-  otherwise. So `room` is 0 to 2^24 - 1, which a `size_t` of 24 bits or
+  otherwise. So `before` is 0 to 2^24 - 1, which a `size_t` of 24 bits or
   more holds unchanged, and `ct.h` refuses any build whose `size_t` has
   fewer than 32 bits. Under ChaCha20-Poly1305 it answers `SIZE_MAX`. Every
-  theorem here takes any `room` and any `perKey`, so none of them depends
+  theorem here takes any `before` and any `perKey`, so none of them depends
   on what the cast to `size_t` keeps.
-- `writableLen_of_cap_le_room` proves that `writableLen` returns what
-  `records_fill` returns for every `room` of `cap` or more, and `SIZE_MAX`
-  is such a `room`.
+- `writableLen_of_cap_le_before` proves that `writableLen` returns what
+  `records_fill` returns for every `before` of `cap` or more, and `SIZE_MAX`
+  is such a `before`.
 
 This module is written from the C, not from an RFC, and CONTRACT.md says why.
 `test/diff_writable_len.h` compares `writableLen` with the C's
@@ -100,10 +100,10 @@ def recordsFill (cap limit : Nat) : RecordsFill :=
   else
     { whole, inWhole, overhead, withOneMore, records := whole, fill := inWhole }
 
-/-- What `fill_across_key_update` computes for one `cap`, `limit`, `room` and
+/-- What `fill_across_key_update` computes for one `cap`, `limit`, `before` and
 `perKey`: its four locals, under the C's names, and its result. -/
 structure FillAcross where
-  /-- `left`: what `cap` holds after `room` whole records. -/
+  /-- `left`: what `cap` holds after `before` whole records. -/
   left : Nat
   /-- `rest`: what `left` holds after the KeyUpdate record, or 0. -/
   rest : Nat
@@ -112,32 +112,32 @@ structure FillAcross where
   /-- `after`: the plaintext of those records, cut to `perKey` records when
   there are more. -/
   after : Nat
-  /-- The return value, `room * limit + after`. -/
+  /-- The return value, `before * limit + after`. -/
   fill : Nat
 
-/-- `fill_across_key_update (cap, limit, room, per_key)`: the most plaintext
-`cap` bytes carry when `ch_write` sends `room` whole records under the current
+/-- `fill_across_key_update (cap, limit, before, per_key)`: the most plaintext
+`cap` bytes carry when `ch_write` sends `before` whole records under the current
 key, then the KeyUpdate record, then at most `perKey` records under the next
-key. `ch_writable_len` calls it only when `room` is below the count
-`records_fill` returns for `cap`. `cap - room * (limit + REC_OVERHEAD)` stops
+key. `ch_writable_len` calls it only when `before` is below the count
+`records_fill` returns for `cap`. `cap - before * (limit + REC_OVERHEAD)` stops
 at 0 here where the C's would wrap, and `fillAcrossKeyUpdate_fits` proves that
 the product is at most `cap` at every call, so the two agree there. -/
-def fillAcrossKeyUpdate (cap limit room perKey : Nat) : FillAcross :=
-  let left := cap - room * (limit + recOverhead)
+def fillAcrossKeyUpdate (cap limit before perKey : Nat) : FillAcross :=
+  let left := cap - before * (limit + recOverhead)
   let rest := if left > keyUpdateRecordLen then left - keyUpdateRecordLen else 0
   let records := (recordsFill rest limit).records
   let after := if records > perKey then perKey * limit else (recordsFill rest limit).fill
-  { left, rest, records, after, fill := room * limit + after }
+  { left, rest, records, after, fill := before * limit + after }
 
 /-- `ch_writable_len (t, cap)`, where `limit` is what `record_plaintext_max (t)`
-answers, `room` is what `records_before_key_update (t)` answers and `perKey`
+answers, `before` is what `records_before_key_update (t)` answers and `perKey`
 is what `records_per_key (t)` answers. -/
-def writableLen (cap limit room perKey : Nat) : Nat :=
+def writableLen (cap limit before perKey : Nat) : Nat :=
   if limit = 0 then 0
   else
     let records := (recordsFill cap limit).records
     let fill := (recordsFill cap limit).fill
-    if records > room then (fillAcrossKeyUpdate cap limit room perKey).fill else fill
+    if records > before then (fillAcrossKeyUpdate cap limit before perKey).fill else fill
 
 /-- `records_fill`'s count is `whole`, or `whole + 1` when one more record
 carries a byte. -/
@@ -197,28 +197,28 @@ theorem recordsFill_fits (w cap limit : Nat) (h_width : 15 ≤ w) (h_cap : cap <
   split <;> split <;> dsimp only <;> simp only [recOverhead, txPtMax] at * <;> omega
 
 /-- Every product and sum `fill_across_key_update` computes is at most `cap`, so
-it fits the `size_t` that holds `cap`: `room * (limit + REC_OVERHEAD)`, which
-is `room` whole records; the clamp's `per_key * limit`, when the clamp runs;
-and the return value, `room * limit + after`. `room` is below the records
+it fits the `size_t` that holds `cap`: `before * (limit + REC_OVERHEAD)`, which
+is `before` whole records; the clamp's `per_key * limit`, when the clamp runs;
+and the return value, `before * limit + after`. `before` is below the records
 `cap` carries, as `ch_writable_len` checks before the call, and every one of
-them but the last is whole, so `room` whole records fit `cap`. `rest` is at
+them but the last is whole, so `before` whole records fit `cap`. `rest` is at
 most `cap`, so `recordsFill_fits` covers the `records_fill` call on it, and
 `limit + REC_OVERHEAD`. -/
-theorem fillAcrossKeyUpdate_fits (cap limit room perKey : Nat)
-    (h_room : room < (recordsFill cap limit).records) :
-    room * (limit + recOverhead) ≤ cap ∧
-      ((fillAcrossKeyUpdate cap limit room perKey).records > perKey → perKey * limit ≤ cap) ∧
-      (fillAcrossKeyUpdate cap limit room perKey).fill ≤ cap := by
-  have h_room_whole : room ≤ (recordsFill cap limit).whole := by
+theorem fillAcrossKeyUpdate_fits (cap limit before perKey : Nat)
+    (h_width : before < (recordsFill cap limit).records) :
+    before * (limit + recOverhead) ≤ cap ∧
+      ((fillAcrossKeyUpdate cap limit before perKey).records > perKey → perKey * limit ≤ cap) ∧
+      (fillAcrossKeyUpdate cap limit before perKey).fill ≤ cap := by
+  have h_before_whole : before ≤ (recordsFill cap limit).whole := by
     rcases recordsFill_records cap limit with h_count | h_count <;> omega
-  have h_room_fits : room * (limit + recOverhead) ≤ cap :=
-    Nat.le_trans (Nat.mul_le_mul_right _ h_room_whole) (recordsFill_whole_mul_le cap limit)
+  have h_before_fits : before * (limit + recOverhead) ≤ cap :=
+    Nat.le_trans (Nat.mul_le_mul_right _ h_before_whole) (recordsFill_whole_mul_le cap limit)
   -- rest is what cap holds after those records and the KeyUpdate record.
   have h_rest_fits :
-      (fillAcrossKeyUpdate cap limit room perKey).rest + room * (limit + recOverhead) ≤ cap := by
+      (fillAcrossKeyUpdate cap limit before perKey).rest + before * (limit + recOverhead) ≤ cap := by
     simp only [fillAcrossKeyUpdate]
     split <;> omega
-  generalize h_rest : (fillAcrossKeyUpdate cap limit room perKey).rest = rest at h_rest_fits
+  generalize h_rest : (fillAcrossKeyUpdate cap limit before perKey).rest = rest at h_rest_fits
   simp only [fillAcrossKeyUpdate] at h_rest ⊢
   rw [h_rest]
   -- The clamp runs only when rest holds perKey whole records, whose plaintext
@@ -232,29 +232,29 @@ theorem fillAcrossKeyUpdate_fits (cap limit room perKey : Nat)
         ≤ (recordsFill rest limit).whole * limit := Nat.mul_le_mul_right limit h_whole_at_least
       _ ≤ (recordsFill rest limit).fill := recordsFill_whole_mul_le_fill rest limit
       _ ≤ rest := h_fill_le
-  have h_product := Nat.mul_add room limit recOverhead
+  have h_product := Nat.mul_add before limit recOverhead
   split <;> omega
 
 /-- `ch_writable_len`'s answer is at most `cap`, for every `limit`, every
-`room` and every `perKey`, `SIZE_MAX` for a ChaCha20-Poly1305 key among
+`before` and every `perKey`, `SIZE_MAX` for a ChaCha20-Poly1305 key among
 them. -/
-theorem writableLen_le_cap (cap limit room perKey : Nat) :
-    writableLen cap limit room perKey ≤ cap := by
+theorem writableLen_le_cap (cap limit before perKey : Nat) :
+    writableLen cap limit before perKey ≤ cap := by
   simp only [writableLen]
   split
   · exact Nat.zero_le cap
   · split
     · rename_i h_crosses
-      exact (fillAcrossKeyUpdate_fits cap limit room perKey h_crosses).2.2
+      exact (fillAcrossKeyUpdate_fits cap limit before perKey h_crosses).2.2
     · exact recordsFill_fill_le cap limit
 
-/-- At a `room` of `cap` or more, `ch_writable_len` answers what `records_fill`
-answers and counts no KeyUpdate. `SIZE_MAX`, the `room` of a ChaCha20-Poly1305
-key while `key_update_owed` is clear, is at least every `cap` a `size_t`
+/-- At a `before` of `cap` or more, `ch_writable_len` answers what `records_fill`
+answers and counts no KeyUpdate. `SIZE_MAX`, the `before` of a ChaCha20-Poly1305
+key while `key_update_pending` is clear, is at least every `cap` a `size_t`
 holds. -/
-theorem writableLen_of_cap_le_room (cap limit room perKey : Nat) (h_limit_pos : 1 ≤ limit)
-    (h_room : cap ≤ room) :
-    writableLen cap limit room perKey = (recordsFill cap limit).fill := by
+theorem writableLen_of_cap_le_before (cap limit before perKey : Nat) (h_limit_pos : 1 ≤ limit)
+    (h_width : cap ≤ before) :
+    writableLen cap limit before perKey = (recordsFill cap limit).fill := by
   have h_records := recordsFill_records_le cap limit
   simp only [writableLen]
   rw [if_neg (by omega), if_neg (by omega)]
@@ -298,24 +298,24 @@ theorem writableLenInPlace_le_cap (cap limit perKey : Nat) :
       exact writableLenInPlace_clamp_le cap limit perKey h_more
     · exact recordsFill_fill_le cap limit
 
-/-- Where no clamp runs, the in-place answer is the copy write's at a `room` of
+/-- Where no clamp runs, the in-place answer is the copy write's at a `before` of
 `cap` or more: the records alone, with no KeyUpdate record among them. -/
-theorem writableLenInPlace_eq_writableLen (cap limit room perKey : Nat) (h_limit_pos : 1 ≤ limit)
-    (h_room : cap ≤ room) (h_key : cap ≤ perKey) :
-    writableLenInPlace cap limit perKey = writableLen cap limit room perKey := by
+theorem writableLenInPlace_eq_writableLen (cap limit before perKey : Nat) (h_limit_pos : 1 ≤ limit)
+    (h_width : cap ≤ before) (h_key : cap ≤ perKey) :
+    writableLenInPlace cap limit perKey = writableLen cap limit before perKey := by
   have h_records := recordsFill_records_le cap limit
-  rw [writableLen_of_cap_le_room cap limit room perKey h_limit_pos h_room]
+  rw [writableLen_of_cap_le_before cap limit before perKey h_limit_pos h_width]
   simp only [writableLenInPlace]
   rw [if_neg (by omega), if_neg (by omega)]
 
-/-- `seal_room_in_place (cap, limit, per_key, before)` (`tls_write_rules.h`):
-`ch_seal_room` in a `TRANSPORT=tcp-nonblocking` build, where `before` is what
+/-- `seal_len_max_in_place (cap, limit, per_key, before)` (`tls_write_rules.h`):
+`ch_seal_len_max` in a `TRANSPORT=tcp-nonblocking` build, where `before` is what
 `records_before_key_update (t)` answers. A write of `before` records or fewer
 writes no KeyUpdate, so its records take up to `cap`. A longer one writes the
 KeyUpdate record into side first, so its records take up to `cap` less
 `keyUpdateRecordLen`, and at most `perKey` of them (docs/decisions.md 253).
 `withKeyUpdate` is the C's local `with`, which Lean reserves. -/
-def sealRoomInPlace (cap limit perKey before : Nat) : Nat :=
+def sealLenMaxInPlace (cap limit perKey before : Nat) : Nat :=
   let without := writableLenInPlace cap limit before
   if cap < keyUpdateRecordLen then without
   else
@@ -491,19 +491,19 @@ theorem writableLenInPlace_spec (cap limit perKey n : Nat) (h_limit : 1 ≤ limi
     have h_overhead := Nat.mul_le_mul_right recOverhead h_mono
     exact ⟨by omega, by omega⟩
 
-/-- `ch_seal_room`'s answer is the most plaintext one `ch_seal_in_place` seals
+/-- `ch_seal_len_max`'s answer is the most plaintext one `ch_seal_in_place` seals
 when its records and its KeyUpdate record share `cap` bytes: `n` bytes, in
 records one key seals, fit with the KeyUpdate their write needs exactly when
 `n` is at most the answer. `before` is at most `perKey`, as
 `records_before_key_update` answers. So every `n` up to the answer fits, and
 one byte more does not (docs/decisions.md 253). -/
-theorem sealRoomInPlace_spec (cap limit perKey before n : Nat) (h_limit : 1 ≤ limit)
+theorem sealLenMaxInPlace_spec (cap limit perKey before n : Nat) (h_limit : 1 ≤ limit)
     (h_before : before ≤ perKey) :
     recordCount n limit ≤ perKey ∧ sealedLen n limit before ≤ cap ↔
-      n ≤ sealRoomInPlace cap limit perKey before := by
+      n ≤ sealLenMaxInPlace cap limit perKey before := by
   have h_without := writableLenInPlace_spec cap limit before n h_limit
   have h_with := writableLenInPlace_spec (cap - keyUpdateRecordLen) limit perKey n h_limit
-  simp only [sealRoomInPlace, sealedLen]
+  simp only [sealLenMaxInPlace, sealedLen]
   by_cases h_key_update : recordCount n limit > before
   · -- More records than `before`: the KeyUpdate record goes first.
     rw [if_pos h_key_update]
@@ -545,37 +545,37 @@ theorem sealRoomInPlace_spec (cap limit perKey before n : Nat) (h_limit : 1 ≤ 
         · obtain ⟨_, h_fits⟩ := h_without.mpr h_le
           exact ⟨by omega, by omega⟩
 
-/-- `ch_seal_room`'s answer is at most `cap`, for every `limit`, `perKey` and
+/-- `ch_seal_len_max`'s answer is at most `cap`, for every `limit`, `perKey` and
 `before`, `SIZE_MAX` among them. -/
-theorem sealRoomInPlace_le_cap (cap limit perKey before : Nat) :
-    sealRoomInPlace cap limit perKey before ≤ cap := by
+theorem sealLenMaxInPlace_le_cap (cap limit perKey before : Nat) :
+    sealLenMaxInPlace cap limit perKey before ≤ cap := by
   have h_without := writableLenInPlace_le_cap cap limit before
   have h_with := writableLenInPlace_le_cap (cap - keyUpdateRecordLen) limit perKey
-  simp only [sealRoomInPlace]
+  simp only [sealLenMaxInPlace]
   split
   · exact h_without
   · split <;> omega
 
-/-- `ch_seal_room`'s answer passes `ch_seal_in_place`'s check: it is at most
+/-- `ch_seal_len_max`'s answer passes `ch_seal_in_place`'s check: it is at most
 `ch_writable_len`'s, so a seal of it is never refused for its length. -/
-theorem sealRoomInPlace_le_writableLenInPlace (cap limit perKey before : Nat)
+theorem sealLenMaxInPlace_le_writableLenInPlace (cap limit perKey before : Nat)
     (h_limit : 1 ≤ limit) (h_before : before ≤ perKey) :
-    sealRoomInPlace cap limit perKey before ≤ writableLenInPlace cap limit perKey := by
-  obtain ⟨h_count, h_fits⟩ := (sealRoomInPlace_spec cap limit perKey before
-    (sealRoomInPlace cap limit perKey before) h_limit h_before).mpr (Nat.le_refl _)
+    sealLenMaxInPlace cap limit perKey before ≤ writableLenInPlace cap limit perKey := by
+  obtain ⟨h_count, h_fits⟩ := (sealLenMaxInPlace_spec cap limit perKey before
+    (sealLenMaxInPlace cap limit perKey before) h_limit h_before).mpr (Nat.le_refl _)
   simp only [sealedLen] at h_fits
   exact (writableLenInPlace_spec cap limit perKey _ h_limit).mp ⟨h_count, by omega⟩
 
 /-- Where the write of `ch_writable_len`'s answer needs no KeyUpdate,
-`ch_seal_room` answers the same. -/
-theorem sealRoomInPlace_eq_writableLenInPlace (cap limit perKey before : Nat)
+`ch_seal_len_max` answers the same. -/
+theorem sealLenMaxInPlace_eq_writableLenInPlace (cap limit perKey before : Nat)
     (h_limit : 1 ≤ limit) (h_before : before ≤ perKey)
     (h_no_key_update : recordCount (writableLenInPlace cap limit perKey) limit ≤ before) :
-    sealRoomInPlace cap limit perKey before = writableLenInPlace cap limit perKey := by
-  have h_le := sealRoomInPlace_le_writableLenInPlace cap limit perKey before h_limit h_before
+    sealLenMaxInPlace cap limit perKey before = writableLenInPlace cap limit perKey := by
+  have h_le := sealLenMaxInPlace_le_writableLenInPlace cap limit perKey before h_limit h_before
   obtain ⟨h_count, h_fits⟩ := (writableLenInPlace_spec cap limit perKey
     (writableLenInPlace cap limit perKey) h_limit).mpr (Nat.le_refl _)
-  have h_ge := (sealRoomInPlace_spec cap limit perKey before
+  have h_ge := (sealLenMaxInPlace_spec cap limit perKey before
     (writableLenInPlace cap limit perKey) h_limit h_before).mp
     ⟨h_count, by
       simp only [sealedLen,
@@ -587,13 +587,13 @@ set_option compiler.extract_closed false in
 /-- The rows the C's own tests state, at the two limits they use. At a limit of
 512, `tls.h`'s: a record of no byte, of one byte, of 512 bytes, and one byte
 more; and 0 at a limit of 0. `test/session_write_tests.h`'s with
-`key_update_owed` set under ChaCha20-Poly1305: the KeyUpdate record first, and
+`key_update_pending` set under ChaCha20-Poly1305: the KeyUpdate record first, and
 no cut after it. At a
 limit of 63, `test/key_limit_cases.h`'s: at an AES-GCM key's ceiling a record
 of one byte costs a KeyUpdate record as well; one record before it, the first
 record does not and the second does; and at the largest `cap` one KeyUpdate
-and no second. `ch_seal_room`'s rows: with no KeyUpdate due it answers
-`ch_writable_len`'s; with one owed a byte needs a KeyUpdate record and a record
+and no second. `ch_seal_len_max`'s rows: with no KeyUpdate due it answers
+`ch_writable_len`'s; with one pending a byte needs a KeyUpdate record and a record
 of its own; and one data record before an AES-GCM key's ceiling, a second
 record costs the KeyUpdate record too. `2^64 - 1` is `SIZE_MAX` on a 64-bit
 host. -/
@@ -630,12 +630,12 @@ def selftest (_ : Unit) : Bool :=
   writableLenInPlace 4096 0 sizeMax == 0 &&
   writableLenInPlace (2 * record) 63 aesPerKey == 126 &&
   writableLenInPlace sizeMax 63 aesPerKey == (aesGcmRecordsMax - 1) * 63 &&
-  sealRoomInPlace (512 + 2 * recOverhead + 1) 512 sizeMax sizeMax == 513 &&
-  sealRoomInPlace (keyUpdateRecordLen - 1) 512 sizeMax 0 == 0 &&
-  sealRoomInPlace keyUpdateAndByte 512 sizeMax 0 == 1 &&
-  sealRoomInPlace (keyUpdateAndByte - 1) 512 sizeMax 0 == 0 &&
-  sealRoomInPlace (record + keyUpdateAndByte - 1) 63 aesPerKey 1 == 63 &&
-  sealRoomInPlace (record + keyUpdateAndByte) 63 aesPerKey 1 == 64 &&
-  sealRoomInPlace sizeMax 63 aesPerKey 1 == (aesGcmRecordsMax - 1) * 63
+  sealLenMaxInPlace (512 + 2 * recOverhead + 1) 512 sizeMax sizeMax == 513 &&
+  sealLenMaxInPlace (keyUpdateRecordLen - 1) 512 sizeMax 0 == 0 &&
+  sealLenMaxInPlace keyUpdateAndByte 512 sizeMax 0 == 1 &&
+  sealLenMaxInPlace (keyUpdateAndByte - 1) 512 sizeMax 0 == 0 &&
+  sealLenMaxInPlace (record + keyUpdateAndByte - 1) 63 aesPerKey 1 == 63 &&
+  sealLenMaxInPlace (record + keyUpdateAndByte) 63 aesPerKey 1 == 64 &&
+  sealLenMaxInPlace sizeMax 63 aesPerKey 1 == (aesGcmRecordsMax - 1) * 63
 
 end Spec.TlsWrite

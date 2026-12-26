@@ -1,4 +1,4 @@
-// The callbacks that hear a connection's events, the text of an alert
+// The callbacks that receive a connection's events, the text of an alert
 // and the text of a connection's state. Contract in
 // openssl/ssl_ctx_events.h, openssl/ssl.h and ssl_calls.h.
 //

@@ -2,7 +2,7 @@ invariant: INV-22
 file: src/tls_write.c
 catches: unit
 reason: ch_write refuses a session whose peer sent close_notify, so this
-  side cannot send what it still owes, although RFC 9846 section 6.1 says
+  side cannot send what it still has to send, although RFC 9846 section 6.1 says
   a close_notify closes its sender's direction alone.
 
 --- old

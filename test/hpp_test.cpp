@@ -106,7 +106,7 @@ constexpr uint8_t kPinTrust[32] = {0x3a, 0xe5, 0x34, 0x05, 0x9b, 0x29, 0x92, 0x7
 // The CA bundle forwarder, over one synthetic root after a comment line.
 // The root's subject is a one-byte UTF8String and its key is a NULL. Its
 // outer fields are all that ch_anchors_from_pem reads. The anchor points
-// at the two TLVs in der. The call refuses a text cut short, a DER room
+// at the two TLVs in der. The call refuses a text cut short, a DER buffer
 // one byte short and an array of no entry, and then writes no anchor.
 static void test_anchors_from_pem() {
     static const uint8_t root[] = {0x30, 0x19, 0x30, 0x12, 0x02, 0x01, 0x01, 0x30, 0x00,
@@ -131,7 +131,7 @@ static void test_anchors_from_pem() {
 
     got = chapulin::anchors_from_pem({pem, n - 8}, der, anchors, 1);
     CHECK(!got.ok() && got.error() == chapulin::Status::invalid && got.count == 0);
-    // The rooms are the caller's: a DER room one byte short, and no entry.
+    // The buffers are the caller's: a DER buffer one byte short, and no entry.
     got = chapulin::anchors_from_pem({pem, n}, {der, sizeof der - 1}, anchors, 1);
     CHECK(!got.ok() && got.count == 0);
     got = chapulin::anchors_from_pem({pem, n}, der, anchors, 0);
@@ -198,8 +198,8 @@ static void test_pubkey_from_pem() {
 #endif
 
 // Sized for whichever build floor is larger: a CA-mode build demands
-// room for the whole Certificate flight (CH_TRUST_MIN_RXBUF is 3,098
-// under the RSA defaults), a TRUST=webpki build room for four
+// space for the whole Certificate flight (CH_TRUST_MIN_RXBUF is 3,098
+// under the RSA defaults), a TRUST=webpki build space for four
 // certificates (12,324), and a 2048-byte buffer there turns every
 // would-be io result below into invalid.
 static uint8_t rxbuf[CH_MIN_RXBUF > 2048 ? CH_MIN_RXBUF : 2048];
@@ -644,7 +644,7 @@ static void test_quic() {
         q.seal(CH_LEVEL_APPLICATION, chapulin::QuicVersion::v1, 1, 4, chapulin::ConstBytes{header},
                chapulin::ConstBytes{kParams}, chapulin::Bytes{packet});
     CHECK(!sealed.ok() && sealed.error() == chapulin::Status::invalid);
-    // A session refused at init holds no write key, so it owes no close.
+    // A session refused at init holds no write key, so it needs no close.
     chapulin::Written closed = q.seal_close(CH_LEVEL_INITIAL, chapulin::QuicVersion::v1, 1, 4,
                                             chapulin::ConstBytes{header},
                                             chapulin::ConstBytes{kParams}, chapulin::Bytes{packet});

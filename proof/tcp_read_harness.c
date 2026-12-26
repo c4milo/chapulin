@@ -30,7 +30,7 @@
 //   where they lie, as a run that starts after the bytes the message took
 //   and ends where the plaintext ends. The bytes that run leaves start
 //   the next message in parts: tx holds them, byte for byte, or skip_left
-//   counts what a ticket too long for tx still owes (hspost_part);
+//   counts what a ticket too long for tx still has to send (hspost_part);
 // - a message that left tx whole, or as a ticket to read past, left the
 //   bytes it held there wiped, and a message that stays in parts keeps
 //   them;
@@ -82,7 +82,7 @@
 #ifndef CH_PROOF_INBUF
 #define CH_PROOF_INBUF 20
 #endif
-// The largest reply_cap the harness gives: room for one alert record and
+// The largest reply_cap the harness gives: space for one alert record and
 // some bytes past it.
 #define CH_PROOF_REPLY (CH_ALERT_RECORD_LEN + 8)
 
@@ -172,7 +172,7 @@ static void check_parts(void) {
     int skips = left_len >= HSPOST_HEADER_LEN && part_skip;
     if (skips) {
         __CPROVER_assert(t.held_fill == 0 && t.skip_left == part_total - left_len,
-                         "a ticket tx cannot hold: skip_left counts what it still owes");
+                         "a ticket tx cannot hold: skip_left counts what it still has to send");
     } else {
         __CPROVER_assert(t.held_fill == left_len && t.skip_left == 0,
                          "tx holds the bytes the run left");
@@ -231,7 +231,7 @@ static void any_session(void) {
     t.alert_sent = nondet_u8();
     t.keys = nondet_u8();
     t.key_update_run = nondet_u8();
-    t.key_update_owed = nondet_u8();
+    t.key_update_pending = nondet_u8();
     t.cfg.buf_len = nondet_size_t();
     // The session's own address, or another one (session.h, self).
     t.self = (nondet_u8() & 1) ? (const void *)&t : (const void *)&res;

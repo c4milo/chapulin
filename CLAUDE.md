@@ -693,8 +693,8 @@ Home: github.com/c4milo.
   both form and expands the seed once. Its frame holds the 4,962-byte DER
   under `STACK_BUDGET_PEM_FILES_MLDSA`. A program calls
   them while it reads its files, and no session calls them. None does
-  I/O. Each reads bytes the caller read, and writes into rooms that the
-  caller gives and sizes: a DER room's length and an array's entries. A
+  I/O. Each reads bytes the caller read, and writes into buffers that the
+  caller gives and sizes: a DER buffer's length and an array's entries. A
   call refuses a file that does not fit. No cap of this tree bounds a
   bundle, and a chain holds at most the 255 certificates that
   `chain_count` holds. The key call takes the session's `cpu` value and
@@ -782,7 +782,7 @@ Home: github.com/c4milo.
   `ch_x509_fields_read` gives each field as a range inside the caller's
   bytes, `ch_x509_sequence_open` opens a Name or a GeneralNames, and four
   calls each take one item off a list. `ch_x509_integer_read` writes an
-  INTEGER's sign and absolute value to the caller's room, and
+  INTEGER's sign and absolute value to the caller's buffer, and
   `ch_x509_public_key_read` gives the three parts of its key. They read
   through `x509_der.c`. `x509_fields_text.c` holds the eighth,
   `ch_x509_character_next`, which takes one character off a string, and
@@ -1307,7 +1307,7 @@ Home: github.com/c4milo.
   `quic_receive_keys`, which holds the key and the IV alone. So the set
   `quic_keys_select` chose holds neither, and a header protection key
   holds no powers. A device object stores neither (docs/decisions.md 160
-  and 234). INV-26 states the rule and what review still owes, the
+  and 234). INV-26 states the rule and what review still has to check, the
   Semgrep rule holds the calls, and `.violation` mutants prove each check
   fires. `aes.c`, `quic_aes_soft.c`, `aes_extern.c` and
   `gcm.c` sit in `WIDEMUL_CEILING` and `BRANCH_SRCS`, so a compiler
@@ -1665,6 +1665,12 @@ Home: github.com/c4milo.
   quantity crosses the API in two units. When counts coexist,
   each names what it counts (`ext_count`); an operation's sole byte
   count may stay the idiomatic `n`.
+- Use the standard term. Before you name a thing, look up its term in
+  the RFC, OpenSSL or the kernel: `idle_timeout_ns`, not `silence_ns`;
+  a buffer or free space, not "room"; a pending answer, not one that is
+  "owed"; "receives" or "logs", not "hears". Make up a word only when
+  no term exists. `make lint-standard-terms` refuses the words it
+  knows, and a review asks about each new name.
 - `chapulin.hpp` is an optional, header-only C++ wrapper: freestanding
   (only <cstddef>/<cstdint>), -fno-exceptions -fno-rtti, zero heap, no
   runtime cost over the C calls. It never gains logic the C core lacks —

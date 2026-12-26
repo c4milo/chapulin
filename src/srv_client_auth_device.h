@@ -42,7 +42,7 @@
 
 // Whether srv sets no field of the device arm: no CA key, no key length, no
 // algorithm outside the profile, no pin, no pin count and no client_leaf
-// room. Returns 1 or 0.
+// buffer. Returns 1 or 0.
 int srv_client_device_unset(const ch_srv_cfg *srv);
 
 // Whether cfg's device arm holds one of the configurations srv_cfg.h
@@ -57,7 +57,7 @@ int srv_client_device_unset(const ch_srv_cfg *srv);
 //     TCP object the record that completes it. Under the profile a CA key is
 //     MLDSA87_PK_LEN bytes, and there is no algorithm.
 //   - Pins have a count of 1 or more, and no pins have a count of 0.
-//   - srv.client_leaf is a room, where the arm keeps the client's leaf
+//   - srv.client_leaf is a buffer, where the arm keeps the client's leaf
 //     (docs/decisions.md 324).
 //
 // Returns 1 or 0. It reads no byte of a pin, and of the key its last byte

@@ -16,7 +16,7 @@
 #include "pem_files.h"
 #include "x509_client_vectors.h"
 
-// The room where the server keeps the key of its client's leaf (srv_cfg.h).
+// The buffer where the server keeps the key of its client's leaf (srv_cfg.h).
 static ch_client_leaf nonblocking_client_leaf;
 
 // The server reassembles the client's Certificate in its buffer: the

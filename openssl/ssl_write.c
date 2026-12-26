@@ -1,7 +1,7 @@
 // SSL_write. Contract in openssl/ssl.h.
 //
 // The call copies each piece of the program's bytes into the SSL's
-// output once, behind room for a record header, and chapulin seals the
+// output once, behind space for a record header, and chapulin seals the
 // piece where it lies (ch_seal_in_place). No call here allocates.
 #include "ssl_calls.h"
 

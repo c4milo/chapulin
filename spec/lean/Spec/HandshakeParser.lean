@@ -1257,7 +1257,7 @@ set_option compiler.extract_closed false in
 Structural checks: the message grammar has no third-party vectors, so
 the selftest builds one on-profile message of each kind, checks the
 fields come back, and then walks one case per refusal the RFC and the
-profile owe. The §4.2.4 Random is pinned twice over — against the
+profile need. The §4.2.4 Random is pinned twice over — against the
 literal §4.2.3 prints and against its stated derivation, the SHA-256 of
 "HelloRetryRequest". The ServerHello rows run under all three `Kex`
 values: one accepted message per group a build lists, the cross-group

@@ -204,7 +204,7 @@ static void set_mldsa(ch_cfg *cfg) {
 
 #ifdef CH_TRUST_WEBPKI
 // What a server that asks its clients for a certificate holds: the roots
-// of CHSRV_CLIENT_CA, the mode of CHSRV_CLIENT_AUTH, and a room for the
+// of CHSRV_CLIENT_CA, the mode of CHSRV_CLIENT_AUTH, and a buffer for the
 // client's certificates. client_auth_mode stays CH_CLIENT_AUTH_NONE when
 // either variable is unset.
 #define CLIENT_ROOTS_MAX 4
@@ -213,7 +213,7 @@ static uint8_t client_ca_der[8192];
 static ch_trust_anchor client_anchors[CLIENT_ROOTS_MAX];
 static size_t client_anchor_count;
 static uint8_t client_auth_mode;
-static uint8_t client_room[sizeof rxbuf];
+static uint8_t client_buffer[sizeof rxbuf];
 
 static int load_client_auth(void) {
     const char *path = getenv("CHSRV_CLIENT_CA");
@@ -243,8 +243,8 @@ static void set_client_auth(ch_cfg *cfg) {
     cfg->srv.client_auth = client_auth_mode;
     cfg->srv.client_anchors = client_anchors;
     cfg->srv.client_anchor_count = client_anchor_count;
-    cfg->peer_chain = client_room;
-    cfg->peer_chain_cap = sizeof client_room;
+    cfg->peer_chain = client_buffer;
+    cfg->peer_chain_cap = sizeof client_buffer;
 }
 #else
 static void set_client_auth(ch_cfg *cfg) {

@@ -1,4 +1,4 @@
-// ch_seal_in_place, ch_writable_len, ch_seal_room, ch_close_out and
+// ch_seal_in_place, ch_writable_len, ch_seal_len_max, ch_close_out and
 // ch_fail_out: the send path of a connected TRANSPORT=tcp-nonblocking
 // session, in both roles (tcp_nonblocking.h and tls.h state the
 // contracts, docs/decisions.md 248 and 253 the reasons). Each record goes
@@ -6,7 +6,7 @@
 // (INV-28).
 //
 // The rules are tls_write.c's, read through tls_write_rules.h: the most
-// plaintext of one record, the KeyUpdate a write owes or a key's ceiling
+// plaintext of one record, the KeyUpdate a write needs or a key's ceiling
 // asks for, and what a buffer of cap bytes of records carries. Two things
 // differ. A write's records are sealed where the caller wrote the
 // plaintext, so no byte is copied into ch_tls.tx. And the KeyUpdate a
@@ -73,7 +73,7 @@ static size_t record_len_at(const seal_layout *layout, size_t i) {
 // sealed front to back, and the peer opens them in the order the caller
 // sends them. The key ends at first + count. The checks before this call
 // leave the key a sequence number for each record (key_for_write) and the
-// buffer room for each (ch_writable_len), so a seal that refuses is a
+// buffer space for each (ch_writable_len), so a seal that refuses is a
 // fault of this file, and it halts.
 static void seal_records(ch_tls_priv *t, uint8_t *buf, const seal_layout *layout) {
     size_t stride = layout->limit + REC_OVERHEAD;
@@ -106,7 +106,7 @@ static int fail_write(ch_tls_priv *t, uint8_t *side, ch_seal_result *result) {
 // Readies the write key for count records, before any of them is sealed.
 // When the current key has fewer data records left than the write holds,
 // a KeyUpdate goes first, into side: records_before_key_update answers 0
-// while the peer's request is owed an answer, which RFC 9846 §4.7.3 sends
+// while the peer's request waits for an answer, which RFC 9846 §4.7.3 sends
 // before the next data record (rfc9846.txt:3367-3370), and the number of
 // records an AES-GCM key has left before its ceiling otherwise (RFC 9846
 // §5.5, rfc9846.txt:3743-3744). The records then go out under the next
@@ -184,12 +184,12 @@ size_t tls_writable_len(const ch_tls_priv *t, size_t cap) {
 }
 
 // tcp_nonblocking.h states the contract. It reads the rule key_for_write
-// keeps, records_before_key_update, so the room it leaves for a KeyUpdate
+// keeps, records_before_key_update, so the space it leaves for a KeyUpdate
 // and the KeyUpdate the seal writes cannot drift (tls_write_rules.h,
-// seal_room_in_place, docs/decisions.md 253).
-size_t tls_seal_room(const ch_tls_priv *t, size_t cap) {
-    return seal_room_in_place(cap, record_plaintext_max(t), records_per_key(t),
-                              records_before_key_update(t));
+// seal_len_max_in_place, docs/decisions.md 253).
+size_t tls_seal_len_max(const ch_tls_priv *t, size_t cap) {
+    return seal_len_max_in_place(cap, record_plaintext_max(t), records_per_key(t),
+                                 records_before_key_update(t));
 }
 
 int tls_close_out(ch_tls_priv *t, uint8_t *out, size_t cap, size_t *out_len) {

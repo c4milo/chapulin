@@ -28,7 +28,7 @@
 #include "webpki_anchor_variants.h"
 #include "webpki_corpus.h"
 
-// Room for a corpus issuer and a rewrite's growth.
+// Space for a corpus issuer and a rewrite's growth.
 #define DIFF_ANCHOR_MAX (CH_WEBPKI_CERT_MAX + ANCHOR_VARIANT_GROWTH)
 #define DIFF_ANCHOR_LINE_MAX (2 * DIFF_ANCHOR_MAX + 32)
 #define DIFF_ANCHOR_REPLY_MAX 256

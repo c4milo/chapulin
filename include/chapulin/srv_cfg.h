@@ -64,7 +64,7 @@
 // (CH_SIGN_MLDSA): the one identity of a PROFILE=cnsa2 server
 // (docs/decisions.md 162), and a third beside the other two in every
 // host server (docs/decisions.md 180). priv points at the 4,896-byte ML-DSA-87
-// secret key and pub at the 2,592-byte public key, the two rooms
+// secret key and pub at the 2,592-byte public key, the two buffers
 // ch_mldsa_key_from_pem writes (pem_files.h). So priv_len is 4896 and
 // pub_len is 2592. mldsa87_sign reads priv. ch_srv_check's self-test
 // reads pub through mldsa87_verify.
@@ -306,10 +306,10 @@ typedef struct {
     size_t client_pin_count;
 #endif
 
-    // The room where the device arm keeps the key of the client's leaf
-    // (srv_cfg_types.h). Each session takes a room of its own, which outlives
-    // it. Every init call returns CH_EINVAL for no room beside a CA key or
-    // pins, and for a room beside neither (docs/decisions.md 324).
+    // The buffer where the device arm keeps the key of the client's leaf
+    // (srv_cfg_types.h). Each session takes a buffer of its own, which outlives
+    // it. Every init call returns CH_EINVAL for no buffer beside a CA key or
+    // pins, and for a buffer beside neither (docs/decisions.md 324).
     ch_client_leaf *client_leaf;
 
 #ifdef CH_TRUST_WEBPKI
@@ -329,7 +329,7 @@ typedef struct {
     // ch_peer_certificate reads them.
     //
     // Every init call returns CH_EINVAL for anchors, an anchor count or a
-    // peer_chain room beside CH_CLIENT_AUTH_NONE; for anchors beside a CA
+    // peer_chain buffer beside CH_CLIENT_AUTH_NONE; for anchors beside a CA
     // key or pins; and, for a server that names anchors, for an anchor
     // with an empty name or key, an anchor whose flags are not 0, or a
     // clock that is absent or answers 0. CH_ANCHOR_RFC5280 is for a

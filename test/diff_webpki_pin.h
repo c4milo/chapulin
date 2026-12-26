@@ -48,7 +48,7 @@
 #define DIFF_PIN_LIST_MAX ((size_t)2 * (CH_WEBPKI_SPKI_MAX + 6) + 0xffff + 8)
 #define DIFF_PIN_LINE_MAX ((size_t)2 * DIFF_PIN_LIST_MAX + (size_t)CH_SPKI_PIN_MAX * 65 + 64)
 #define DIFF_PIN_REPLY_MAX ((size_t)2 * CH_WEBPKI_KEY_MAX + 32)
-// The keys the corpus carries, with room to spare.
+// The keys the corpus carries, with space to spare.
 #define DIFF_PIN_KEYS_MAX 96
 // Single bytes of a list changed, one drawn from each stride.
 #define DIFF_PIN_BYTES 24

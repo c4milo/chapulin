@@ -7,8 +7,8 @@
 //     the canonical encoding of the key it returned:
 //     RSA_SPKI_OVERHEAD + key_len bytes for an RSA key, P256_SPKI_LEN or
 //     P384_SPKI_LEN for a point. Every part of the encoding has a
-//     minimum size, so the equality leaves no container room for a byte
-//     after its last field and no header room for a longer length form
+//     minimum size, so the equality leaves no container space for a byte
+//     after its last field and no header space for a longer length form
 //   - so the reader consumed at most SPKI_MAX bytes, the largest
 //     SubjectPublicKeyInfo the modulus size check admits: a SEQUENCE header,
 //     rsaEncryption's 15-byte AlgorithmIdentifier, a BIT STRING header

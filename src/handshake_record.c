@@ -134,15 +134,15 @@ int hsr_next_msg(handshake_state *h, uint8_t *type, const uint8_t **raw, size_t 
 size_t hsr_feed(handshake_state *h, const uint8_t *p, size_t n) {
     ch_tls_priv *t = h->t;
     // Compact first, the way the TLS reader compacts before it reads a
-    // record, so the unread bytes start at cfg.buf and the room is one
+    // record, so the unread bytes start at cfg.buf and the buffer is one
     // subtraction.
     if (t->pt_off > 0) {
         memmove(t->cfg.buf, t->cfg.buf + t->pt_off, t->pt_len - t->pt_off);
         t->pt_len -= t->pt_off;
         t->pt_off = 0;
     }
-    size_t room = t->cfg.buf_len - t->pt_len;
-    size_t take = n < room ? n : room;
+    size_t space = t->cfg.buf_len - t->pt_len;
+    size_t take = n < space ? n : space;
     memcpy(t->cfg.buf + t->pt_len, p, take);
     t->pt_len += take;
 #ifdef CH_TRANSPORT_TCP_NONBLOCKING

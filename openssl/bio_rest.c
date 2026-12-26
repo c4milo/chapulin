@@ -9,7 +9,7 @@
 
 #include "error_queue.h"
 
-// The first room's length. Each room after it is twice as long.
+// The first buffer's length. Each buffer after it is twice as long.
 #define BIO_REST_FIRST_CAP 4096
 
 static int grow(bio_rest *rest) {
@@ -39,8 +39,8 @@ int bio_rest_read(BIO *bio, bio_rest *rest) {
             bio_rest_free(rest);
             return 0;
         }
-        size_t room = rest->cap - rest->len;
-        int n = BIO_read(bio, rest->bytes + rest->len, room > INT_MAX ? INT_MAX : (int)room);
+        size_t space = rest->cap - rest->len;
+        int n = BIO_read(bio, rest->bytes + rest->len, space > INT_MAX ? INT_MAX : (int)space);
         if (n <= 0) {
             return 1;
         }

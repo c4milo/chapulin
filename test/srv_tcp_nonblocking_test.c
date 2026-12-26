@@ -191,8 +191,8 @@ static size_t build_hello(uint8_t *hello, size_t cap) {
     // does over the same buffer. Passing 0 the way a QUIC client may is
     // what a tcp-nonblocking server refuses: RFC 8449 has no such limit, and
     // srv_parser_ext.c answers illegal_parameter.
-    size_t room = sizeof srv_buf - REC_HDR - AEAD_TAG;
-    uint16_t limit = room > 0x4001 ? 0x4001 : (uint16_t)room;
+    size_t space = sizeof srv_buf - REC_HDR - AEAD_TAG;
+    uint16_t limit = space > 0x4001 ? 0x4001 : (uint16_t)space;
     return hs_build_client_hello(hello, cap, &client, pub, random32, limit, NULL, 0);
 }
 
@@ -378,7 +378,7 @@ int main(void) {
     memset(&seen, 0, sizeof seen);
     CHECK(server_init(&r, &cfg) == CH_OK);
     CHECK(ch_tcp_state(tcp_public(&r)) == CH_ST_START);
-    // A server speaks second: nothing is owed before the hello arrives.
+    // A server speaks second: nothing is pending before the hello arrives.
     CHECK(seen.count == 0);
 
     size_t consumed = 0;

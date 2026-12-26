@@ -332,7 +332,7 @@ int quic_packet_seal(uint32_t cpu, quic_keys *k, const quic_hp_key *h, uint8_t l
     // The writer places the header copy, whose short header carries
     // key_phase's bit whatever hdr holds there (rfc9001.txt:1551-1554),
     // by mask, since §9.5 covers the bit. The AEAD writes the ciphertext
-    // and the tag after the copy, inside the room the check above
+    // and the tag after the copy, inside the buffer the check above
     // proved, so this call cannot overrun and w.err stays clear.
     uint8_t phase_bit = level == CH_LEVEL_APPLICATION ? QUIC_KEY_PHASE_BIT : 0;
     uint8_t phase = (uint8_t)((key_phase & 1U) << QUIC_KEY_PHASE_SHIFT);

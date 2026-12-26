@@ -38,10 +38,10 @@ _Static_assert(CH_CLIENT_CA_NONE != X509_CLIENT_ECDSA_P256 &&
                "no algorithm names no key");
 _Static_assert(CH_SPKI_PIN_LEN == SHA256_LEN, "a pin is one SHA-256 digest");
 #ifdef CH_SIGN_MLDSA
-// A host server verifies a client's ML-DSA-87 chain too, and the leaf's room
+// A host server verifies a client's ML-DSA-87 chain too, and the leaf's buffer
 // holds its key (x509_client.h).
 _Static_assert(CH_CLIENT_CA_MLDSA87 == X509_CLIENT_MLDSA87, "one value names ML-DSA-87");
-_Static_assert(X509_CLIENT_KEY_MAX == MLDSA87_PK_LEN, "the leaf's room holds an ML-DSA-87 key");
+_Static_assert(X509_CLIENT_KEY_MAX == MLDSA87_PK_LEN, "the leaf's buffer holds an ML-DSA-87 key");
 #define LEAF_ALGORITHM_LAST X509_CLIENT_MLDSA87
 #else
 #define LEAF_ALGORITHM_LAST X509_CLIENT_RSA_PSS
@@ -74,19 +74,19 @@ static size_t client_entry_cap(uint8_t algorithm) {
                                                 : CH_X509_DEFAULT_MAX_RSA;
 }
 
-// The room a server's buffer needs for the longest Certificate message a
+// The length a server's buffer needs for the longest Certificate message a
 // CA key of this algorithm admits, by cfg.h's count for CH_MIN_RXBUF: the
 // message's head, then two entries at the algorithm's cap. A TCP object
 // reassembles a message in place, so its buffer also holds the record
 // that completes the message, REC_OVERHEAD bytes more. A QUIC object's
 // buffer holds the message alone.
-static size_t client_chain_room(uint8_t algorithm) {
+static size_t client_chain_len_max(uint8_t algorithm) {
     size_t cap = client_entry_cap(algorithm);
-    size_t room = SRV_CERT_HEAD_LEN + CLIENT_CHAIN_ENTRIES_MAX * (cap + CLIENT_ENTRY_FRAME);
+    size_t len_max = SRV_CERT_HEAD_LEN + CLIENT_CHAIN_ENTRIES_MAX * (cap + CLIENT_ENTRY_FRAME);
 #ifndef CH_TRANSPORT_QUIC_NONBLOCKING
-    room += REC_OVERHEAD;
+    len_max += REC_OVERHEAD;
 #endif
-    return room;
+    return len_max;
 }
 
 // Whether a CA key has the length of its algorithm. Requires a key.
@@ -118,7 +118,7 @@ static int ca_key_ok(const ch_cfg *cfg) {
     if (srv->client_ca_key == NULL) {
         return srv->client_ca_key_len == 0 && srv->client_ca_algorithm == CH_CLIENT_CA_NONE;
     }
-    return ca_key_len_ok(srv) && cfg->buf_len >= client_chain_room(srv->client_ca_algorithm);
+    return ca_key_len_ok(srv) && cfg->buf_len >= client_chain_len_max(srv->client_ca_algorithm);
 }
 
 int srv_client_device_unset(const ch_srv_cfg *srv) {
@@ -134,7 +134,7 @@ int srv_client_device_config_ok(const ch_cfg *cfg) {
         return 0;
     }
     // Pins and their count are both set or both clear, and the arm keeps
-    // the client's leaf in the caller's room (docs/decisions.md 324).
+    // the client's leaf in the caller's buffer (docs/decisions.md 324).
     return ca_key_ok(cfg) && (srv->client_pins == NULL) == (srv->client_pin_count == 0) &&
            srv->client_leaf != NULL;
 }

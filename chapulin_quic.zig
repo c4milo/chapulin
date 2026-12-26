@@ -169,7 +169,7 @@ fn Session(comptime side: Side, comptime receive_len: usize, comptime limits: ch
         /// crypto_out returns what follows them (webpki_cfg.h). error.Io when
         /// outgoing could not take them; the session is dead then.
         pub const crypto_in_flight = if (side == .client and has_client_identity) crypto_in_flight_client else @compileError("crypto_in_flight needs a client with a certificate slot");
-        /// ch_quic_crypto_out: the message the client owes at level,
+        /// ch_quic_crypto_out: the message the client has to send at level,
         /// whole, or 0 bytes. A client calls it at each level after crypto_in.
         pub const crypto_out = if (side == .client) crypto_out_client else @compileError("a server writes its CRYPTO bytes from crypto_in");
         /// Moves the latest ticket out and zeroes the slot.

@@ -380,7 +380,7 @@ static int accept_path(size_t read, size_t anchor, const webpki_cert *leaf, uint
     return CH_OK;
 }
 
-// The walk both entries below run. leaf is the caller's room for the
+// The walk both entries below run. leaf is the caller's buffer for the
 // parsed leaf, whose pointers point into list.
 static int walk(const uint8_t *list, size_t list_len, const walk_rules *rules, uint64_t now_seconds,
                 webpki_cert *leaf, webpki_leaf_info *out, uint8_t *alert) {

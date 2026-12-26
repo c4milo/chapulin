@@ -18,7 +18,7 @@
 // holds no count of its own and no array.
 //
 // A block that decodes is not authenticated (pem.h). A key block's DER is
-// a secret, and the caller wipes the room it gave. The text outside the
+// a secret, and the caller wipes the buffer it gave. The text outside the
 // blocks is public, and the reader branches on it. pem.c decodes a
 // block's body in constant time (base64.h).
 #ifndef CH_PEM_BLOCKS_H
@@ -77,14 +77,14 @@ void pem_blocks_init(pem_blocks *b, const uint8_t *pem, size_t pem_len);
 // label, one of pem.h's PEM_LABEL_ values. Appends the block's DER to der.
 //
 // Returns PEM_BLOCKS_READ, and *block and *block_len then name the DER
-// this call appended, 1 byte or more inside der's room. Returns
+// this call appended, 1 byte or more inside der's buffer. Returns
 // PEM_BLOCKS_END when the text ends where the rule lets it. A text with
 // no block gives it on the first call, and the caller refuses a run of no
 // block. Returns PEM_BLOCKS_REFUSED when the text breaks the rule, when
 // the block carries another label or breaks pem_read_block's grammar, or
-// when the DER outgrows der's room. After
+// when the DER outgrows der's buffer. After
 // PEM_BLOCKS_END or PEM_BLOCKS_REFUSED the caller makes no further call
-// on b. On PEM_BLOCKS_REFUSED, der's room holds unspecified bytes after
+// on b. On PEM_BLOCKS_REFUSED, der's buffer holds unspecified bytes after
 // the length it had.
 int pem_blocks_next(pem_blocks *b, uint8_t label, wbuf *der, const uint8_t **block,
                     size_t *block_len);

@@ -110,7 +110,7 @@ typedef struct ch_quic_priv {
     uint8_t tx_level; // the level the staged message goes out at
     uint8_t alert;    // what ch_quic_alert reports after a failure
     uint8_t endpoint; // CH_QUIC_ENDPOINT_*, the side its init call gave it (quic.c's CH_QUIC_SELF)
-    size_t tx_len;    // bytes staged in t.tx; 0 when nothing is owed
+    size_t tx_len;    // bytes staged in t.tx; 0 when nothing is pending
     // The Key Phase bit the current 1-RTT send set carries, 0 or 1 (RFC 9001 §6.1,
     // rfc9001.txt:1615-1616). ch_quic_key_phase reports it and ch_quic_key_update toggles it.
     uint8_t key_phase;
@@ -122,7 +122,7 @@ typedef struct ch_quic_priv {
     // opened under zero bytes (INV-81).
     uint8_t app_rx_installed;
     // The QUIC transport error code a step or an entry wrote, and 0 when none did. Only quic_fail
-    // and the steps that owe 0x0a write it, and ch_quic_error_code states the one rule that turns
+    // and the steps that need 0x0a write it, and ch_quic_error_code states the one rule that turns
     // this field, q->alert and q->t.state into the answer a caller puts in CONNECTION_CLOSE.
     uint64_t error_code;
     // Which encryption levels can protect or unprotect packets right now, one bit per level per

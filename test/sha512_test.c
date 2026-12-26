@@ -10,7 +10,7 @@
 // (docs/decisions.md 278). The standard's
 // own examples — "abc", the 896-bit message, the empty string — match
 // FIPS 180-4 appendix C and D. The 111, 112 and 113 byte messages sit
-// on the padding boundary of the 128-byte block: 111 leaves room for
+// on the padding boundary of the 128-byte block: 111 leaves space for
 // the 0x80 and the 16-byte length in the same block, 112 forces a
 // second block, 113 fills part of it. 127, 128 and 129 do the same for
 // the block itself.
@@ -62,7 +62,7 @@ static void check_sha384(const uint8_t *msg, size_t n, const char *want_hex) {
 }
 
 // SHA-512/256 has no call over a whole input in sha512.h, so the check
-// runs the stream. The digest goes into SHA-512's room, filled first, and
+// runs the stream. The digest goes into SHA-512's buffer, filled first, and
 // the final must write no byte past the 32 of SHA-512/256 (FIPS 180-4
 // §6.7).
 static void check_sha512_256(const uint8_t *msg, size_t n, const char *want_hex) {

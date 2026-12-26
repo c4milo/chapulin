@@ -19,24 +19,24 @@
 // Whether chapulin takes the der_len bytes at der as one list. Returns 1
 // or 0, or -1 with an error queued when an allocation fails.
 static int chapulin_takes(const uint8_t *der, size_t der_len) {
-    // The block decodes to der_len bytes, so a room of that length holds
+    // The block decodes to der_len bytes, so a buffer of that length holds
     // them.
-    uint8_t *room = OPENSSL_malloc(der_len > 0 ? der_len : 1);
-    if (room == NULL) {
+    uint8_t *buffer = OPENSSL_malloc(der_len > 0 ? der_len : 1);
+    if (buffer == NULL) {
         ERRQ_PUT(ERR_LIB_X509, ERR_R_MALLOC_FAILURE, NULL);
         return -1;
     }
     size_t pem_len = 0;
     uint8_t *pem = pem_write_block(PEM_STRING_X509_CRL, der, der_len, &pem_len);
     if (pem == NULL) {
-        OPENSSL_free(room);
+        OPENSSL_free(buffer);
         return -1;
     }
     ch_crl crl;
     size_t crl_count = 0;
-    int taken = ch_crls_from_pem(pem, pem_len, room, der_len, &crl, 1, &crl_count) == CH_OK;
+    int taken = ch_crls_from_pem(pem, pem_len, buffer, der_len, &crl, 1, &crl_count) == CH_OK;
     OPENSSL_free(pem);
-    OPENSSL_free(room);
+    OPENSSL_free(buffer);
     return taken;
 }
 

@@ -533,7 +533,7 @@ The entries are grouped by area:
   `spec/lean/Spec/Poly1305Ifma.lean` proves on a model of the C that a
   group step computes (h + first) x + second y modulo 2^130 - 5 for its
   two multipliers x and y, that `compute_powers` gives each lane the
-  power of r its blocks are owed, and the same bounds on the products
+  power of r its blocks need, and the same bounds on the products
   themselves. `bin/diff_poly1305_ifma` compares that model with the C on
   samples, and `bin/poly1305_equiv_test` holds the C to `poly1305.c`'s
   loop
@@ -2110,7 +2110,7 @@ The entries are grouped by area:
 - **Harness:** `jws_sign` (fast)
 - **Build:** a host object with `CH_JWS` and a server role.
 - **Proves:** `ch_jws_sign` (`jws_sign.c`) is memory safe and free of UB
-  over any cpu value, algorithm byte, key length, room and input up to
+  over any cpu value, algorithm byte, key length, buffer and input up to
   the bound. Also:
   - it answers `CH_OK`, `CH_ECAP` or `CH_EINVAL`, and a cpu value the
     object refuses runs no signer;
@@ -2122,9 +2122,9 @@ The entries are grouped by area:
     and the bit runs each of those calls on the instructions (decision
     330);
   - `CH_OK` comes only after a signer accepted, with a signature that
-    fits the room, and a refusal reports no length and writes no byte
-    past the room.
-- **Bound:** an RSA modulus of up to 72 bytes, a room of up to 80 and an
+    fits the buffer, and a refusal reports no length and writes no byte
+    past the buffer.
+- **Bound:** an RSA modulus of up to 72 bytes, a buffer of up to 80 and an
   input of up to 4. The dispatcher reads lengths and no byte of a key, so
   a longer modulus takes the same path. At 512 bytes cbmc gave no verdict
   in 7 minutes.
@@ -2177,21 +2177,21 @@ The entries are grouped by area:
   proves the same of `base64_encode` and `base64_decode`, scram.h's
   padded base64, whose loops are the same code: each is the other's
   inverse, accepted text is canonical with its `=`, a text whose length
-  is no multiple of 4 is refused, and `padded_room_holds` is the compare
+  is no multiple of 4 is refused, and `padded_text_fits` is the compare
   `text_cap >= CH_BASE64_LEN(in_len)` at every length. For base64url
   also:
-  - the encoder answers `CH_OK` exactly when the room holds
+  - the encoder answers `CH_OK` exactly when the buffer holds
     `CH_BASE64URL_LEN(in_len)` characters, and a refused call writes
     nothing;
   - the text it writes decodes to the same bytes;
   - the decoder refuses a text whose length has the remainder 1 by 4,
-    and answers `CH_ECAP` exactly when the room is below the decoded
+    and answers `CH_ECAP` exactly when the buffer is below the decoded
     length, with nothing written;
   - text it accepts is canonical: the encoder writes the same
     characters from the decoded bytes, so no two texts decode to one
     value;
-  - after `CH_EINVAL` the room holds zeros where the bytes would be;
-  - `room_holds`, the encoder's test of the room with no division, is
+  - after `CH_EINVAL` the buffer holds zeros where the bytes would be;
+  - `text_fits`, the encoder's test of the buffer with no division, is
     the compare `text_cap >= CH_BASE64URL_LEN(in_len)` for every
     `in_len` of up to `CH_BASE64URL_IN_LEN_MAX` and every `text_cap`,
     and the encoder refuses a longer `in_len` before it reads a byte.
@@ -2298,15 +2298,15 @@ The entries are grouped by area:
 - **Harness:** `certificate_request` (fast)
 - **Build:** a host object with `CH_CERTIFICATE_REQUEST` (decision 363).
 - **Proves:** `ch_certificate_request_write` is memory safe and free of UB
-  over any CPU value, key, noise and room, with a NULL name and a NULL
+  over any CPU value, key, noise and buffer, with a NULL name and a NULL
   array of names. Also:
   - it takes a name exactly when the header's rule does, which the harness
     states a second way;
   - it answers `CH_EINVAL` exactly for the inputs the header names and for
-    a signer that gives no signature, and `CH_ECAP` never for a room of `CH_CERTIFICATE_REQUEST_ROOM`;
+    a signer that gives no signature, and `CH_ECAP` never for a buffer of `CH_CERTIFICATE_REQUEST_LEN_MAX`;
   - it signs once at most, under the caller's CPU value, and never with a
     noise of zeros;
-  - `CH_CERTIFICATE_REQUEST_ROOM` holds the request of 1 to 100 names of
+  - `CH_CERTIFICATE_REQUEST_LEN_MAX` holds the request of 1 to 100 names of
     any lengths up to 253 bytes, and each length field fits two bytes.
 - **Bound:** up to two names of up to 5 bytes. The last claim has no such
   bound.
@@ -2369,7 +2369,7 @@ The entries are grouped by area:
 - **Harness:** `webpki_write_time` (fast)
 - **Build:** `CH_CERTIFICATE_REQUEST` (decision 364).
 - **Proves:** `webpki_time_len` and `webpki_write_time` are memory safe
-  and free of UB over any packed value and any room. The second writes as
+  and free of UB over any packed value and any buffer. The second writes as
   many bytes as the first says: a UTCTime of 15 bytes before
   20500101000000, and a GeneralizedTime of 17 from there on. Each character
   is a digit and the last one is `Z`.
@@ -2456,17 +2456,17 @@ The entries are grouped by area:
 - **Harness:** `x509_integer` (fast)
 - **Build:** `CH_X509_FIELDS`, as [x509_fields](#x509_fields).
 - **Proves:** `ch_x509_integer_read` is memory safe and free of UB over
-  any content and any room for it, with `x509_fields.c`, `x509_der.c`,
+  any content and any buffer for it, with `x509_fields.c`, `x509_der.c`,
   `buf.c` and `ct.c` real and the content rules stubbed, and keeps what
   `x509_fields.h` states:
   - it answers `CH_OK`, `CH_EPROTO` or `CH_ECAP`: `CH_EPROTO` for
-    content of no byte, and `CH_ECAP` only for a room shorter than the
+    content of no byte, and `CH_ECAP` only for a buffer shorter than the
     content;
-  - a call that does not answer `CH_OK` writes no byte of the room, no
+  - a call that does not answer `CH_OK` writes no byte of the buffer, no
     length and no sign;
   - on `CH_OK` the absolute value is 1 byte to the content's length, it
     has no leading byte of 0 unless it is one byte, the sign is 0 or 1,
-    and no byte of the room at or past the content's length is written;
+    and no byte of the buffer at or past the content's length is written;
   - for content of 8 bytes or fewer, the sign and the absolute value
     are those of the two's complement value the content holds, which
     the harness computes in one 64-bit word.
@@ -3518,21 +3518,21 @@ The entries are grouped by area:
 - **Harness:** `writable_len` (fast)
 - **Proves:**
   - `ch_writable_len` is safe and free of UB for any `peer_limit`, any
-    `key_update_owed` and any `cap`;
+    `key_update_pending` and any `cap`;
   - the value it returns is the most plaintext `ch_write` sends in `cap`
-    bytes, with an answer to the peer's KeyUpdate owed and with none: the
+    bytes, with an answer to the peer's KeyUpdate pending and with none: the
     real `ch_write` hands `cfg.send` at most `cap` bytes for that much
     plaintext, and more than `cap` bytes for one byte more. `ch_write` is
     `ch_write_parts` over one part, and [write_parts](#write_parts)
     proves the loop over parts;
   - on the way, that `ch_write` seals no data record while an answer is
-    owed, sends a KeyUpdate only then, and leaves none owed after a write
+    pending, sends a KeyUpdate only then, and leaves none pending after a write
     of a byte or more (INV-55).
 
   `rec_seal`, `hspost_send_key_update` and `io_send_all` are stubbed to
   their contracts: a sealed record is `REC_OVERHEAD` bytes longer than
   its plaintext, which [record](#record) proves, a KeyUpdate is one
-  record of `CH_KEY_UPDATE_RECORD_LEN` bytes that leaves no answer owed,
+  record of `CH_KEY_UPDATE_RECORD_LEN` bytes that leaves no answer pending,
   and the stub send counts what it is handed. `wb_init` and `wb_bytes`
   are `proof/wbuf_length_stub.c`: `buf.c`'s lengths and checks, with no
   byte copied. The bytes are no property here, and [write_parts](#write_parts)
@@ -3544,7 +3544,7 @@ The entries are grouped by area:
   bits of `cap` a model of it returned no verdict in 600 s. `bin/unit`
   checks the value against `ch_write` for every `cap` up to three
   records, a KeyUpdate record and one byte at three limits, with an
-  answer owed and with none, and at `SIZE_MAX`.
+  answer pending and with none, and at `SIZE_MAX`.
 - **Not proved:** `tls.c`: `ch_connect`, `ch_read`, `ch_close` and
   `ch_export`, and `tlsi_config_ok`. Tests cover them. The one-suite
   build compiles no AES-GCM ceiling, so this harness reads none;
@@ -3558,15 +3558,15 @@ The entries are grouped by area:
 - **Harness:** `write_parts` (fast)
 - **Proves:** for any three parts of 0 to 9 bytes in all, an empty one
   with or without a pointer, any record limit from 1 to 4 and any
-  `key_update_owed`, `ch_write_parts` returns `CH_OK`, and:
+  `key_update_pending`, `ch_write_parts` returns `CH_OK`, and:
   - the plaintexts of the records it seals, joined, are the parts
     joined, byte for byte;
   - every record holds 1 to limit bytes, and every record but the last
     holds limit, so the records are the ones `ch_write` cuts for the
     joined bytes;
-  - an owed KeyUpdate goes out before the first data record, a write of
-    a byte or more leaves none owed, and a write of none leaves
-    `key_update_owed` as it was.
+  - a pending KeyUpdate goes out before the first data record, a write of
+    a byte or more leaves none pending, and a write of none leaves
+    `key_update_pending` as it was.
 
   `wb_bytes` is `proof/wbuf_byte_stub.c`, `buf.c`'s contract with one
   store per byte, so each copy from a part into `ch_tls.tx` is a
@@ -3592,20 +3592,20 @@ The entries are grouped by area:
 - **Proves:**
   - `writable_len_suite_any`: `ch_writable_len` is safe and free of UB
     for any `peer_limit`, any suite code point, any write sequence
-    number, any `key_update_owed` and any `cap`, the path that counts a
+    number, any `key_update_pending` and any `cap`, the path that counts a
     KeyUpdate included;
   - `writable_len_suite`: the value it returns is the most plaintext
     `ch_write` sends in `cap` bytes, the KeyUpdate record `ch_write`
-    sends at an AES-GCM write key's ceiling or for an owed answer
+    sends at an AES-GCM write key's ceiling or for a pending answer
     included: the real `ch_write` hands `cfg.send` at most `cap` bytes
     for that much plaintext, and more than `cap` bytes for one byte more;
   - on the way, what `ch_write` does at the ceiling: under AES-GCM it
     seals no data record at the key's last sequence number,
     `REC_AES_GCM_RECORDS_MAX - 1`, and returns with that last sequence
-    number still free; it sends a KeyUpdate there or for an owed answer
-    and at no other time, so under ChaCha20-Poly1305 for an owed answer
-    alone; it seals no data record while an answer is owed, and leaves
-    none owed after a write of a byte or more.
+    number still free; it sends a KeyUpdate there or for a pending answer
+    and at no other time, so under ChaCha20-Poly1305 for a pending answer
+    alone; it seals no data record while an answer is pending, and leaves
+    none pending after a write of a byte or more.
 
   The two claims sit in two harnesses because each costs a division, and
   in one formula they returned no verdict in 14 minutes.
@@ -3619,12 +3619,12 @@ The entries are grouped by area:
   - `recordsFill_fits`: for every width `w` of 15 bits or more, every
     `cap` below `2^w` and every limit from 1 to 16384, each sum and
     product `records_fill` computes is below `2^w`;
-  - `fillAcrossKeyUpdate_fits`: when `room` is below the count
+  - `fillAcrossKeyUpdate_fits`: when `buffer` is below the count
     `records_fill` returns for `cap`, each product and sum
     `fill_across_key_update` computes is at most `cap`, the value it
     returns included, for every count of records per key;
   - `writableLen_le_cap`: the value it returns is at most `cap`, at
-    every limit, every `room` and every count of records per key,
+    every limit, every `buffer` and every count of records per key,
     `SIZE_MAX` for a ChaCha20-Poly1305 key among them.
 
   15 bits is the least width the proofs need, because `limit +
@@ -3645,11 +3645,11 @@ The entries are grouped by area:
   their contracts: a sealed record is `REC_OVERHEAD` bytes longer than
   its plaintext and moves the sequence number on by one, and a KeyUpdate
   is one record of `CH_KEY_UPDATE_RECORD_LEN` bytes followed by the next
-  key at sequence number 0, with no answer owed.
+  key at sequence number 0, with no answer pending.
 - **Bound:** `writable_len_suite` at `peer_limit` ≥ 63, `cap` up to three
   whole records of the session's own limit, a KeyUpdate record and one
   byte (1,630 B at `CH_TX_PT`), each of the three suites, every write
-  sequence number below `REC_AES_GCM_RECORDS_MAX`, an answer owed and
+  sequence number below `REC_AES_GCM_RECORDS_MAX`, an answer pending and
   none, and a KeyUpdate count below 2^48 − 1. So `ch_write` turns at
   most four times, and the KeyUpdate falls before the first record,
   between two, or after the last whole one. A cap of three records of
@@ -3975,7 +3975,7 @@ The entries are grouped by area:
   precede a key change (INV-39), and writes no alert but two, each only
   on a failure: decode_error for a message that does not parse (§6) and
   illegal_parameter for a request_update neither 0 nor 1 (§4.7.3,
-  INV-14). From any `key_update_run`, `key_update_owed` and
+  INV-14). From any `key_update_run`, `key_update_pending` and
   `send_epochs` it also proves the run limit and the answer (INV-55):
   the parser seals and sends nothing; a rekey moves the read direction
   alone and adds one to a run below `CH_KEY_UPDATE_RUN_MAX`; the
@@ -3983,7 +3983,7 @@ The entries are grouped by area:
   caller's unexpected_message and rekeys nothing; the limit refuses only
   a KeyUpdate that the other refusals admit, one byte long with
   request_update 0 or 1, the last five bytes of the input; and an answer
-  comes to be owed only after a rekey below the sender's epoch cap.
+  comes to be pending only after a rekey below the sender's epoch cap.
 - **Bound:** messages ≤ 128 B.
 
 #### handshake_client_auth
@@ -4016,8 +4016,8 @@ The entries are grouped by area:
   - `hca` proves that `hca_select` names a scheme only when the request
     offered it and its slot is provisioned and held, the ECDSA slot
     first. It
-    then runs `hca_write_certificate_verify` in every room up to
-    `HCA_CERTIFICATE_VERIFY_MAX`. A message it writes fits the room and
+    then runs `hca_write_certificate_verify` in every buffer up to
+    `HCA_CERTIFICATE_VERIFY_MAX`. A message it writes fits the buffer and
     states the scheme and the signature's length, and a refusal leaves
     `*out_len` 0 and internal_error. Of the slot rule, the signers rely on
     the key lengths alone, so this formula assumes them, and `hca_chain`
@@ -4027,17 +4027,17 @@ The entries are grouped by area:
   `ch_rand_bytes` are contract stubs, as in [srv_auth](#srv_auth). The
   RSA key test is inline in `rsa_sign.h` and runs as written. In
   `hca_mldsa` the stubs are `mldsa87_sign`, which requires the slot's
-  two lengths, an empty context and a room of 4,627 bytes, and may
+  two lengths, an empty context and a buffer of 4,627 bytes, and may
   refuse, and `hsa_client_signed_content`, which writes up to
   `HSA_SIGNED_CONTENT_MAX` bytes. A refusal there leaves `*out_len` 0 and
   internal_error too. `hca_mldsa` also links a contract of `ct_wipe` in
   place of `proof/ct_wipe_stub.c`: the bytes are writable, and the call
-  leaves them unknown. A refused room is up to 4,635 bytes, and the loop
-  over a room of unknown length did not fit 12 GB. So that proof does not
-  show the zeros of a refused room, which `bin/cnsa2_test_mldsa` checks.
+  leaves them unknown. A refused buffer is up to 4,635 bytes, and the loop
+  over a buffer of unknown length did not fit 12 GB. So that proof does not
+  show the zeros of a refused buffer, which `bin/cnsa2_test_mldsa` checks.
   The contract records the length of each wipe, and `hca_mldsa` proves
   the writer's wipes: rnd's 32 bytes before the draw and after the
-  signature, the content's room, and the whole room of a refusal.
+  signature, the content's buffer, and the whole buffer of a refusal.
 - **Bound:** the full domain at `TRANSPORT=tcp-nonblocking`. The QUIC
   arm reads `on_crypto_out` in the same way, and the blocking arm reads
   no field.
@@ -4241,8 +4241,8 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   memory safe and free of UB over any message, any configuration and
   any verdict of the calls they make. Also:
   - `srv_client_auth_config_ok` takes a server that asks for nothing
-    only with no field of either arm and no room. It takes a server that
-    asks only under one of the two modes, with no room or one of
+    only with no field of either arm and no buffer. It takes a server that
+    asks only under one of the two modes, with no buffer or one of
     `cfg.buf_len` bytes or more, and with one arm. The host arm is an
     anchor and no field of the device arm, with CRLs only beside a scope,
     and a scope only beside CRLs that `webpki_crls_ok` takes
@@ -4260,8 +4260,8 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
     list where no certificate is required. It adds the message to the
     transcript once on `CH_OK` and never on an error, and an error
     leaves `*presented` and records no client;
-  - the entries that the check read go to the room the caller gave, and
-    a client with no certificate leaves that room with no certificate;
+  - the entries that the check read go to the buffer the caller gave, and
+    a client with no certificate leaves that buffer with no certificate;
   - `srv_read_client_certificate_verify` answers `CH_OK` only after the
     verifier of the server's arm took the body: the scheme of the leaf's
     key and a signature that verified, or
@@ -4301,9 +4301,9 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   pins and any verdict of the calls it makes. Also:
   - `srv_client_device_unset` answers 1 exactly for a configuration
     with no CA key, no key length, no algorithm, no pin, no pin count
-    and no room of the client's leaf;
+    and no buffer of the client's leaf;
   - `srv_client_device_config_ok` answers 1 exactly for a CA key, pins
-    or both, beside a room of the client's leaf. A CA key is 64 B under ECDSA P-256, 256 to 384 B in whole
+    or both, beside a buffer of the client's leaf. A CA key is 64 B under ECDSA P-256, 256 to 384 B in whole
     words of 8 B with an odd last byte under RSA-PSS, or in a host server
     2,592 B under ML-DSA-87, beside a buffer that holds two entries at
     the algorithm's cap. Pins have a count of 1 or more. The rule reads
@@ -4364,10 +4364,10 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   docs/decisions.md 257, INV-86) is memory safe and free of UB over any
   configuration, any pins and any verdict of the calls it makes. Also:
   - `srv_client_device_unset` answers 1 exactly for a configuration
-    with no CA key, no key length, no pin, no pin count and no room of
+    with no CA key, no key length, no pin, no pin count and no buffer of
     the client's leaf;
   - `srv_client_device_config_ok` answers 1 exactly for a CA key, pins
-    or both, beside a room of the client's leaf. A CA key is 2,592 B beside a buffer that holds two entries
+    or both, beside a buffer of the client's leaf. A CA key is 2,592 B beside a buffer that holds two entries
     at `CH_X509_DEFAULT_MAX_MLDSA`: 15,656 B in a TCP object and 15,634 B
     in a QUIC one. Pins have a count of 1 or more;
   - `srv_client_device_schemes` writes mldsa87 alone;
@@ -4764,7 +4764,7 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
     a list, and the Finished last;
   - the step each call leaves is the step of the message whose turn it
     is, so no later call reads a Finished where a Certificate or a
-    CertificateVerify is owed.
+    CertificateVerify is pending.
 - **Bound:** as [srv_tcp_nonblocking](#srv_tcp_nonblocking).
 - **Not proved:** as [srv_tcp_nonblocking](#srv_tcp_nonblocking).
   `srv_client_auth.h`'s calls are contract stubs, and
@@ -4896,7 +4896,7 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
     The handshake bytes after it reach `hspost_handle` where they lie, as
     a run that ends where the plaintext ends. What that run leaves starts
     the next message in parts: `tx` holds those bytes, byte for byte, or
-    `skip_left` counts what a ticket too long for `tx` still owes;
+    `skip_left` counts what a ticket too long for `tx` still has to send;
   - the state `session.h` states between calls holds after a call that
     found it (INV-77);
   - a failure leaves the session dead with no secret and no message in
@@ -5002,14 +5002,14 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   `bin/tcp_nonblocking_loop_test`. Writes past 72 bytes rest on that test
   and the Zig loop, which seal records of 16 KiB.
 
-#### tcp_seal_room and tcp_seal_room_suite
+#### tcp_seal_len_max and tcp_seal_len_max_suite
 
-- **Harnesses:** `tcp_seal_room` (fast), `tcp_seal_room_suite` (fast)
-- **Build:** `TRANSPORT=tcp-nonblocking`, and `tcp_seal_room_suite` under
+- **Harnesses:** `tcp_seal_len_max` (fast), `tcp_seal_len_max_suite` (fast)
+- **Build:** `TRANSPORT=tcp-nonblocking`, and `tcp_seal_len_max_suite` under
   `-DCH_SUITE_AES_GCM` with the write key's suite and sequence number
   unconstrained, so `records_per_key`'s AES-GCM arm runs. Each builds
-  `proof/tcp_seal_harness.c` under `CH_PROOF_SEAL_ROOM`.
-- **Proves:** `ch_seal_room` (`tcp_seal.c`), with `tls_write_rules.h`'s
+  `proof/tcp_seal_harness.c` under `CH_PROOF_SEAL_LEN_MAX`.
+- **Proves:** `ch_seal_len_max` (`tcp_seal.c`), with `tls_write_rules.h`'s
   rules real, is memory safe and free of UB over a havocked session and
   any cap. Also, at any record limit and any cap of 11 bits:
   - the answer is 0 at a limit of 0;
@@ -5023,11 +5023,11 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   the proof holds the call's reading of the session to that statement.
 - **Bound:** a cap of 11 bits. The call holds no loop. Measured on
   2026-12-02 in an amd64 Linux container of 4 cores, three formulas at
-  once, under CBMC's CaDiCaL: `tcp_seal_room` 456 properties in 99 s, and
-  `tcp_seal_room_suite` 486 in 137 s. kissat is the solver the check
+  once, under CBMC's CaDiCaL: `tcp_seal_len_max` 456 properties in 99 s, and
+  `tcp_seal_len_max_suite` 486 in 137 s. kissat is the solver the check
   workflow runs.
 - **Not proved here:** the answer at every cap. `Spec.TlsWrite`'s
-  `sealRoomInPlace_spec` proves that for `seal_room_in_place` at every
+  `sealLenMaxInPlace_spec` proves that for `seal_len_max_in_place` at every
   size, and `test/diff_writable_len.h` holds the C to that model.
 
 #### key_update_seal
@@ -5041,9 +5041,9 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   - `CH_OK` seals one KeyUpdate that asks for no answer (RFC 9846 §4.7.3)
     under the old write key, writes its length,
     `CH_KEY_UPDATE_RECORD_LEN`, and then moves the write key once, with
-    one more KeyUpdate sent and no answer owed;
+    one more KeyUpdate sent and no answer pending;
   - `CH_ECAP` writes a length of 0 whatever `rec_seal` wrote there, and
-    leaves the write key, the count of KeyUpdates sent and the owed
+    leaves the write key, the count of KeyUpdates sent and the pending
     answer as they were (INV-74).
 - **Bound:** an out of at most 35 B. The call has no loop. 379 properties,
   0.3 s and 0.02 GB on a 4-core amd64 host.
@@ -5429,9 +5429,9 @@ Every harness in this group builds `TRANSPORT=quic-nonblocking`. The
   inside the caller's array, every rejection yields zero, and an input
   over `CH_PEM_MAX` is refused before a byte is read. `pem_one` proves
   the same of `pem_decode_one` under the three labels of a key file. It
-  writes into the key's room of `CH_PEM_KEY_DER_MAX` bytes, or the EC
-  PARAMETERS block's room of `CH_PEM_PARAMETERS_DER_MAX` bytes. An
-  assertion that no block of that label is accepted in that room fails.
+  writes into the key's buffer of `CH_PEM_KEY_DER_MAX` bytes, or the EC
+  PARAMETERS block's buffer of `CH_PEM_PARAMETERS_DER_MAX` bytes. An
+  assertion that no block of that label is accepted in that buffer fails.
 - **Bound:** inputs ≤ 64 B, which holds an accepted block of every
   label.
   [PEM input longer than 64 bytes](#pem-input-longer-than-64-bytes)
@@ -5613,11 +5613,11 @@ harness proves.
 
 - **Harness:** `pem_blocks` (fast)
 - **Proves:** `pem_blocks_init` and `pem_blocks_next` stay safe on any
-  text, under any of the five labels and into a room of any size. The
+  text, under any of the five labels and into a buffer of any size. The
   driver makes the calls a caller makes, until the text ends or a rule
   breaks. The two calls honor their contract:
   - a read names the DER this call appended, 1 byte or more, inside the
-    room, with the writer's sticky error clear;
+    buffer, with the writer's sticky error clear;
   - an end appends nothing and leaves the reader empty;
   - every call returns one of the three values, and hands `pem_read_block`
     the label its caller named.
@@ -5639,7 +5639,7 @@ harness proves.
   `pem.c`'s two calls are stubbed to what [pem](#pem) and
   [pem_step](#pem_step) prove.
 - **Bound:** text ≤ 64 B, which holds two blocks of the stub's 27 bytes
-  and the gaps around them. The driver makes three calls, and a room
+  and the gaps around them. The driver makes three calls, and a buffer
   holds up to 8 bytes. An assertion that no call after the first reads a
   block fails. Assertions that `-----BEGIN ` inside a line never refuses,
   and that the scan after a block never ends the run, fail too. Two mutants of `pem_blocks.c` fail
@@ -5696,13 +5696,13 @@ harness proves.
 
 - **Harnesses:** `pem_files` (fast), `pem_files_host` (fast)
 - **Proves:** the calls stay safe and honor their contracts over
-  any input and any rooms the caller gives. Every reader below them is
+  any input and any buffers the caller gives. Every reader below them is
   stubbed to its proven contract, and `p256_ecdh_keygen` to its header's.
-  - A chain's certificates lie back to back inside the caller's DER room,
+  - A chain's certificates lie back to back inside the caller's DER buffer,
     1 to `chain_max` of them, and each one's outer fields were read.
-  - A bundle's Names and keys lie inside the caller's DER room, 1 to
+  - A bundle's Names and keys lie inside the caller's DER buffer, 1 to
     `anchor_max` of them.
-  - A file's CRLs lie inside the caller's DER room, 1 to `crl_max` of
+  - A file's CRLs lie inside the caller's DER buffer, 1 to `crl_max` of
     them, and `webpki_crl_read` took each one ([webpki_crl](#webpki_crl)).
   - A key is accepted only under a `cpu` value the object takes. Its
     point is the one `p256_ecdh_keygen` wrote,
@@ -5715,7 +5715,7 @@ harness proves.
     the PKCS #8 reader after a PRIVATE KEY block alone, and the SEC 1
     reader after an EC PRIVATE KEY block alone, or after an EC PARAMETERS
     block whose check answered yes. The check reads the DER that the block
-    wrote, and no other byte of its room.
+    wrote, and no other byte of its buffer.
   - Every refusal zeroes the key's two outputs and counts 0.
 
   `pem_files` runs in a device object, where a `cpu` value of 0 alone is
@@ -5723,10 +5723,10 @@ harness proves.
   `CH_CPU_PROBED`, holds no undefined bit, and picks the multiply. The
   stub of the outer-field reader puts the Name and the key anywhere in
   the certificate, the Name first, as [x509_pem](#x509_pem) proves.
-- **Bound:** any input; up to 4 entries and 16 bytes of DER room; a
+- **Bound:** any input; up to 4 entries and 16 bytes of DER buffer; a
   leaf of up to 16 bytes, or NULL. Each
   pass of a call's loop over the blocks runs the same steps, so these
-  sizes stand for any rooms a caller gives. Four probes fail in both
+  sizes stand for any buffers a caller gives. Four probes fail in both
   objects. So the formulas reach a chain and a bundle that fill their
   entries, and a key with an EC PARAMETERS block and one without.
 - **Not proved:** the composition's values, and the chain's bound of 255
@@ -5746,12 +5746,12 @@ harness proves.
   - the EC PARAMETERS block: `inv05-pem-key-parameters-any-curve`,
     `inv05-pem-key-parameters-trailing-byte` and
     `inv05-pem-key-parameters-before-pkcs8`;
-  - the caller's rooms and the bound of 255:
+  - the caller's buffers and the bound of 255:
     `inv05-pem-chain-entries-unchecked`,
     `inv05-pem-anchors-entries-unchecked`,
     `inv05-pem-chain-count-past-255`,
-    `inv05-pem-chain-room-one-byte-over` and
-    `inv05-pem-anchors-room-one-byte-over`;
+    `inv05-pem-chain-buffer-one-byte-over` and
+    `inv05-pem-anchors-buffer-one-byte-over`;
   - the composition: `inv05-pem-key-leaf-unchecked`,
     `inv05-pem-key-file-point-unchecked`, `inv05-pem-chain-unframed`,
     `inv05-pem-key-alone-refused`, `inv05-pem-key-empty-leaf-taken`,
@@ -5764,8 +5764,8 @@ harness proves.
 
   `bin/pem_files_host` catches `inv16-pem-key-multiply-ignores-cpu`.
   The `pem_files` proof catches `inv05-pem-key-parameters-length-unchecked`.
-  That mutant checks the whole room of the EC PARAMETERS block. Then
-  only a byte that an earlier call left in the room tells it apart, so
+  That mutant checks the whole buffer of the EC PARAMETERS block. Then
+  only a byte that an earlier call left in the buffer tells it apart, so
   no test catches it on every compiler.
   The RSA key call has its own entry, [pem_files_rsa](#pem_files_rsa).
   Where the calls live is held by `inv05-pem-reader-in-raw-client`
@@ -5792,9 +5792,9 @@ harness proves.
   - Every refusal zeroes every byte of the key.
 
   `pem_files_rsa` runs in a device object and `pem_files_rsa_host` in a
-  host object. The DER room is the call's own array, which CBMC lets hold
+  host object. The DER buffer is the call's own array, which CBMC lets hold
   any bytes, so the stub of the block reader writes none of them.
-- **Bound:** any input; the room of `CH_PEM_RSA_KEY_DER_MAX` bytes at a
+- **Bound:** any input; the buffer of `CH_PEM_RSA_KEY_DER_MAX` bytes at a
   modulus bound of 384; a leaf of up to 16 bytes, or NULL.
 - **Not proved:** the values. `bin/pem_files_rsa_test` and
   `bin/pem_files_rsa_host` read OpenSSL's keys, compare the integers with
@@ -5807,7 +5807,7 @@ harness proves.
   `inv05-pem-rsa-integer-negative-admitted`,
   `inv05-pem-rsa-integer-one-octet-over`,
   `inv14-pem-rsa-key-cpu-unchecked`, `inv17-pem-rsa-key-der-not-wiped`,
-  `inv17-pem-rsa-crt-room-not-wiped`,
+  `inv17-pem-rsa-crt-buffer-not-wiped`,
   `inv17-pem-rsa-refusal-keeps-key`, `inv05-pem-rsa-key-alone-refused`,
   `inv05-pem-rsa-key-alone-unsigned` and
   `inv05-pem-rsa-key-empty-leaf-taken`. `bin/pem_files_rsa_host` catches
@@ -5826,7 +5826,7 @@ harness proves.
     length of the returned key's canonical encoding, at most 550 bytes
     (the largest SubjectPublicKeyInfo the modulus check admits). Every
     part of that encoding has a minimum size, so the equality leaves no
-    container room for a byte after its last field;
+    container buffer for a byte after its last field;
   - the key lies inside the consumed bytes and has its algorithm's
     shape: an RSA modulus of 256 to `CH_RSA_MODULUS_MAX` bytes in steps
     of 8 with its top and low bits set, a 64-byte P-256 point, or a
@@ -6364,21 +6364,21 @@ harness proves.
   `peer_chain_keep`, the reader `peer_chain_certificate` and the report
   `ch_peer_certificate`, with `buf.c` real:
   - the copy returns `CH_OK`, `CH_ECAP` or `CH_EPROTO`. A refusal leaves
-    the room's count at 0 where the room has a byte, and `CH_OK` leaves
+    the buffer's count at 0 where the buffer has a byte, and `CH_OK` leaves
     it at `path_entries`, which is then 1 or more;
   - after `CH_OK` the reader gives each of the first two certificates as
     the list's entry holds it, byte for byte, and refuses the index
     `path_entries`. The harness reads the list's entries with code of
     its own, and passes over each entry's extensions;
-  - over a room of any bytes, the reader returns `CH_OK` or `CH_EINVAL`.
-    A refusal writes nothing. On `CH_OK` the index is under the room's
-    count, and the certificate is 1 byte or more inside the room;
+  - over a buffer of any bytes, the reader returns `CH_OK` or `CH_EINVAL`.
+    A refusal writes nothing. On `CH_OK` the index is under the buffer's
+    count, and the certificate is 1 byte or more inside the buffer;
   - the report answers `CH_OK` only for a session that is connected,
-    gave a room, selected no PSK and read an X.509 chain. Every other
+    gave a buffer, selected no PSK and read an X.509 chain. Every other
     session, and a NULL out pointer, gets `CH_EINVAL` with nothing
     written.
 - **Bound:** lists ≤ 30 B, which hold five entries of one certificate
-  byte each, rooms ≤ 34 B, any `path_entries`, any index, and any value
+  byte each, buffers ≤ 34 B, any `path_entries`, any index, and any value
   of the three session fields the report reads.
 - **Not proved:** that the count the session passes is the path the
   walk verified, and that the copy runs after the verification. Those
@@ -6391,15 +6391,15 @@ harness proves.
 - **Proves:** `peer_chain_keep_none` (`peer_chain.c`), the call of a
   server whose client sent no certificate (docs/decisions.md 257),
   writes a count of 0 and no other byte, writes nothing to an empty
-  room, and `peer_chain_certificate` then reports no certificate at any
+  buffer, and `peer_chain_certificate` then reports no certificate at any
   index.
-- **Bound:** rooms ≤ 34 B.
+- **Bound:** buffers ≤ 34 B.
 - **Tested instead:** whole chains and whole handshakes:
   - `bin/webpki_chain_test` copies the path of each accepted corpus row
-    and reads each certificate back, in a room of the path's exact
+    and reads each certificate back, in a buffer of the path's exact
     length and in one a byte shorter;
   - `bin/webpki_auth_test` runs the server's flight under pins, and
-    requires a room that is unwritten after a refused path and after a
+    requires a buffer that is unwritten after a refused path and after a
     raw public key;
   - `bin/webpki_loop_tcp_nonblocking` reads the chain after a full
     handshake, a resumed one, a refused one and one under pins alone.
@@ -6479,8 +6479,8 @@ labels of a key file and for runs of blocks under both text rules. It
 runs each limit of the three calls at its last admitted value and one
 past it:
 
-- a block of 4,096 bytes of DER in a room of that size;
-- a chain whose one certificate fills a room of 12,288 bytes;
+- a block of 4,096 bytes of DER in a buffer of that size;
+- a chain whose one certificate fills a buffer of 12,288 bytes;
 - thirteen blocks in thirteen entries, and in twelve;
 - a chain of 255 certificates, and one of 256;
 - a key file under its EC PARAMETERS block, with text before, between
@@ -11379,9 +11379,9 @@ comparisons between the C and the spec over a pipe, from a fixed seed:
    blocks with `pem_blocks_next`, which the rows hold, and each CRL with
    `webpki_crl.c`, which no Lean module models
    ([webpki_crl](#webpki_crl)). It runs them over random parts, each broken one
-   rule at a time and at random, under random rooms. Each limit runs at
+   rule at a time and at random, under random buffers. Each limit runs at
    its last admitted value and one past it. The limits are the caller's
-   DER room and entries, a chain's 255 certificates, and the key file's
+   DER buffer and entries, a chain's 255 certificates, and the key file's
    text cap.
    Half of the key files carry an EC PARAMETERS block, whole or broken.
    A bundle's anchors reply with each Name and key apart. The key rows

@@ -77,7 +77,7 @@ def reduce (a : Nat) : Nat :=
 
 /-- The fold of `r` below `2 ^ 256` and a carry `c` with `38 (c + 1) ≤ 2 ^ 256` is below
 `2 ^ 256`. -/
-theorem fold_lt {r c : Nat} (h_r : r < 2 ^ 256) (h_room : 38 * (c + 1) ≤ 2 ^ 256) :
+theorem fold_lt {r c : Nat} (h_r : r < 2 ^ 256) (h_width : 38 * (c + 1) ≤ 2 ^ 256) :
     fold r c < 2 ^ 256 := by
   simp only [fold]
   omega

@@ -1,6 +1,6 @@
 // The rows of test/diff_pem_files_test.c that drive pem_files.h's three
 // calls whole: a chain file, a CA bundle and a P-256 key file. A row
-// builds each file from random parts and then breaks it, under rooms the
+// builds each file from random parts and then breaks it, under buffers the
 // rows draw. Included by that file alone, after the helpers it declares.
 #ifndef CH_DIFF_PEM_FILES_CALLS_H
 #define CH_DIFF_PEM_FILES_CALLS_H
@@ -8,10 +8,10 @@
 // The most entries a row gives either call: past the 255 certificates a
 // chain holds.
 #define ENTRIES_MAX 300
-static uint8_t chain_der[ROOM_MAX];
-static uint8_t bundle_der[ROOM_MAX];
+static uint8_t chain_der[BUFFER_MAX];
+static uint8_t bundle_der[BUFFER_MAX];
 
-// One pemchain row: a DER room of der_len bytes and chain_max entries.
+// One pemchain row: a DER buffer of der_len bytes and chain_max entries.
 static void row_chain(const uint8_t *p, size_t n, size_t der_len, size_t chain_max) {
     static ch_cert chain[ENTRIES_MAX];
     static const uint8_t *parts[ENTRIES_MAX];
@@ -32,7 +32,7 @@ static void row_chain(const uint8_t *p, size_t n, size_t der_len, size_t chain_m
     compare();
 }
 
-// One pemanchors row: a DER room of der_len bytes and anchor_max entries.
+// One pemanchors row: a DER buffer of der_len bytes and anchor_max entries.
 // The spec replies each anchor as its Name's hex, its key's and its
 // certificate's, a space between each. Commas join the anchors. So a Name
 // that ends a byte early or late shows.
@@ -67,10 +67,10 @@ static void row_anchors(const uint8_t *p, size_t n, size_t der_len, size_t ancho
     compare();
 }
 
-// The rooms of a row: a DER room that every text here fits, or a small
+// The buffers of a row: a DER buffer that every text here fits, or a small
 // one; and as many entries as the text may hold, or fewer.
 static size_t draw_der_len(void) {
-    return rng_below(3) == 0 ? 1 + rng_below(8000) : ROOM_MAX;
+    return rng_below(3) == 0 ? 1 + rng_below(8000) : BUFFER_MAX;
 }
 
 static size_t draw_entries(void) {
@@ -78,7 +78,7 @@ static size_t draw_entries(void) {
 }
 
 // A chain of count synthetic certificates under a chain's text rule.
-// Now and then a leaf is large, so a small room fills. Now and then a
+// Now and then a leaf is large, so a small buffer fills. Now and then a
 // block is random bytes in place of a certificate, which the chain's
 // check of each certificate's outer fields refuses.
 static size_t chain_text(size_t count) {
@@ -318,7 +318,7 @@ static size_t chain_of_one(size_t der_len) {
 }
 
 // Each limit of the chain and the bundle, at its last admitted value and
-// one past it. The limits are the DER room, the entries and a chain's
+// one past it. The limits are the DER buffer, the entries and a chain's
 // 255.
 static void diff_limits(void) {
     row_chain(text, chain_of_one(12288), 12288, 1);

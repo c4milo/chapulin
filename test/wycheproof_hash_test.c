@@ -26,7 +26,7 @@ noreturn void ch_assert_fail(const char *cond, const char *file, int line) {
 
 // The longest output a case asks for: 255 blocks of SHA-512, and one more
 // byte for a case past them.
-#define OKM_ROOM (CH_HKDF_EXPAND_LEN_MAX(CH_SHA512_LEN) + 1)
+#define OKM_CAP (CH_HKDF_EXPAND_LEN_MAX(CH_SHA512_LEN) + 1)
 
 static size_t digest_len(uint8_t algorithm) {
     if (algorithm == CH_HASH_ALGORITHM_SHA256) {
@@ -56,7 +56,7 @@ static size_t hmac_failures(uint32_t cpu) {
 }
 
 static size_t hkdf_failures(uint32_t cpu) {
-    static uint8_t okm[OKM_ROOM];
+    static uint8_t okm[OKM_CAP];
     size_t failures = 0;
     for (size_t i = 0; i < COUNT(wp_hkdf); i++) {
         uint8_t prk[CH_SHA512_LEN];

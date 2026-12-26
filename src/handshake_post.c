@@ -260,7 +260,7 @@ int hspost_take_ticket(ch_tls_priv *t, const uint8_t *body, size_t n, uint8_t *a
 static void key_update_sealed(ch_tls_priv *t) {
     rec_dir_update(t->wr_secret, &t->wr);
     t->send_epochs++;
-    t->key_update_owed = 0;
+    t->key_update_pending = 0;
 }
 
 #ifndef CH_TRANSPORT_TCP_NONBLOCKING
@@ -292,14 +292,14 @@ int hspost_seal_key_update(ch_tls_priv *t, uint8_t *out, size_t cap, size_t *out
 // the read direction always rekeys: RFC 9846 §4.7.3 has the receiver
 // update its receiving keys (rfc9846.txt:3351-3352), and a receiver must
 // not enforce the sender's epoch cap (rfc9846.txt:3404-3405). A request
-// sets the one answer ch_write owes before its next data record
+// sets the one answer ch_write needs before its next data record
 // (tls_write.c), so a run of requests gets one answer. At this side's own
 // epoch cap §4.7.3 has it ignore the request (rfc9846.txt:3405-3408).
 static void handle_key_update(ch_tls_priv *t, uint8_t request) {
     t->key_update_run++;
     rec_dir_update(t->rd_secret, &t->rd);
     if (request == 1 && t->send_epochs < HSPOST_SEND_EPOCHS_MAX) {
-        t->key_update_owed = 1;
+        t->key_update_pending = 1;
     }
 }
 
@@ -351,7 +351,7 @@ static int take_key_update(ch_tls_priv *t, const uint8_t *body, size_t msg_len, 
 // Handles the complete post-handshake messages in pt[0..n) — only
 // NewSessionTicket and KeyUpdate exist here — and reports through used
 // how many bytes were consumed. A trailing partial message is not an
-// error; the caller reassembles across records. A failure that owes
+// error; the caller reassembles across records. A failure that requires
 // another alert than the unexpected_message the caller set writes it to
 // *alert.
 //
@@ -450,8 +450,8 @@ static int open_fragment(ch_tls_priv *t, size_t fill, uint8_t outer, size_t reco
 // fragmented across them (RFC 9846 §5.1 allows it, and our own
 // record_size_limit forces peers with large tickets into it). Fragments
 // of one message cannot be interleaved with other record types
-// (open_fragment). A failure writes the alert it owes to *alert where it
-// owes another than the unexpected_message hspost_read starts with.
+// (open_fragment). A failure writes the alert it requires to *alert where it
+// needs another than the unexpected_message hspost_read starts with.
 static int drain_run(ch_tls_priv *t, size_t pt_len, int *quiet, uint8_t *alert) {
     uint8_t *buf = t->cfg.buf;
     size_t fill = pt_len;

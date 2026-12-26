@@ -237,7 +237,7 @@ Keccak, at 10,432 bytes. With the encapsulation pruned as well
 (`STACK_PRUNE=srv_mldsa_send_certificate_verify,rsa_sign64_pss,mldsa87_verify,mldsa87_verify_cpu,srv_kex_share`)
 it is the verify of a client's chain under a pinned RSA CA key, at 6,944
 bytes (257): `x509_client_chain_rsa` checks an RSA-PSS signature on
-64-bit words. The room for a client's key is no part of these chains: the
+64-bit words. The buffer for a client's key is no part of these chains: the
 caller gives it in `ch_srv_cfg.client_leaf` (324). `rsa_sign.c`'s ladder lies under it, which a session without the
 multiply bit runs and whose blinded exponent takes two arrays of 99 words
 (186). The ECDSA signer on the wide P-256 field lies under both: after each
@@ -388,15 +388,15 @@ itself measures 640 bytes of stack under both `TRUST=ca-rsa` and
 `TRUST=ca-ecdsa`, reported by `bench/stack.py` beside the other public
 calls. Its deepest chain is the read of the PEM block's lines.
 
-The three calls of `pem_files.h` (decision 131) take their rooms from the
+The three calls of `pem_files.h` (decision 131) take their buffers from the
 caller the same way. A host program reads each file into a buffer of its
-own. The call writes the DER into a second room, and the values point
-into that room. So the DER room lives as long as the sessions that use
-it, and the text does not. The caller sizes the rooms, and a call refuses a
-file that does not fit them. A DER room of `pem_len / 4 * 3` bytes holds
+own. The call writes the DER into a second buffer, and the values point
+into that buffer. So the DER buffer lives as long as the sessions that use
+it, and the text does not. The caller sizes the buffers, and a call refuses a
+file that does not fit them. A DER buffer of `pem_len / 4 * 3` bytes holds
 the DER of any file.
 
-| file | text, at most | DER room | entries |
+| file | text, at most | DER buffer | entries |
 |---|---|---|---|
 | chain, `ch_chain_from_pem` | the caller's | the caller's | 16 bytes a `ch_cert`, 255 at most |
 | P-256 key, `ch_p256_key_from_pem` | the caller's | none: 32 for the scalar and 64 for the point | none |
@@ -422,7 +422,7 @@ zero over an array of 3,072 bytes (`P256_WIDE_BELOW_LEN`) in a frame of
 2,080 bytes (`STACK_MAKE='ROLE=server TRUST=none HOST_TARGET='`). So a
 host program gives the key call 3,808 bytes of stack. Both grew 16 bytes
 on 2026-10-31: the key call reads its blocks through `pem_blocks`, and
-the EC PARAMETERS room now sits in the call's own frame
+the EC PARAMETERS buffer now sits in the call's own frame
 (docs/decisions.md 170).
 
 Both grew again on 2026-12-04 (docs/decisions.md 289). The host figure
@@ -431,7 +431,7 @@ frame above the wide field's wipe. The device figure grew 688 bytes. Its
 deepest chain now ends in the wipe below `p256_ecdh_keygen_cpu`, which
 writes zero over an array of 1,536 bytes (`P256_ECDH_BELOW_LEN`).
 
-The RSA key call (decision 184) decodes into a room of
+The RSA key call (decision 184) decodes into a buffer of
 `CH_PEM_RSA_KEY_DER_MAX` bytes in its own frame, and then signs once.
 On arm64 it peaks at 20,048 bytes in `ROLE=server TRUST=none`. Its
 deepest chain is the 64-bit signer's wipe below each private call, an

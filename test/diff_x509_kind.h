@@ -81,7 +81,7 @@ static int certd_c_answers(const char *alg) {
 }
 
 // What a verifier writes for a leaf it accepts, in one shape for both
-// kinds of chain. The key room holds an RSA-3072 modulus, the longest
+// kinds of chain. The key buffer holds an RSA-3072 modulus, the longest
 // key of either kind in every build.
 typedef struct {
     uint8_t key[384];

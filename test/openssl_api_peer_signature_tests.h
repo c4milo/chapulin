@@ -14,7 +14,7 @@
 
 #include "openssl_api_client_certificate_tests.h"
 
-// A value that is no type of key: what a test's room holds before a call.
+// A value that is no type of key: what a test's buffer holds before a call.
 #define SIGNATURE_NOT_WRITTEN (-7)
 
 // The type that SSL_get_peer_signature_type_nid gives for ssl, or
@@ -115,7 +115,7 @@ static void test_signature_type_of_a_failed_handshake(void) {
     free_pair(&pair);
 }
 
-// No SSL gives no type, as with OpenSSL. No room gives 0, where
+// No SSL gives no type, as with OpenSSL. No buffer gives 0, where
 // OpenSSL's program stops.
 static void test_signature_type_null_arguments(void) {
     test_pair pair = {0};

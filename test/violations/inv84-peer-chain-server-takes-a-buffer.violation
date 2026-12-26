@@ -1,0 +1,11 @@
+invariant: INV-84
+file: src/srv_client_auth.c
+catches: srv_client_auth_test
+reason: A server that asks for no certificate takes a buffer. It reads no
+  certificate, so the buffer is never written and the caller expects
+  certificates that no call reports.
+
+--- old
+        if (!host_arm_unset(srv) || !client_buffer_unset(cfg)) {
+--- new
+        if (!host_arm_unset(srv) || (!client_buffer_unset(cfg) && cfg->peer_chain == NULL)) {

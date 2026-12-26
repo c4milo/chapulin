@@ -14,7 +14,7 @@ The mode is not a QUIC client. chapulin owns every key and every packet's
 protection. colibri owns everything that is not cryptography: packet numbers,
 ACKs, loss recovery, congestion control, flow control, streams, connection IDs,
 Retry and version negotiation logic, and path validation. RFC 9001 §4.1.3 and
-§4.1.4 define the interface a TLS stack owes QUIC; §5 defines the packet
+§4.1.4 define the interface a TLS stack gives QUIC; §5 defines the packet
 protection that interface feeds. This mode covers both and stops there.
 
 This document states what the mode is, the AES exception it needs and how the
@@ -122,7 +122,7 @@ records the retirement above its first entry.
 
 Two things the axis did that this document did not plan, both named in the
 Makefile beside the list they change. `QUIC_PENDING` held the four sources
-that keep their TLS text and owe a QUIC arm — `handshake_parser.c`,
+that keep their TLS text and need a QUIC arm — `handshake_parser.c`,
 `handshake_record.c`, `handshake_auth.c` and `handshake_post.c` — for as long
 as the object could not compile them. Every arm landed with the driver, so
 the list is empty and the object compiles all four beside
@@ -695,7 +695,7 @@ claim. `__ARM_FEATURE_AES`, `__AES__` and `__PCLMUL__` do not carry it --
 they say the instructions exist -- and `ct.h` refuses the same inference for
 the widening multiply
 ([#53](https://github.com/c4milo/chapulin/issues/53)). INV-26 in
-docs/invariants.md states what that build would owe and what is already in
+docs/invariants.md states what that build would need and what is already in
 place for it.
 
 **What the axis does not change.** INV-26 still bounds which keys reach this
@@ -864,15 +864,15 @@ What the x86-64 numbers show:
 ### What the AES exception costs, against today's counts
 
 Every count in the *today* column is *measured* at `3432a5d` with the command
-shown. Every count in the *what is owed* column is *derived* from it or from
+shown. Every count in the *what is pending* column is *derived* from it or from
 the design above, and each cell carries its derivation.
 
-| what is owed | today | command |
+| what is pending | today | command |
 | --- | --- | --- |
 | CBMC launch lines: 2 more, one `full` harness per new source, plus one more if the GCM formula splits the way `aead`'s did — four harness files, three launch lines (`proof/run.sh:375-379`) | 83 launch lines, 86 harness files | `grep -c '^[[:space:]]*launch ' proof/run.sh`; `ls proof/*_harness.c \| wc -l` |
 | Lean modules: 2 more, `Spec/Aes.lean` and `Spec/Gcm.lean`, plus rows in `test/diff_test.c` | 30 modules in `spec/lean/Spec/` | `ls spec/lean/Spec/*.lean \| wc -l` |
 | Wycheproof: one suite, `aes_gcm_test.json`, and one generator arm | 18 vector files across 9 generator arms | read `test/gen_wycheproof.py:395-425` at `3432a5d` |
-| `lint-wide-multiply`: 16 more `BRANCH_CEILING` entries, for `quic_keys.c` and `quic_packet.c` across 8 compiler and architecture specs. `aes.c` and `gcm.c` owe none: `WIDEMUL_PUBLIC` means no codegen gate compiles them, and `lint-codegen-partition` fails a file in both lists (`Makefile`) | 96 entries, 12 files across 8 specs | `Makefile:2020-2047` at `3432a5d` |
+| `lint-wide-multiply`: 16 more `BRANCH_CEILING` entries, for `quic_keys.c` and `quic_packet.c` across 8 compiler and architecture specs. `aes.c` and `gcm.c` need none: `WIDEMUL_PUBLIC` means no codegen gate compiles them, and `lint-codegen-partition` fails a file in both lists (`Makefile`) | 96 entries, 12 files across 8 specs | `Makefile:2020-2047` at `3432a5d` |
 | `docs/invariants.md`: 1 more invariant, INV-26. INV-27, the mode's partition, landed with the interface headers | stops at INV-27 | `docs/invariants.md:279` at `e7cc18a` |
 | `test/violations/`: one new mutant | 89 files | `ls test/violations/*.violation \| wc -l` |
 | `.semgrep/invariants.yml`: 1 new rule, `inv-26-aes-public-keys-only`, carrying two patterns | 13 rules | `grep -c 'id:' .semgrep/invariants.yml` |
@@ -941,7 +941,7 @@ zero from a failed compile is not a measurement" (`Makefile`). So
 already uses for per-spec ceiling overrides (read at
 `Makefile:5457`): a list of `file:defines` entries that both gate lines add for
 that file alone. The QUIC sources carry `-DCH_TRANSPORT_QUIC_NONBLOCKING` there and the
-five TLS sources carry nothing. Every new `WIDEMUL_CEILING` entry also owes
+five TLS sources carry nothing. Every new `WIDEMUL_CEILING` entry also needs
 `lint-runtime-symbols` an `RV_ALLOWED` decision, because that gate names every
 compiler-runtime symbol a file pulls on rv32ic.
 
@@ -1127,7 +1127,7 @@ Gain.
   keys and open the packet, so the packet number the §9.5 side channel would
   reveal is already public (RFC 9001 §5, `rfc9001.txt:999-1001`). The
   constant-time rule still binds the code; the gate is what the Initial level
-  does not owe.
+  does not need.
 - One implementation of the six QUIC labels, so the `tls13 ` prefix and the
   zero-length context are written once.
 - QUIC interop bugs are fixed in one repository.
@@ -1236,7 +1236,7 @@ These are the names the header uses.
 | `ch_quic_init(q, cfg)` | validates the configuration, prepares the state machine and builds the ClientHello into `t.tx` and sets `tx_len`. It sends nothing, and the caller takes those bytes with `ch_quic_crypto_out`. Refuses with `CH_EINVAL` for the same errors `tls.c:108-113` refuses today, minus the `cfg.send` and `cfg.recv` checks, which have no meaning here; under `TRUST=webpki` those are `webpki_cfg_ok`'s, SPKI pins included (`docs/decisions.md` entry 64). Keeps the `cfg.buf_len >= CH_MIN_RXBUF` check, for the reason below, and keeps the ALPN rules: `webpki_cfg_ok` applies them under `TRUST=webpki` (`webpki_cfg.c:201`), and `quic_config.c` carries its own `alpn_ok` for the raw and ca modes. Adds three rules of its own, which "Suspending the driver" states: the caller's transport parameters, `on_level_ready`, and an ALPN offer of at least one protocol. In a host object it also refuses a `cfg.cpu` without `CH_CPU_PROBED`, or with a bit the object does not define for its architecture (`cpu_cfg.h`, `docs/decisions.md` entry 89), as every init call does |
 | `ch_quic_initial_keys(q, dcid, dcid_len)` | stores the caller's Destination Connection ID, which RFC 9001 §5.2 derives the Initial keys from, and marks both directions of the Initial level ready. It derives no key: the packet calls do that on their own stack (INV-26). The caller calls it again after a Retry, because the secrets change then (`rfc9001.txt:1092-1094`) |
 | `ch_quic_crypto_in(q, level, p, n)` | delivers the bytes CRYPTO frames carried at one level, in order. Runs the state machine until it needs more bytes, then returns |
-| `ch_quic_crypto_out(q, level, out, cap, out_len)` | hands out the one handshake message the client owes at that level, whole or not at all. Returns `CH_OK` and no bytes when nothing is owed there, and `CH_ECAP` with nothing consumed when `cap` is shorter than the message, so the caller can call again with a larger buffer |
+| `ch_quic_crypto_out(q, level, out, cap, out_len)` | hands out the one handshake message the client has to send at that level, whole or not at all. Returns `CH_OK` and no bytes when nothing is pending there, and `CH_ECAP` with nothing consumed when `cap` is shorter than the message, so the caller can call again with a larger buffer |
 | `ch_quic_seal(q, level, version, pn, pn_len, hdr, hdr_len, pt, pt_len, out, cap, out_len)` | protects one packet in `version`, the Version field the caller wrote into a long header and the negotiated version at the 1-RTT level, whose short header names none. The Initial level admits the original and the negotiated version and derives the Initial key under the one given; the Handshake and 1-RTT levels admit the negotiated version alone, because both endpoints send those packets in it (RFC 9369 §4.1, `rfc9369.txt:246-259`); any other version returns `CH_EINVAL`, writes nothing and counts nothing. The seal itself runs in order: the nonce from the IV and the packet number, the header as associated data (RFC 9001 §5.3), then the header protection mask over byte 0 and the `pn_len` packet number bytes the caller encoded (§5.4). It writes one whole packet into `out` and modifies neither `hdr` nor `pt`: it copies the `hdr_len` header bytes into `out`, seals `pt` after them, and applies the header protection mask to the copy in `out`. `hdr` carries the packet number field the caller encoded, so `hdr_len` counts those bytes and `pn_len` says how many of the last ones they are; `pn` is that same number and it builds the nonce. `*out_len` is `hdr_len + pt_len + 16`, and a `cap` below it returns `CH_ECAP` with nothing written. It refuses a packet it cannot sample with `CH_EINVAL` and seals nothing. It refuses with `CH_EINVAL`, and seals nothing, a `pn` below the next packet number of the level's space or of 2^62 or more: RFC 9000 §12.3 makes each packet of a space increase the number by at least one (`rfc9000.txt:3819-3830`), and the nonce is the IV XOR `pn`, so a number sealed twice under one key repeats a nonce. A space's next number is 0 until a seal at its level returns `CH_OK` and `pn + 1` after it. A Retry, a version change and a key update keep it (`docs/decisions.md` entry 316, INV-94). The sample starts 4 bytes after the packet number offset and is 16 bytes long, and RFC 9001 §5.4.2 requires the encoded packet number and the protected payload to run at least 4 bytes past it (`rfc9001.txt:1283-1286`). That is `pn_len + pt_len >= 4` here, because the AEAD adds 16 bytes. Writing the padding is colibri's, because colibri frames the packet, and the refusal is what keeps the sample inside `out`. The boundary test is that `pn_len + pt_len == 4` seals and `pn_len + pt_len == 3` returns `CH_EINVAL`. RFC 9001 §9.5 carries a second MUST for this direction: packet payloads and packet numbers must be free of side channels that reveal the packet number or the size it was encoded in (`rfc9001.txt:2114-2116`). So `pn` and `pn_len` are secret bytes for that rule, and the nonce construction and the mask application take no branch and no memory index on either. Under the Initial keys, and under the Handshake and 1-RTT keys of an AES-GCM suite, it counts the packets it seals under one key set against §6.6's confidentiality limit and refuses the 2^23rd; a 1-RTT key update starts the count again |
 | `ch_quic_seal_close(q, level, version, pn, pn_len, hdr, hdr_len, pt, pt_len, out, cap, out_len)` | seals the one CONNECTION_CLOSE packet a failed session sends at one level, with `ch_quic_seal`'s arguments and argument refusals, then wipes that level's write keys and clears its write bit, so a second call there returns `CH_EINVAL`. It runs only when `t.state` is `CH_ST_FAILED` and the level's write bit is set, which a failure leaves at each level whose write keys were installed. `pt` is one CONNECTION_CLOSE frame of type 0x1c, followed by nothing or by PADDING frames alone; chapulin builds no frame and checks none. A packet above `CH_QUIC_CLOSE_MAX`, 1200 bytes with header and tag, returns `CH_EINVAL`. "When a session fails" below states what the caller does, and `docs/decisions.md` entry 57 why |
 | `ch_quic_open(q, level, version, pkt, pkt_len, pn_off, largest_pn, current_phase_lowest_pn, key_set, pn, pt_len)` | refuses, with `CH_EINVAL` and before it reads a byte or counts a failure, a packet whose `version` its level does not admit: the levels admit what `ch_quic_seal`'s do, because a server keeps its original version's Initial receive keys until a Handshake packet in the negotiated version opens (`rfc9369.txt:252-254`) and an endpoint drops a Handshake or 1-RTT packet in any other version (`rfc9369.txt:256-259`). Otherwise it removes header protection, recovers the packet number and removes packet protection in one call, because RFC 9001 §9.5 requires the three applied together without timing side channels (`rfc9001.txt:2110-2112`). `largest_pn` is the largest packet number the caller has successfully processed in that packet number space, the value RFC 9000 §17.1 and Appendix A.3 recover from (`rfc9000.txt:8350-8351`). `current_phase_lowest_pn` is the lowest packet number the caller has processed in the current key phase, which §6.5's selection rule reads. Discards a packet shorter than `pn_off + 4 + 16` bytes before it samples (§5.4.2). A call at `CH_LEVEL_APPLICATION` while `t.state` is below `CH_ST_CONNECTED` returns `CH_EINVAL` and changes nothing, because RFC 9001 §5.7 forbids a client from processing a 1-RTT packet before the TLS handshake is complete even when it already holds the 1-RTT keys (`rfc9001.txt:1484-1486`). At the 1-RTT level it selects the receive key set by §6.5's rule rather than by the Key Phase bit alone: the previous phase and the next phase carry the same Key Phase value (`rfc9001.txt:1735-1737`), so the bit picks the phase and, when the bit differs from the current phase's bit, the recovered packet number decides (`rfc9001.txt:1739-1743`) — below `current_phase_lowest_pn` the previous keys open the packet, at or above it the next keys do. That keeps the §5.5 MUST at `rfc9001.txt:1365-1369`, which forbids opening a higher-numbered packet under the previous keys. The phase compare and the packet number compare both run branchless under §9.5, in the mask arithmetic `ct.h` supplies, never an `if` and never an index a secret chooses. It writes the set that opened the packet to `key_set`: `CH_QUIC_KEY_PREVIOUS`, `CH_QUIC_KEY_CURRENT` or `CH_QUIC_KEY_NEXT`. It works in place in `pkt`, which the caller owns and which holds one whole packet. The two new parameters are `uint64_t *pn` and `size_t *pt_len`. On `CH_OK` the unprotected header sits at the front of `pkt`, the plaintext follows it at `pn_off + pn_len`, `*pt_len` is the plaintext length in bytes and `*pn` is the recovered packet number; a call that does not return `CH_OK` leaves both outputs alone. A packet whose tag does not match returns `CH_QUIC_DISCARD` with its header unprotected at the front of `pkt`, which the call does before the AEAD runs, and with zeros where its payload was under AES-GCM, which every Initial packet and the AES-GCM suites use, because that open decrypts while it hashes and wipes what it wrote (`gcm.h`, `docs/decisions.md` entry 85), or with the ciphertext there under ChaCha20-Poly1305; the tag bytes and every byte past `pkt_len`, such as a packet coalesced after this one, stay as they arrived, so the caller can still compare the datagram's last 16 bytes with its Stateless Reset tokens (`rfc9000.txt:3486-3497`). `*pn` is the value RFC 9000 Appendix A.3 decodes (`rfc9000.txt:8350-8351`), and the caller has no other source for it: it feeds the next call's `largest_pn` and `current_phase_lowest_pn`, and §6.4's KEY_UPDATE_ERROR compares it against the packet numbers of newer key phases, which §6.4 leaves colibri to judge. Recovering it a second time in the caller would put packet number recovery outside the function §9.5 requires it to share with the two unprotect steps (`rfc9001.txt:2110-2112`). A `CH_QUIC_KEY_NEXT` result is a peer-initiated key update, and the caller must call `ch_quic_key_update` before it seals the ACK (§6.2, `rfc9001.txt:1654-1656`). A successful open leaves the unprotected header in `pkt`, so the caller reads byte 0 there for the reserved bits, the Key Phase bit and the packet number length. A packet whose Key Phase bit differs from the current phase and that then fails to authenticate under the selected key set is a discard, and it changes no key set: `ch_quic_open` never installs an update, and `key_set` is written only on a successful open. That is the second §5.5 MUST, which discards a packet that appears to trigger a key update and cannot be unprotected (`rfc9001.txt:1369-1371`), and §6.3 gives the reason, that packets carrying an apparent key update are easy to forge (`rfc9001.txt:1706-1707`). A packet that fails to authenticate is a discard rather than a session failure (§5.5), and it raises the connection-wide §6.6 count of failed opens; the call that carries `open_failures` past 2^36 returns `CH_QUIC_AEAD_LIMIT` and makes the session dead, so no later call processes a packet |
@@ -1472,7 +1472,7 @@ typedef struct {
     uint8_t rx_level;     // the one level whose CRYPTO bytes cfg.buf holds
     uint8_t tx_level;     // the level of the bytes in t.tx, when tx_len != 0
     uint8_t alert;        // what ch_quic_alert reports after a failure
-    size_t tx_len;        // 0 when nothing is owed
+    size_t tx_len;        // 0 when nothing is pending
     uint8_t key_phase;    // the Key Phase bit the current 1-RTT set carries
     uint8_t initial_dcid[CH_QUIC_DCID_MAX]; // the Initial level derives from these
     uint8_t initial_dcid_len;               // 0 through CH_QUIC_DCID_MAX
@@ -1574,7 +1574,7 @@ runs `hsf_begin`, builds the ClientHello into `t.tx` and sets `tx_len`,
 `rx_level = CH_LEVEL_INITIAL` and `t.state = CH_ST_START`. It sends nothing:
 colibri takes the bytes with `ch_quic_crypto_out`. Building the hello here
 rather than at the first `ch_quic_crypto_out` costs one step value fewer and
-needs no field saying a hello is owed, and it makes
+needs no field saying a hello is pending, and it makes
 `HSQ_STEP_AWAIT_SERVER_HELLO` mean exactly what Lean's `start` means,
 "ClientHello sent" (`spec/lean/Spec/Handshake.lean:65-66`).
 
@@ -1676,7 +1676,7 @@ is correct only while nothing touches `t.transcript` between the two steps; a
 comment at the recompute names that dependency.
 
 **`ch_quic_crypto_out(q, level, out, cap, out_len)` is all or nothing.** With
-nothing owed at that level it returns `CH_OK` and no bytes. With `cap`
+nothing pending at that level it returns `CH_OK` and no bytes. With `cap`
 shorter than the staged message it returns `CH_ECAP` and consumes nothing, so
 the caller can call again with a larger buffer; that short buffer is the
 caller's, not the peer's, and it does not kill the session. Otherwise it
@@ -2160,7 +2160,7 @@ reader that takes bytes at `t.pt_off` beside the record reader in
 moves 448 bytes of handshake state, 856 under `TRUST=ca-rsa`, 976 under
 `TRUST=webpki` and 512 under `KEX=pq`, from a stack frame into the session;
 changes `handshake.o` in every
-tcp-blocking build; and owes ten or so new launch lines plus three re-measured ones.
+tcp-blocking build; and needs ten or so new launch lines plus three re-measured ones.
 The AES is two files with published vectors and a bounded formula each. A
 reader pricing this mode should weigh this section, not the AES one.
 
@@ -2449,12 +2449,12 @@ rest is colibri's.
   token to the original version (`docs/quic_server.md`). RFC 9221
   datagrams are outside the interface.
 - **No connection close frame.** chapulin reports the error code and seals
-  the one CONNECTION_CLOSE packet per level a failed session owes
+  the one CONNECTION_CLOSE packet per level a failed session has to send
   (`ch_quic_seal_close`); colibri builds the frame (RFC 9001 §4.8).
 - **No second transport in one object.** `TRANSPORT` is a build axis, so a QUIC
   object holds no record layer and a TCP object holds no QUIC code.
 - **A server role, since 2026-09-20.** `ROLE=server` with `TRANSPORT=quic-nonblocking`
-  builds and runs the handshake; `docs/quic_server.md` states what it owes and
+  builds and runs the handshake; `docs/quic_server.md` states what it needs and
   where it first spoke to another implementation.
 
 ## What the mode does not check or provide
@@ -2493,7 +2493,7 @@ Read this as part of the profile, not as a list of future work.
   each set of keys. For AEAD_AES_128_GCM and AEAD_AES_256_GCM the
   confidentiality limit is 2^23 encrypted packets; for
   AEAD_CHACHA20_POLY1305 it exceeds the packet number space and is
-  disregarded (`rfc9001.txt:1812-1815`). So the count is owed under the
+  disregarded (`rfc9001.txt:1812-1815`). So the count is pending under the
   Initial keys, and under each Handshake and 1-RTT key set of an AES-GCM
   suite (`docs/decisions.md` entry 58): `initial_sealed` counts what
   `ch_quic_seal` seals at the Initial level, `quic_keys.sealed` counts what
@@ -2601,17 +2601,17 @@ Read this as part of the profile, not as a list of future work.
   suite stays hermetic.
 - **Nothing about QUIC is proved yet.** The 83 launch lines in `proof/run.sh`,
   the 30 modules in `spec/lean/Spec/` and the 89 files in `test/violations/` cover
-  the TCP transports. "Verification owed" lists what the mode owes, and owing is
-  not having.
+  the TCP transports. "Verification pending" lists what the mode needs, and what a mode
+  needs and does not have.
 
-## Verification owed
+## Verification pending
 
 The tree's rules decide this section; QUIC adds nothing to it. A crypto or
 protocol change touches the code, its Lean spec and the tests in one commit
 (`CLAUDE.md`), and `make check-slow` must pass before the change is done.
 
 **CBMC.** `tools/proof-cover.py` fails a shipped source that no `full` harness
-compiles and no `AUDITED` entry lists, so every new `.c` owes a harness.
+compiles and no `AUDITED` entry lists, so every new `.c` needs a harness.
 Against 83 launch lines and 86 harness files at `3432a5d`:
 
 - New: one per new source, by the names in "The new sources, by name":
@@ -2649,11 +2649,11 @@ proves nothing.
 
 **Lean.** `spec/lean/Spec/Record.lean` models the TLS record layer and its
 `nextSecret` is `traffic upd`; it says nothing about QUIC and does not move. A
-QUIC mode owes its own modules — the key labels of §5.1 and §6.1, the §5.3
+QUIC mode needs its own modules — the key labels of §5.1 and §6.1, the §5.3
 seal and open, the §5.4 mask, and AES and GHASH for INV-26 — and an
 amendment to `HandshakeParser.lean` for `quic_transport_parameters` (it models
 the ALPN reply already), against the 30 modules the spec held at `3432a5d`. Each new
-module owes rows in `test/diff_test.c`, whose input domain stays inside what
+module needs rows in `test/diff_test.c`, whose input domain stays inside what
 the C and the spec agree on.
 
 **Tests.** RFC 9001 Appendix A.1 through A.5 are exact vectors, and so are RFC
@@ -2753,14 +2753,14 @@ runs `cxx-check` against a QUIC object in two library builds,
 The mode, its owner split and the AES exception are decided. These are not:
 
 - the `BRANCH_CEILING` entries for `quic_keys.c` and `quic_packet.c`. The
-  table above owes 16, across 8 compiler and architecture specs, and neither
+  table above needs 16, across 8 compiler and architecture specs, and neither
   file joins `BRANCH_SRCS` while it is a stub: a count measured against an
   empty body records nothing and falls the day the code lands. Both join that
   list, with their numbers measured under each spec, in the commit that
   implements them. `WIDEMUL_CEILING` already holds both at 0, and
   `WIDEMUL_DEFINES` gives them the transport define the shared gate lines do
   not pass;
-- the CBMC harnesses the mode owes: every source has one now, by the table
+- the CBMC harnesses the mode needs: every source has one now, by the table
   above, and `proof/run.sh` names what each launch line costs. `gcm` and
   `gcm_forge` still carry no launch line, because neither formula has
   returned a verdict;
@@ -2854,7 +2854,7 @@ does through it.
 | INV-1, "one sealing path" (`docs/invariants.md:36-46` at `e7cc18a`). Its claim is "Record protection is the only path that seals or opens bytes", its mechanism "only `record.c` calls them", and `inv-1-seal-only-in-record` implements it with `paths: exclude: [test, proof, fuzz, spec, bench, bin, examples, record.c, aead.c]` (`.semgrep/invariants.yml:99-110` at `e7cc18a`). A QUIC build calls `aead_seal` and `aead_open` from `quic_packet.c`, so the claim is false and the rule fails on the first line of code | the claim becomes "Record protection is the only path that seals or opens bytes under `TRANSPORT=tcp-blocking`, and packet protection is the only one under `TRANSPORT=quic-nonblocking`"; the mechanism names `record.c` as the TLS caller and `quic_packet.c` as the QUIC one, and adds that `quic_initial.c` and `quic_retry.c` seal and open with `gcm_seal` and `gcm_open`, which INV-26 governs and this rule does not match; the check names the amended `inv-1-seal-only-in-record`, whose exclude list becomes `[test, proof, fuzz, spec, bench, bin, examples, record.c, aead.c, quic_packet.c]` | `quic_packet.[ch]` | landed in other words: INV-1 names `quic_packet.c` and `srv_ticket.c` as callers beside `record.c`, and `inv-1-seal-only-in-record` excludes both |
 | INV-13, "no resumable errors" (`docs/invariants.md:448-458` at `e7cc18a`). Its claim is "Every error kills the session: alert, wipe, dead. There is no error a caller can retry past", its mechanism "`tlsi_fail` is the single funnel", and its check the 466k-sequence run | the claim gains "under `TRANSPORT=quic-nonblocking` two errors leave the session live and nothing else does: `ch_quic_open`'s discard of a packet it cannot authenticate (RFC 9001 §5.5), which raises the §6.6 count and changes no key set, because `ch_quic_open` never installs an update and writes `key_set` only on a successful open, and `CH_EINVAL` from a `ch_quic_` entry, which changed nothing and may be called again"; the mechanism names `quic_fail` as the QUIC funnel beside `tlsi_fail`; the check names the QUIC sequence differential in `bin/quic_driver_test`, which asserts that no other return code leaves the session live | `quic.[ch]` for the `CH_EINVAL` half, `quic_packet.[ch]` for the discard | landed in other words: INV-13 counts `CH_QUIC_DISCARD` and `CH_EINVAL` among the results that are not errors, names `quic_fail` beside `tlsi_fail` and `tcp_nonblocking_fail`, and its check names `bin/quic_driver_test`, which runs no sequence differential |
 | INV-17, "secrets die at phase boundaries" (`docs/invariants.md:770-780` at `e7cc18a`). Its claim is "every failure path wipes through `tlsi_wipe`" (`:772-773`) and its check "the wipe sits in the single `tlsi_fail` funnel" (`:777`). A QUIC object compiles no `session.c`, so neither function exists in it | the claim and the check name `quic_fail` under `TRANSPORT=quic-nonblocking` beside `tlsi_fail` under `TRANSPORT=tcp-blocking`, and the claim adds that the QUIC driver wipes `hs` at `HSQ_STEP_COMPLETE`, one round trip before the tcp-blocking driver reaches the same wipe at `handshake.c:174` | `quic.[ch]` | landed in other words: INV-17 names `quic_fail` beside `tlsi_wipe` and the write keys a QUIC failure keeps |
-| INV-22, "the server's flight arrives in one order" (`docs/invariants.md:732-766` at `e7cc18a`). Its mechanism is "There is no state variable to desynchronize; the order is the call order" (`:746-747`), and its check is `handshake_sequence_test` (`:755`), which links a raw-mode client over the tcp-blocking driver (`:758`). A QUIC build stores `ch_quic.step`, so the mechanism is false there and the check covers no QUIC trace | the mechanism gains: under `TRANSPORT=quic-nonblocking` the order is the stored `ch_quic.step`, `hsq_advance`'s default arm, which answers `unexpected_message` for every value above `HSQ_STEP_COMPLETE`, and the step numbers that copy Lean's `State` constructor for constructor, and under `TRANSPORT=tcp-nonblocking` the stored `ch_tcp.step` and the same default arm in `tcp_nonblocking_step.c`; the check adds the `quic_step` harness, which proves `hsq_advance`'s default arm, and a QUIC sequence run against the same oracle stays owed | `quic_step.[ch]` | proposed, not landed: INV-22 still says "no state variable to desynchronize", which `ch_quic.step` and `ch_tcp.step` falsify, and the QUIC sequence differential the planned check named does not exist |
+| INV-22, "the server's flight arrives in one order" (`docs/invariants.md:732-766` at `e7cc18a`). Its mechanism is "There is no state variable to desynchronize; the order is the call order" (`:746-747`), and its check is `handshake_sequence_test` (`:755`), which links a raw-mode client over the tcp-blocking driver (`:758`). A QUIC build stores `ch_quic.step`, so the mechanism is false there and the check covers no QUIC trace | the mechanism gains: under `TRANSPORT=quic-nonblocking` the order is the stored `ch_quic.step`, `hsq_advance`'s default arm, which answers `unexpected_message` for every value above `HSQ_STEP_COMPLETE`, and the step numbers that copy Lean's `State` constructor for constructor, and under `TRANSPORT=tcp-nonblocking` the stored `ch_tcp.step` and the same default arm in `tcp_nonblocking_step.c`; the check adds the `quic_step` harness, which proves `hsq_advance`'s default arm, and a QUIC sequence run against the same oracle stays pending | `quic_step.[ch]` | proposed, not landed: INV-22 still says "no state variable to desynchronize", which `ch_quic.step` and `ch_tcp.step` falsify, and the QUIC sequence differential the planned check named does not exist |
 | INV-26, new: the AES exception. "The AES exception, stated as an invariant" above holds its claim, its mechanism, its check `inv-26-aes-public-keys-only` and its violation | the whole entry, written in the shape INV-20 uses, with its **Check** field reading "Semgrep-tripwire (`inv-26-aes-public-keys-only`)" and its claim naming the `aes_` and `gcm_` prefixes the rule matches, so the claim and the check say the same thing | the first AES source, `aes.[ch]` | landed: INV-26 holds the entry, and its check names `inv-26-aes-public-keys-only` |
 | INV-27, new: the partition. Every file in src/ that only a `TRANSPORT=quic-nonblocking` build compiles is named `quic*`, and the Makefile's `QUIC_SHARED` and `QUIC_CONDITIONAL` name the mode's text that is not | the whole entry, written in the shape INV-20 uses, with its **Check** field reading "Semgrep-tripwire grade (`make lint-quic-partition`, `tools/quic-partition.py`)" and three mutants in `test/violations/` measuring it | the interface headers, which landed it | landed |
 

@@ -183,7 +183,7 @@ static size_t certd_rand_edit(uint8_t *out, const uint8_t *cert, size_t cert_len
         break;
     }
     // splice re-encodes every enclosing length, so each level can grow
-    // by two bytes. Leave that room rather than let splice abort.
+    // by two bytes. Leave that buffer rather than let splice abort.
     if (repl_len > sizeof repl || cert_len - total + repl_len + 32 > X509MUT_CAP) {
         return 0;
     }

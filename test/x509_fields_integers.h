@@ -5,15 +5,15 @@
 #ifndef CH_TEST_X509_FIELDS_INTEGERS_H
 #define CH_TEST_X509_FIELDS_INTEGERS_H
 
-#define INTEGER_ROOM 24
+#define INTEGER_CAP 24
 // The longest content the call takes (x509_fields.h).
 #define INTEGER_LEN_MAX 65535
 
 typedef struct {
-    uint8_t content[INTEGER_ROOM];
+    uint8_t content[INTEGER_CAP];
     size_t content_len;
     uint8_t negative;
-    uint8_t abs[INTEGER_ROOM];
+    uint8_t abs[INTEGER_CAP];
     size_t abs_len;
 } integer_case;
 
@@ -38,23 +38,23 @@ static const integer_case integer_cases[] = {
     {{0xff, 0x7f, 0xff, 0xff}, 4, 1, {0x80, 0x00, 0x01}, 3},
 };
 
-// The call's answer for content, with the room and the two results set
+// The call's answer for content, with the buffer and the two results set
 // to marks first. A call that does not answer CH_OK leaves each mark.
 static int integer_answer(const uint8_t *content, size_t len, size_t cap, uint8_t *out,
                           size_t *out_len, uint8_t *negative) {
     const ch_x509_range range = {content, len};
-    memset(out, 0xaa, INTEGER_ROOM);
+    memset(out, 0xaa, INTEGER_CAP);
     *out_len = 99;
     *negative = 9;
     int got = ch_x509_integer_read(&range, out, cap, out_len, negative);
     if (got != CH_OK) {
-        CHECK(out[0] == 0xaa && out[INTEGER_ROOM - 1] == 0xaa && *out_len == 99 && *negative == 9);
+        CHECK(out[0] == 0xaa && out[INTEGER_CAP - 1] == 0xaa && *out_len == 99 && *negative == 9);
     }
     return got;
 }
 
 static void integer_cases_hold(void) {
-    uint8_t out[INTEGER_ROOM];
+    uint8_t out[INTEGER_CAP];
     size_t out_len = 0;
     uint8_t negative = 0;
     for (size_t i = 0; i < COUNT(integer_cases); i++) {
@@ -63,9 +63,9 @@ static void integer_cases_hold(void) {
                              &negative) == CH_OK);
         CHECK(negative == c->negative && out_len == c->abs_len &&
               memcmp(out, c->abs, c->abs_len) == 0);
-        // The call writes no byte past the absolute value's room.
-        CHECK(c->content_len == INTEGER_ROOM || out[c->content_len] == 0xaa);
-        // A room one byte shorter than the content is refused.
+        // The call writes no byte past the absolute value's buffer.
+        CHECK(c->content_len == INTEGER_CAP || out[c->content_len] == 0xaa);
+        // A buffer one byte shorter than the content is refused.
         CHECK(integer_answer(c->content, c->content_len, c->content_len - 1, out, &out_len,
                              &negative) == CH_ECAP);
     }
@@ -80,7 +80,7 @@ static int two_bytes_shortest(unsigned first, unsigned second) {
 // Every content of one byte and of two, against the value C reads from
 // the same bytes.
 static void small_integers_hold(void) {
-    uint8_t out[INTEGER_ROOM];
+    uint8_t out[INTEGER_CAP];
     size_t out_len = 0;
     uint8_t negative = 0;
     for (unsigned value = 0; value < 0x10000; value++) {
@@ -106,9 +106,9 @@ static void small_integers_hold(void) {
 
 static void integer_refusals_hold(void) {
     static uint8_t longest[INTEGER_LEN_MAX + 1];
-    static uint8_t room[INTEGER_LEN_MAX + 1];
+    static uint8_t buffer[INTEGER_LEN_MAX + 1];
     static const uint8_t one[] = {0x01};
-    uint8_t out[INTEGER_ROOM];
+    uint8_t out[INTEGER_CAP];
     size_t out_len = 0;
     uint8_t negative = 0;
     const ch_x509_range range = {one, sizeof one};
@@ -121,7 +121,7 @@ static void integer_refusals_hold(void) {
     CHECK(ch_x509_integer_read(&range, out, sizeof out, &out_len, NULL) == CH_EINVAL);
 
     // No byte, and the four contents of two bytes with a byte too many.
-    CHECK(integer_answer(one, 0, INTEGER_ROOM, out, &out_len, &negative) == CH_EPROTO);
+    CHECK(integer_answer(one, 0, INTEGER_CAP, out, &out_len, &negative) == CH_EPROTO);
     CHECK(integer_answer((const uint8_t[]){0x00, 0x00}, 2, 2, out, &out_len, &negative) ==
           CH_EPROTO);
     CHECK(integer_answer((const uint8_t[]){0x00, 0x7f}, 2, 2, out, &out_len, &negative) ==
@@ -136,11 +136,11 @@ static void integer_refusals_hold(void) {
     const ch_x509_range at_the_bound = {longest, INTEGER_LEN_MAX};
     const ch_x509_range past_the_bound = {longest, INTEGER_LEN_MAX + 1};
     out_len = 0;
-    CHECK(ch_x509_integer_read(&at_the_bound, room, sizeof room, &out_len, &negative) == CH_OK);
+    CHECK(ch_x509_integer_read(&at_the_bound, buffer, sizeof buffer, &out_len, &negative) == CH_OK);
     CHECK(out_len == INTEGER_LEN_MAX && negative == 0 &&
-          memcmp(room, longest, INTEGER_LEN_MAX) == 0);
+          memcmp(buffer, longest, INTEGER_LEN_MAX) == 0);
     out_len = 99;
-    CHECK(ch_x509_integer_read(&past_the_bound, room, sizeof room, &out_len, &negative) ==
+    CHECK(ch_x509_integer_read(&past_the_bound, buffer, sizeof buffer, &out_len, &negative) ==
           CH_EPROTO);
     CHECK(out_len == 99);
 }
@@ -151,7 +151,7 @@ static void longest_serial_holds(void) {
     static const uint8_t content[] = {0x00, 0xff, 0xee, 0xdd, 0xcc, 0xbb, 0xaa,
                                       0x99, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33,
                                       0x22, 0x11, 0x00, 0x01, 0x02, 0x03, 0x04};
-    uint8_t out[INTEGER_ROOM];
+    uint8_t out[INTEGER_CAP];
     size_t out_len = 0;
     uint8_t negative = 0;
     CHECK(integer_answer(content, sizeof content, sizeof content, out, &out_len, &negative) ==

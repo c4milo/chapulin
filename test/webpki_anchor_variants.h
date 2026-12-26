@@ -124,10 +124,10 @@ static void anchor_generalized_time(const uint8_t *in, uint8_t *out) {
 // The GENERALIZED rewrite: a Validity of two UTCTimes, 32 bytes, written
 // again 4 bytes longer, with the two SEQUENCE lengths before it.
 static size_t anchor_generalized(const uint8_t *cert, size_t cert_len, const anchor_layout *layout,
-                                 uint8_t *out, size_t room) {
+                                 uint8_t *out, size_t out_cap) {
     static const uint8_t validity_head[] = {0x30, 0x1e, 0x17, 0x0d};
     size_t at = layout->validity_at;
-    if (cert_len + ANCHOR_VARIANT_GROWTH > room || at + 32 > cert_len ||
+    if (cert_len + ANCHOR_VARIANT_GROWTH > out_cap || at + 32 > cert_len ||
         memcmp(cert + at, validity_head, sizeof validity_head) != 0 || cert[at + 17] != 0x17 ||
         cert[at + 18] != 0x0d) {
         return 0;
@@ -147,16 +147,16 @@ static size_t anchor_generalized(const uint8_t *cert, size_t cert_len, const anc
     return cert_len + ANCHOR_VARIANT_GROWTH;
 }
 
-// Writes the rewrite variant of cert to out, of room bytes. Returns its
+// Writes the rewrite variant of cert to out, of buffer bytes. Returns its
 // length, or 0 when cert does not have the shape the rewrite reads.
 static size_t anchor_variant(const uint8_t *cert, size_t cert_len, int variant, uint8_t *out,
-                             size_t room) {
+                             size_t out_cap) {
     anchor_layout layout;
-    if (!anchor_read_layout(cert, cert_len, &layout) || cert_len > room) {
+    if (!anchor_read_layout(cert, cert_len, &layout) || cert_len > out_cap) {
         return 0;
     }
     if (variant == ANCHOR_VARIANT_GENERALIZED) {
-        return anchor_generalized(cert, cert_len, &layout, out, room);
+        return anchor_generalized(cert, cert_len, &layout, out, out_cap);
     }
     memcpy(out, cert, cert_len);
     if (variant == ANCHOR_VARIANT_SERIAL_ZERO) {

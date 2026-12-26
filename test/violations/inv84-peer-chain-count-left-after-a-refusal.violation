@@ -2,7 +2,7 @@ invariant: INV-84
 file: src/peer_chain.c
 catches: webpki_chain_test
 reason: The copy writes the path's count before the certificates are in the
-  room. A copy that the room does not hold then leaves a count over
+  buffer. A copy that the buffer does not hold then leaves a count over
   cut bytes.
 
 --- old

@@ -46,7 +46,7 @@ int transport_flush(SSL *s) {
     return TRANSPORT_DONE;
 }
 
-// The bytes the next read of the BIO may take, of room. OpenSSL reads one
+// The bytes the next read of the BIO may take, of buffer. OpenSSL reads one
 // record at a time unless read-ahead is set, so a record that it has not
 // opened stays in the BIO. libpq and curl rely on that: when SSL_pending
 // is 0, they wait for the socket. So with read_ahead clear the read takes
@@ -54,20 +54,20 @@ int transport_flush(SSL *s) {
 // ch_tcp_record_len names, and no more (docs/decisions.md 294). The input
 // starts at a record's first byte here, since the calls that read it take
 // whole records and transport_fill moved what is left to the front.
-static size_t fill_len(const SSL *s, size_t room) {
+static size_t fill_len(const SSL *s, size_t space) {
     if (s->read_ahead != 0) {
-        return room;
+        return space;
     }
     size_t record_len = ch_tcp_record_len(s->input, s->input_len);
     size_t wanted = record_len == 0 ? REC_HDR : record_len;
     // An input that holds the record whole gets no call here, since its
     // reader takes the record or refuses it. If one came, the read takes
-    // the room, as with read-ahead set.
+    // the buffer, as with read-ahead set.
     if (wanted <= s->input_len) {
-        return room;
+        return space;
     }
     size_t missing = wanted - s->input_len;
-    return missing < room ? missing : room;
+    return missing < space ? missing : space;
 }
 
 int transport_fill(SSL *s) {
@@ -76,8 +76,8 @@ int transport_fill(SSL *s) {
         s->input_len -= s->input_off;
         s->input_off = 0;
     }
-    size_t room = sizeof s->input - s->input_len;
-    if (room == 0) {
+    size_t space = sizeof s->input - s->input_len;
+    if (space == 0) {
         // A whole record fits the input, and chapulin refuses a longer
         // one at its header. So a full input with no whole record cannot
         // happen, and the layer fails closed if it does.
@@ -86,7 +86,7 @@ int transport_fill(SSL *s) {
         return TRANSPORT_FAILED;
     }
     errno = 0;
-    int n = BIO_read(s->rbio, s->input + s->input_len, (int)fill_len(s, room));
+    int n = BIO_read(s->rbio, s->input + s->input_len, (int)fill_len(s, space));
     if (n <= 0) {
         return not_moved(s, s->rbio, n, 1);
     }

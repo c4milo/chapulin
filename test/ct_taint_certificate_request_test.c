@@ -66,7 +66,7 @@ static void case_request(uint32_t cpu) {
     };
     uint8_t priv[32];
     uint8_t noise[CH_CERTIFICATE_REQUEST_NOISE_LEN];
-    uint8_t der[CH_CERTIFICATE_REQUEST_ROOM(sizeof name, 1)];
+    uint8_t der[CH_CERTIFICATE_REQUEST_LEN_MAX(sizeof name, 1)];
     size_t der_len = 0;
     memcpy(priv, openssl_priv, sizeof priv);
     memset(noise, 0x91, sizeof noise);

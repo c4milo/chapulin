@@ -274,7 +274,7 @@ static int dispatch_one_record(ch_tls_priv *t, int *quiet) {
     return CH_EPROTO;
 }
 
-// One ch_read has room under its quiet cap for a full run and the KeyUpdate
+// One ch_read has space under its quiet cap for a full run and the KeyUpdate
 // after it, so the run limit can refuse that KeyUpdate (public_sizes.h, session.h).
 _Static_assert(CH_KEY_UPDATE_RUN_MAX < CH_QUIET_CAP, "a run and one more fit under the quiet cap");
 

@@ -145,7 +145,7 @@ static size_t check_request(uint32_t cpu, const uint8_t *der, size_t der_len, co
 
 static void test_request(uint32_t cpu) {
     const ch_dns_name names[] = {text_name("example.com"), text_name("*.example.com")};
-    uint8_t der[CH_CERTIFICATE_REQUEST_ROOM(24, 2)];
+    uint8_t der[CH_CERTIFICATE_REQUEST_LEN_MAX(24, 2)];
     size_t der_len = 0;
     size_t info = 0;
     int around_info[96] = {0};
@@ -163,11 +163,11 @@ static void test_request(uint32_t cpu) {
     CHECK(around_info[88] && around_info[89] && around_info[90]);
 }
 
-// One byte of room less than a request can need is refused, and nothing is
-// written past the room.
-static void test_room(uint32_t cpu) {
+// One byte of space less than a request can need is refused, and nothing is
+// written past the buffer.
+static void test_capacity(uint32_t cpu) {
     const ch_dns_name names[] = {text_name("example.com")};
-    uint8_t der[CH_CERTIFICATE_REQUEST_ROOM(11, 1)];
+    uint8_t der[CH_CERTIFICATE_REQUEST_LEN_MAX(11, 1)];
     size_t least = 0;
     for (size_t cap = 0; cap <= sizeof der; cap++) {
         size_t der_len = 1;
@@ -188,8 +188,8 @@ static void test_room(uint32_t cpu) {
 static void test_longest(uint32_t cpu) {
     static uint8_t text[CH_DNS_NAME_LEN_MAX + 1];
     static ch_dns_name names[CH_CERTIFICATE_REQUEST_NAMES_MAX + 1];
-    static uint8_t der[CH_CERTIFICATE_REQUEST_ROOM(sizeof names / sizeof names[0] * sizeof text,
-                                                   COUNT(names))];
+    static uint8_t der[CH_CERTIFICATE_REQUEST_LEN_MAX(sizeof names / sizeof names[0] * sizeof text,
+                                                      COUNT(names))];
     size_t der_len = 0;
     size_t info = 0;
     memset(text, 'a', sizeof text);
@@ -199,8 +199,8 @@ static void test_longest(uint32_t cpu) {
     }
     size_t most = CH_CERTIFICATE_REQUEST_NAMES_MAX;
     for (size_t count = 1; count <= most; count += 11) {
-        size_t room = CH_CERTIFICATE_REQUEST_ROOM(count * CH_DNS_NAME_LEN_MAX, count);
-        CHECK(ch_certificate_request_write(cpu, openssl_priv, noise, names, count, der, room,
+        size_t der_cap = CH_CERTIFICATE_REQUEST_LEN_MAX(count * CH_DNS_NAME_LEN_MAX, count);
+        CHECK(ch_certificate_request_write(cpu, openssl_priv, noise, names, count, der, der_cap,
                                            &der_len) == CH_OK);
         (void)check_request(cpu, der, der_len, openssl_pub, &info);
     }
@@ -215,7 +215,7 @@ static void test_longest(uint32_t cpu) {
 // one byte to two and to three.
 static void test_lengths(uint32_t cpu) {
     uint8_t text[CH_DNS_NAME_LEN_MAX];
-    uint8_t der[CH_CERTIFICATE_REQUEST_ROOM(sizeof text, 1)];
+    uint8_t der[CH_CERTIFICATE_REQUEST_LEN_MAX(sizeof text, 1)];
     for (size_t len = 3; len <= sizeof text; len++) {
         const ch_dns_name name = {.name = text, .len = len};
         size_t der_len = 0;
@@ -225,13 +225,14 @@ static void test_lengths(uint32_t cpu) {
             text[i] = i % 2 == 1 && i + 1 < len ? '.' : 'a';
         }
         CHECK(ch_certificate_request_write(cpu, openssl_priv, noise, &name, 1, der,
-                                           CH_CERTIFICATE_REQUEST_ROOM(len, 1), &der_len) == CH_OK);
+                                           CH_CERTIFICATE_REQUEST_LEN_MAX(len, 1),
+                                           &der_len) == CH_OK);
         (void)check_request(cpu, der, der_len, openssl_pub, &info);
     }
 }
 
 static int takes(const char *text, size_t len) {
-    uint8_t der[CH_CERTIFICATE_REQUEST_ROOM(CH_DNS_NAME_LEN_MAX, 1)];
+    uint8_t der[CH_CERTIFICATE_REQUEST_LEN_MAX(CH_DNS_NAME_LEN_MAX, 1)];
     const ch_dns_name name = {.name = (const uint8_t *)text, .len = len};
     size_t der_len = 1;
     int rc = ch_certificate_request_write(cpus[1], openssl_priv, noise, &name, 1, der, sizeof der,
@@ -310,7 +311,7 @@ static void test_names(void) {
 
 static int request_rc(uint32_t cpu, const uint8_t *priv, const uint8_t *fresh,
                       const ch_dns_name *names, size_t count) {
-    uint8_t der[CH_CERTIFICATE_REQUEST_ROOM(11, 1)];
+    uint8_t der[CH_CERTIFICATE_REQUEST_LEN_MAX(11, 1)];
     size_t der_len = 1;
     int rc =
         ch_certificate_request_write(cpu, priv, fresh, names, count, der, sizeof der, &der_len);
@@ -359,7 +360,7 @@ int main(void) {
         test_key_file(cpus[i]);
         test_candidates(cpus[i]);
         test_request(cpus[i]);
-        test_room(cpus[i]);
+        test_capacity(cpus[i]);
         test_longest(cpus[i]);
         test_lengths(cpus[i]);
     }

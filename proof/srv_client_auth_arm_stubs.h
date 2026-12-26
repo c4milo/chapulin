@@ -40,7 +40,7 @@ int srv_client_device_unset(const ch_srv_cfg *srv) {
 }
 
 // Any verdict, and 1 only for a configuration that names a CA key or a
-// pin, and a room for the client's leaf: the part of the rule that the
+// pin, and a buffer for the client's leaf: the part of the rule that the
 // arm's other calls require.
 int srv_client_device_config_ok(const ch_cfg *cfg) {
     __CPROVER_assert(__CPROVER_r_ok(cfg, sizeof *cfg), "device config: cfg readable");
@@ -54,7 +54,7 @@ int srv_client_device_config_ok(const ch_cfg *cfg) {
 static void assert_device_arm(const ch_srv_cfg *srv) {
     __CPROVER_assert(srv->client_ca_key != NULL || srv->client_pins != NULL,
                      "device arm: a configuration that names a CA key or a pin");
-    __CPROVER_assert(srv->client_leaf != NULL, "device arm: a room for the client's leaf");
+    __CPROVER_assert(srv->client_leaf != NULL, "device arm: a buffer for the client's leaf");
 #ifdef CH_TRUST_WEBPKI
     __CPROVER_assert(srv->client_anchors == NULL, "device arm: a server that names no anchor");
 #endif
@@ -64,7 +64,7 @@ size_t srv_client_device_schemes(const ch_srv_cfg *srv,
                                  uint16_t schemes[SRV_CLIENT_DEVICE_SCHEMES_MAX]) {
     assert_device_arm(srv);
     __CPROVER_assert(__CPROVER_w_ok(schemes, SRV_CLIENT_DEVICE_SCHEMES_MAX * sizeof *schemes),
-                     "device schemes: room for both");
+                     "device schemes: space for both");
     device_scheme_count = 1 + (size_t)(nondet_u8() & 1);
     for (size_t i = 0; i < device_scheme_count; i++) {
         device_schemes[i] = nondet_u16();
@@ -214,22 +214,23 @@ int webpki_check_client_crls(const uint8_t *list, size_t list_len, const webpki_
     return crl_check_rc;
 }
 
-int peer_chain_keep(const uint8_t *list, size_t list_len, uint8_t path_entries, uint8_t *room,
-                    size_t room_cap) {
+int peer_chain_keep(const uint8_t *list, size_t list_len, uint8_t path_entries, uint8_t *buffer,
+                    size_t buffer_cap) {
     __CPROVER_assert(list == checked_list && list_len == checked_len,
                      "keep: the list the check accepted");
     __CPROVER_assert(path_entries >= 1 && path_entries == checked_entries,
                      "keep: the entries the check read");
-    __CPROVER_assert(room_cap != 0 && __CPROVER_w_ok(room, room_cap), "keep: the room is writable");
+    __CPROVER_assert(buffer_cap != 0 && __CPROVER_w_ok(buffer, buffer_cap),
+                     "keep: the buffer is writable");
     keep_calls++;
     int rc = nondet_int();
     __CPROVER_assume(rc == CH_OK || rc == CH_ECAP || rc == CH_EPROTO);
     return rc;
 }
 
-void peer_chain_keep_none(uint8_t *room, size_t room_cap) {
-    __CPROVER_assert(room_cap == 0 || __CPROVER_w_ok(room, room_cap),
-                     "keep none: the room is writable");
+void peer_chain_keep_none(uint8_t *buffer, size_t buffer_cap) {
+    __CPROVER_assert(buffer_cap == 0 || __CPROVER_w_ok(buffer, buffer_cap),
+                     "keep none: the buffer is writable");
     keep_none_calls++;
 }
 

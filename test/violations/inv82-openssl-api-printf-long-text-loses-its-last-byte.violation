@@ -1,7 +1,7 @@
 invariant: INV-82
 file: openssl/bio_print.c
 catches: test/openssl-api-check.sh
-reason: A text longer than BIO_printf's frame is formatted into a room one
+reason: A text longer than BIO_printf's frame is formatted into a buffer one
   byte short, and its last character is written as a byte of 0.
 
 --- old

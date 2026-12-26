@@ -300,7 +300,7 @@ static void test_token_lengths(void) {
     CHECK(token_check_v6(good, 0, TOKEN_ISSUED) == CH_EPROTO);
 
     // A connection ID one byte past CH_QUIC_DCID_MAX is refused even under a
-    // valid tag, because *cids has no room for it.
+    // valid tag, because *cids has no space for it.
     uint8_t wide[TOKEN_BUF];
     size_t wide_len =
         hand_token(QUIC_TOKEN_TYPE_RETRY, TOKEN_ISSUED, CH_QUIC_DCID_MAX + 1, 0, wide);

@@ -137,7 +137,7 @@ void srv_kex_begin(handshake_state *h);
 uint16_t srv_kex_group(const client_hello *ch, uint8_t excluded);
 
 // Whether the client's key_share carried an entry for group. Returns 0 for
-// a group this build does not hold. srv_select owes a HelloRetryRequest
+// a group this build does not hold. srv_select answers with a HelloRetryRequest
 // exactly when this is 0 for the group srv_kex_group chose
 // (rfc9846.txt:1158-1161).
 int srv_kex_shared(const client_hello *ch, uint16_t group);
@@ -165,7 +165,7 @@ int srv_kex_shared(const client_hello *ch, uint16_t group);
 // Requires srv_begin to have run, so h->pub holds the server's x25519
 // public value; a group srv_kex_group returned; and a ch whose share for
 // that group is set. The last is a call-order rule, because srv_select
-// owes a HelloRetryRequest rather than a ServerHello for a hello that
+// requires a HelloRetryRequest rather than a ServerHello for a hello that
 // carried no share for its group, and CH_ASSERT holds it.
 //
 // Returns CH_OK with share and *share_len written. Returns CH_EPROTO, with

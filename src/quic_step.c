@@ -147,7 +147,7 @@ static int step_certificate_verify(ch_quic_priv *q) {
     return CH_OK;
 }
 
-// The server Finished, then everything the handshake owes after it: the
+// The server Finished, then everything the handshake has to send after it: the
 // client's last flight staged at the Handshake level, the 1-RTT keys
 // installed, and q->hs wiped. The wipe is INV-17's rule that handshake
 // secrets die at CONNECTED, one round trip earlier than the tcp-blocking driver

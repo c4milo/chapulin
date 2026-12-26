@@ -146,7 +146,7 @@ static inline int hspost_ticket_age_ok(const ch_cfg *cfg) {
 // cannot hold one ch_read without end (include/chapulin/tls.h). Returns
 // CH_OK once the run is consumed.
 // Otherwise it fails the session through tlsi_fail with the alert the
-// failure owes, and returns the error: unexpected_message, which is what
+// failure requires, and returns the error: unexpected_message, which is what
 // a KeyUpdate with bytes after it in its record gets, because RFC 9846
 // §5.1 lets no handshake message span the key change a KeyUpdate makes
 // (rfc9846.txt:3464-3470), and what a server's session gets for a
@@ -160,7 +160,7 @@ static inline int hspost_ticket_age_ok(const ch_cfg *cfg) {
 // does not open; and what hsr_refuse_alert chose for an alert record
 // between two records of one message, whose error alert is the peer's
 // fatal alert and is answered with nothing. It sends no record but that
-// alert: a KeyUpdate that asks for an answer sets ch_tls.key_update_owed,
+// alert: a KeyUpdate that asks for an answer sets ch_tls.key_update_pending,
 // and ch_write sends the answer. A TRANSPORT=tcp-nonblocking build
 // declares neither this call nor anything under it: its sessions read in
 // place, and hspost_handle below is what ch_read_in_place calls.
@@ -189,7 +189,7 @@ int hspost_read(ch_tls_priv *t, size_t pt_len, int *quiet);
 // bytes or more than cfg.buf_len with its header, is refused.
 //
 // Returns CH_OK, or the code of a refusal hspost_read states, with the
-// alert it owes in *alert where that is another alert than the
+// alert it requires in *alert where that is another alert than the
 // unexpected_message the caller set. It fails no session and sends
 // nothing: ch_read_in_place does both (tcp_read.c).
 int hspost_handle(ch_tls_priv *t, const uint8_t *pt, size_t n, int ends_record, size_t *used,
@@ -204,7 +204,7 @@ int hspost_handle(ch_tls_priv *t, const uint8_t *pt, size_t n, int ends_record, 
 // one is a NewSessionTicket that a client reads past, and *skip is 1: a
 // ticket is an optimization, and handle_ticket drops the ones this client
 // cannot present in the same way (docs/decisions.md 250). No other long
-// message parses. A KeyUpdate's body is one byte, so a longer one owes
+// message parses. A KeyUpdate's body is one byte, so a longer one requires
 // decode_error (RFC 9846 §6, rfc9846.txt:3785-3788). A server takes no
 // ticket, and no other type exists here, so each keeps the
 // unexpected_message the caller set, the answers hspost_handle gives the
@@ -225,18 +225,18 @@ int hspost_part(const ch_tls_priv *t, const uint8_t *header, size_t hold_cap, si
 // Sends one KeyUpdate whose request_update is update_not_requested (0),
 // as one record of CH_KEY_UPDATE_RECORD_LEN bytes (tls.h) under the
 // current write key, then moves the write direction to the next traffic
-// secret, adds one to t->send_epochs and clears t->key_update_owed. RFC
+// secret, adds one to t->send_epochs and clears t->key_update_pending. RFC
 // 9846 §4.7.3 has a sender seal its KeyUpdate under the old key and send
 // everything after it under the new one (rfc9846.txt:3349-3351,
 // 3391-3392). Any KeyUpdate this side sends answers every request the
 // peer sent before it, so one answer serves a run of them
 // (rfc9846.txt:3370-3373). ch_write (tls_write.c) is the one caller. It
-// sends one before a data record when an answer is owed, or when the record
+// sends one before a data record when an answer is pending, or when the record
 // would be the last of the REC_AES_GCM_RECORDS_MAX an AES-GCM write key
 // seals (record.h), and one KeyUpdate serves both.
 //
 // Requires t->send_epochs below HSPOST_SEND_EPOCHS_MAX. A request read at
-// that cap owes no answer (handle_key_update), and ch_write fails the
+// that cap gets no answer (handle_key_update), and ch_write fails the
 // session at an AES-GCM ceiling there.
 //
 // Returns CH_OK, or CH_EIO when the record could not be sealed or sent.

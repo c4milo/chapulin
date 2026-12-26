@@ -32,7 +32,7 @@
 // The three ALPN rules below repeat tls.c's, which a TRUST=webpki client
 // compiles. A server object compiles neither that arm nor any other copy,
 // so the rules are written once per object. Moving them to a file both
-// roles compile is owed and is not this file's to make.
+// roles compile is pending and is not this file's to make.
 static int alpn_name_ok(const ch_alpn_protocol *protocol) {
     return protocol->name != NULL && protocol->name_len > 0 &&
            protocol->name_len <= CH_ALPN_NAME_MAX;
@@ -92,7 +92,7 @@ static int alpn_ok(const ch_cfg *cfg) {
 static int client_fields_unset(const ch_cfg *cfg) {
 #ifdef CH_SRV_CLIENT_AUTH
     // The fields of a server that asks its client for a certificate, and
-    // the room for that client's certificates, which a server that asks
+    // the buffer for that client's certificates, which a server that asks
     // nothing leaves unset (srv_client_auth.h).
     if (!srv_client_auth_config_ok(cfg)) {
         return 0;

@@ -3,7 +3,7 @@ file: src/mldsa_sign_steps.c
 catches: test/docker-aes-runtime-qemu.sh mldsa-vector
 reason: an arm64 host object's key generation starts each row's groups at
   its first column, so each row samples again the entries that the row
-  before left in the room. Every key stays right, and A takes 23 starts
+  before left in the buffer. Every key stays right, and A takes 23 starts
   of three streams in place of 18 (docs/decisions.md 354).
   bin/mldsa_runtime_test counts the starts of each call under every
   ch_cfg.cpu value. Only an arm64 compiler reads the line, so the script

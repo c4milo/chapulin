@@ -53,7 +53,7 @@ int mldsa_eta_as_expected(uint32_t cpu, unsigned long entries) {
 // The coefficients of the entries by what a move is: the kept entry at position i lands at
 // position i less its move. A position no entry lands on gives -2. This loop branches on the
 // entries, which a test may do.
-void mld_vector_eta_coefficients(mld_poly *p, uint16_t entries[MLD_VECTOR_ETA_ROOM]) {
+void mld_vector_eta_coefficients(mld_poly *p, uint16_t entries[MLD_VECTOR_ETA_CAP]) {
     mldsa_eta_passes_counted++;
     uint8_t code[MLD_N] = {0};
     for (uint32_t i = 0; i < MLD_VECTOR_ETA_HALVES; i++) {

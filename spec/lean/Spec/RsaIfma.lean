@@ -22,7 +22,7 @@ words hold the model's numbers.
 
 `product_lt` and `product_mul` prove that the product is below `2 m` and congruent to
 `a b 2 ^ (-52 n)` modulo `m` for `a` and `b` below `2 m` and `4 m ≤ 2 ^ (52 n)`, which
-`digitCount_room` gives. `normalize_value` and `normalize_lt` prove what `normalize_digits` does
+`digitCount_fits` gives. `normalize_value` and `normalize_lt` prove what `normalize_digits` does
 to any lanes below `2 ^ 64`, and `publicOp_eq` that `rsa_ifma_public`'s chain of products
 computes `base ^ 65537 mod m`. `powerOfTwoMod_eq` proves that `power_of_two_mod` writes
 `2 ^ e mod m`.
@@ -248,7 +248,7 @@ def powerOfTwoMod (m k exponent : Nat) : Nat :=
 
 /-- `RSA_IFMA_DIGIT_COUNT`'s two spare bits: for every `m` below `2 ^ (64 k)`,
 `4 m < 2 ^ (52 n)`, which `product_lt` and `product_mul` take. -/
-theorem digitCount_room {k m : Nat} (h_m : m < 2 ^ (64 * k)) :
+theorem digitCount_fits {k m : Nat} (h_m : m < 2 ^ (64 * k)) :
     4 * m < 2 ^ (52 * digitCount k) := by
   have h_bits : 64 * k + 2 ≤ 52 * digitCount k := by
     unfold digitCount
@@ -836,11 +836,11 @@ private theorem rounds_value {count m0inv : Nat} {a b m : Nat → Nat} (h_count 
 /-- The number below `2 m`: `R W = a b + Q m` with `Q` below `W`, `a` and `b` below `2 m` and
 `4 m ≤ W`. -/
 private theorem lt_two_mul {R W Q a b m : Nat} (h_eq : R * W = a * b + Q * m) (h_Q : Q < W)
-    (h_a : a < 2 * m) (h_b : b < 2 * m) (h_room : 4 * m ≤ W) : R < 2 * m := by
+    (h_a : a < 2 * m) (h_b : b < 2 * m) (h_width : 4 * m ≤ W) : R < 2 * m := by
   have h_ab : a * b < m * W := calc
     a * b < 2 * m * (2 * m) := Nat.mul_lt_mul'' h_a h_b
     _ = m * (4 * m) := by ring
-    _ ≤ m * W := Nat.mul_le_mul_left _ h_room
+    _ ≤ m * W := Nat.mul_le_mul_left _ h_width
   have h_Qm : Q * m < W * m := Nat.mul_lt_mul_of_pos_right h_Q (by omega)
   refine Nat.lt_of_mul_lt_mul_right (a := W) ?_
   calc R * W = a * b + Q * m := h_eq
@@ -849,7 +849,7 @@ private theorem lt_two_mul {R W Q a b m : Nat} (h_eq : R * W = a * b + Q * m) (h
 
 /-- The product's rounds, under the hypotheses `product_lt` and `product_mul` state. -/
 private theorem product_rounds {n m0inv a b m : Nat} (h_m0inv : (m0inv * m + 1) % 2 ^ 52 = 0)
-    (h_room : 4 * m ≤ 2 ^ (52 * n)) (h_a : a < 2 * m) (h_b : b < 2 * m) :
+    (h_width : 4 * m ≤ 2 ^ (52 * n)) (h_a : a < 2 * m) (h_b : b < 2 * m) :
     ∃ Q < 2 ^ (52 * n), value (laneCount n) (replaceFirst (productRounds n m0inv a b m)) *
         2 ^ (52 * n) = a * b + Q * m := by
   have h_n : 1 ≤ n := by
@@ -903,10 +903,10 @@ private theorem product_eq {n m0inv a b m : Nat} (h_n : n ≤ 128)
 `m0inv` the C's `-m⁻¹ mod 2 ^ 52` and at most 128 digits, so that no lane wraps
 (`rounds_fit`). -/
 theorem product_lt {n m0inv a b m : Nat} (h_m0inv : (m0inv * m + 1) % 2 ^ 52 = 0)
-    (h_room : 4 * m ≤ 2 ^ (52 * n)) (h_n : n ≤ 128) (h_a : a < 2 * m) (h_b : b < 2 * m) :
+    (h_width : 4 * m ≤ 2 ^ (52 * n)) (h_n : n ≤ 128) (h_a : a < 2 * m) (h_b : b < 2 * m) :
     value (laneCount n) (lanesOf (product n m0inv a b m)) < 2 * m := by
-  obtain ⟨Q, h_Q, h_eq⟩ := product_rounds h_m0inv h_room h_a h_b
-  have h_lt := lt_two_mul h_eq h_Q h_a h_b h_room
+  obtain ⟨Q, h_Q, h_eq⟩ := product_rounds h_m0inv h_width h_a h_b
+  have h_lt := lt_two_mul h_eq h_Q h_a h_b h_width
   have h_pow : 2 ^ (52 * n) ≤ 2 ^ (52 * laneCount n) :=
     Nat.pow_le_pow_right (by norm_num) (by unfold laneCount; omega)
   rw [product_eq h_n (by omega)]
@@ -914,10 +914,10 @@ theorem product_lt {n m0inv a b m : Nat} (h_m0inv : (m0inv * m + 1) % 2 ^ 52 = 0
 
 /-- The product is `a b 2 ^ (-52 n)` modulo `m`, under `product_lt`'s hypotheses. -/
 theorem product_mul {n m0inv a b m : Nat} (h_m0inv : (m0inv * m + 1) % 2 ^ 52 = 0)
-    (h_room : 4 * m ≤ 2 ^ (52 * n)) (h_n : n ≤ 128) (h_a : a < 2 * m) (h_b : b < 2 * m) :
+    (h_width : 4 * m ≤ 2 ^ (52 * n)) (h_n : n ≤ 128) (h_a : a < 2 * m) (h_b : b < 2 * m) :
     (value (laneCount n) (lanesOf (product n m0inv a b m)) : ZMod m) * 2 ^ (52 * n) = a * b := by
-  obtain ⟨Q, h_Q, h_eq⟩ := product_rounds h_m0inv h_room h_a h_b
-  have h_lt := lt_two_mul h_eq h_Q h_a h_b h_room
+  obtain ⟨Q, h_Q, h_eq⟩ := product_rounds h_m0inv h_width h_a h_b
+  have h_lt := lt_two_mul h_eq h_Q h_a h_b h_width
   have h_pow : 2 ^ (52 * n) ≤ 2 ^ (52 * laneCount n) :=
     Nat.pow_le_pow_right (by norm_num) (by unfold laneCount; omega)
   rw [product_eq h_n (by omega)]
@@ -1000,7 +1000,7 @@ theorem publicOp_eq {k m0inv m base : Nat} (h_m0inv : (m0inv * m + 1) % 2 ^ 52 =
     (h_top : 2 ^ (64 * k - 1) ≤ m) (h_m : m < 2 ^ (64 * k)) (h_n : digitCount k ≤ 128)
     (h_base : base < 2 ^ (64 * k)) :
     publicOp k m0inv m base (2 ^ (104 * digitCount k) % m) = base ^ 65537 % m := by
-  have h_room : 4 * m ≤ 2 ^ (52 * digitCount k) := (digitCount_room h_m).le
+  have h_width : 4 * m ≤ 2 ^ (52 * digitCount k) := (digitCount_fits h_m).le
   have h_k : 1 ≤ k := by
     rcases Nat.eq_zero_or_pos k with h_zero | h_pos
     · subst h_zero
@@ -1019,7 +1019,7 @@ theorem publicOp_eq {k m0inv m base : Nat} (h_m0inv : (m0inv * m + 1) % 2 ^ 52 =
         (value (laneCount (digitCount k)) (lanesOf (product (digitCount k) m0inv x y m)) : ZMod m) *
           2 ^ (52 * digitCount k) = x * y :=
     fun x y h_x h_y =>
-      ⟨product_lt h_m0inv h_room h_n h_x h_y, product_mul h_m0inv h_room h_n h_x h_y⟩
+      ⟨product_lt h_m0inv h_width h_n h_x h_y, product_mul h_m0inv h_width h_n h_x h_y⟩
   have h_r2_lt : 2 ^ (104 * digitCount k) % m < 2 * m := by
     have := Nat.mod_lt (2 ^ (104 * digitCount k)) (show 0 < m by omega)
     omega
@@ -1272,14 +1272,14 @@ theorem signPower_eq {k m0inv m b : Nat} {e : List Nat} (h_m0inv : (m0inv * m + 
     (h_m : m < 2 ^ (64 * k)) (h_n : digitCount k ≤ 128) (h_e : ∀ byte ∈ e, byte < 256) :
     signPower k m0inv m (2 ^ (64 * k) % m) (b * 2 ^ (64 * k) % m) e =
       b ^ bytesValue e * 2 ^ (64 * k) % m := by
-  have h_room : 4 * m ≤ 2 ^ (52 * digitCount k) := (digitCount_room h_m).le
+  have h_width : 4 * m ≤ 2 ^ (52 * digitCount k) := (digitCount_fits h_m).le
   have h_odd := odd_of_m0inv h_m0inv
   have h_pos : 0 < m := by omega
   have h_unit := two_pow_unit h_odd (52 * digitCount k)
   have h_mul : IsAlmostMontgomery m ((2 : ZMod m) ^ (52 * digitCount k)) (fun a c =>
       value (laneCount (digitCount k)) (lanesOf (product (digitCount k) m0inv a c m))) :=
     fun a c h_a h_c =>
-      ⟨product_lt h_m0inv h_room h_n h_a h_c, product_mul h_m0inv h_room h_n h_a h_c⟩
+      ⟨product_lt h_m0inv h_width h_n h_a h_c, product_mul h_m0inv h_width h_n h_a h_c⟩
   have h_spare : 64 * k + (52 * digitCount k - 64 * k) = 52 * digitCount k := by
     unfold digitCount
     omega

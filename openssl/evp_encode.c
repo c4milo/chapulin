@@ -26,10 +26,10 @@ int EVP_EncodeBlock(unsigned char *t, const unsigned char *f, int n) {
         return -1;
     }
     size_t written = 0;
-    // t holds len bytes and the NUL, so the encoder has all the room it
+    // t holds len bytes and the NUL, so the encoder has all the buffer it
     // needs and returns CH_OK.
     if (ch_base64_encode(f, (size_t)n, t, len, &written) != CH_OK) {
-        ERRQ_PUT(ERR_LIB_EVP, ERR_R_INTERNAL_ERROR, "chapulin refused the base64 room");
+        ERRQ_PUT(ERR_LIB_EVP, ERR_R_INTERNAL_ERROR, "chapulin refused the base64 buffer");
         return -1;
     }
     t[written] = '\0';

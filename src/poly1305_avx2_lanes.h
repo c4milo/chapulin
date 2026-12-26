@@ -308,7 +308,7 @@ static inline __attribute__((always_inline)) void run_group(words h[5], const ui
 // The last steps of a run: the n bytes at m, a positive multiple of
 // POLY1305_AVX2_GROUP, the last group of the run among them, absorbed into
 // h and the lanes added up into p->h. The last group multiplies lane j by
-// r^(8 - j) and r^(4 - j), the powers the last eight blocks are owed. It
+// r^(8 - j) and r^(4 - j), the powers the last eight blocks need. It
 // wipes of_r and writes zero to ymm0 to ymm15.
 static void run_finish(powers *of_r, words h[5], poly1305 *p, const uint8_t *m, size_t n) {
     for (; n > POLY1305_AVX2_GROUP; n -= POLY1305_AVX2_GROUP) {

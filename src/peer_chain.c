@@ -26,19 +26,19 @@ static int list_entry_next(rbuf *list, const uint8_t **der, size_t *der_len) {
     return 1;
 }
 
-int peer_chain_keep(const uint8_t *list, size_t list_len, uint8_t path_entries, uint8_t *room,
-                    size_t room_cap) {
-    if (room_cap == 0) {
+int peer_chain_keep(const uint8_t *list, size_t list_len, uint8_t path_entries, uint8_t *buffer,
+                    size_t buffer_cap) {
+    if (buffer_cap == 0) {
         return CH_ECAP;
     }
-    room[0] = 0; // no certificate, until every byte of the path is in the room
+    buffer[0] = 0; // no certificate, until every byte of the path is in the buffer
     if (path_entries == 0) {
         return CH_EPROTO;
     }
     rbuf r;
     rb_init(&r, list, list_len);
     wbuf w;
-    wb_init(&w, room, room_cap);
+    wb_init(&w, buffer, buffer_cap);
     wb_u8(&w, 0);
     for (uint8_t i = 0; i < path_entries; i++) {
         const uint8_t *der = NULL;
@@ -52,22 +52,22 @@ int peer_chain_keep(const uint8_t *list, size_t list_len, uint8_t path_entries, 
     if (w.err) {
         return CH_ECAP;
     }
-    room[0] = path_entries;
+    buffer[0] = path_entries;
     return CH_OK;
 }
 
 #ifdef CH_ROLE_SERVER
-void peer_chain_keep_none(uint8_t *room, size_t room_cap) {
-    if (room_cap != 0) {
-        room[0] = 0;
+void peer_chain_keep_none(uint8_t *buffer, size_t buffer_cap) {
+    if (buffer_cap != 0) {
+        buffer[0] = 0;
     }
 }
 #endif
 
-int peer_chain_certificate(const uint8_t *room, size_t room_cap, size_t index, const uint8_t **der,
-                           size_t *der_len) {
+int peer_chain_certificate(const uint8_t *buffer, size_t buffer_cap, size_t index,
+                           const uint8_t **der, size_t *der_len) {
     rbuf r;
-    rb_init(&r, room, room_cap);
+    rb_init(&r, buffer, buffer_cap);
     size_t count = rb_u8(&r);
     if (r.err || index >= count) {
         return CH_EINVAL;
@@ -89,13 +89,13 @@ int peer_chain_certificate(const uint8_t *room, size_t room_cap, size_t index, c
 // 1 when the session wrote the path it verified to cfg.peer_chain: a
 // connected session whose server sent a chain and no raw public key, and
 // which no PSK authenticated. handshake_auth.c's keep_server_path writes
-// the room in exactly that handshake, before the server's
+// the buffer in exactly that handshake, before the server's
 // CertificateVerify and Finished verify, and a session connects only
 // after both did.
 //
-// A server's session holds a room only where it asks its client for a
+// A server's session holds a buffer only where it asks its client for a
 // certificate (srv_client_auth.h). It asks in each handshake that no PSK
-// authenticated, and srv_read_client_certificate then writes the room:
+// authenticated, and srv_read_client_certificate then writes the buffer:
 // the client's path, or no certificate for a client that sent none. So
 // the same test serves a server's session, whose server_cert_type stays
 // CH_CERT_TYPE_X509.

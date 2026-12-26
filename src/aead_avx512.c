@@ -277,7 +277,7 @@ static void lanes_start(lanes h[3], const poly1305 *p) {
 }
 
 // The left bytes at m, the last of the message, absorbed: every whole group,
-// the last under the multipliers it is owed, as poly1305_ifma_blocks ends;
+// the last under the multipliers it needs, as poly1305_ifma_blocks ends;
 // then the lanes' total written back to p, and the blocks and bytes after
 // the groups through poly1305_update_unwiped, the native copy's. left is
 // POLY1305_IFMA_GROUP or more. The powers of r are wiped. The vector

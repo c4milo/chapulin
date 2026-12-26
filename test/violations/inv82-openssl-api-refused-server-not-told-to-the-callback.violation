@@ -1,7 +1,7 @@
 invariant: INV-82
 file: openssl/ssl_failure.c
 catches: test/openssl-api-check.sh
-reason: A verify callback never hears of a server that chapulin refused, so
+reason: A verify callback never learns of a server that chapulin refused, so
   a program that logs the error from its callback logs nothing for a
   chain or a name that failed.
 

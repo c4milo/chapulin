@@ -12,7 +12,7 @@ reason: the verifier samples A on the four-way Keccak where the session's
 
 --- old
     if (mld_wide_runs(cpu)) {
-        return mld_sample_ntt_wide(cpu, room, pk, i, first, count);
+        return mld_sample_ntt_wide(cpu, buffer, pk, i, first, count);
 --- new
     if (cpu & CH_CPU_VAES) {
-        return mld_sample_ntt_wide(cpu, room, pk, i, first, count);
+        return mld_sample_ntt_wide(cpu, buffer, pk, i, first, count);

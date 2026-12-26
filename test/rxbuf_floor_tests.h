@@ -59,9 +59,9 @@ static int floor_recv(void *io, uint8_t *p, size_t n) {
 // Seals floor_msg into floor_wire as the records a server sends under
 // the record_size_limit a buf_len-byte buffer advertises.
 static void floor_seal(rec_dir *server_write, size_t buf_len) {
-    size_t room = buf_len - REC_HDR - AEAD_TAG;
-    size_t limit = room > 0x4001 ? 0x4001 : room; // handshake.c, ch_handshake
-    size_t content_max = limit - 1;               // RFC 8449 counts the inner content type
+    size_t space = buf_len - REC_HDR - AEAD_TAG;
+    size_t limit = space > 0x4001 ? 0x4001 : space; // handshake.c, ch_handshake
+    size_t content_max = limit - 1;                 // RFC 8449 counts the inner content type
     floor_wire_len = 0;
     floor_wire_off = 0;
     for (size_t off = 0; off < sizeof floor_msg;) {

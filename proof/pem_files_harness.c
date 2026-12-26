@@ -1,9 +1,9 @@
 // Proves: the calls of pem_files.c are memory-safe
-// and UB-free over any input and any rooms the caller gives, and honour
+// and UB-free over any input and any buffers the caller gives, and honour
 // their contracts (pem_files.h):
 //
 //   - ch_chain_from_pem: CH_OK with 1 to chain_max certificates, each one
-//     inside the caller's DER room, back to back in file order, each
+//     inside the caller's DER buffer, back to back in file order, each
 //     one's outer fields read; CH_EINVAL with a count of 0;
 //   - ch_p256_key_from_pem: CH_OK only for a cpu value the object takes.
 //     CH_OK only when the call asked the leaf about the point it returns,
@@ -16,9 +16,9 @@
 //     SEC 1 after an EC PRIVATE KEY block alone, or after an EC PARAMETERS
 //     block that names prime256v1 and an EC PRIVATE KEY block;
 //   - ch_anchors_from_pem: CH_OK with 1 to anchor_max anchors, each Name
-//     and key inside the caller's DER room; CH_EINVAL with a count of 0;
+//     and key inside the caller's DER buffer; CH_EINVAL with a count of 0;
 //   - ch_crls_from_pem: CH_OK with 1 to crl_max CRLs, each inside the
-//     caller's DER room and each one webpki_crl_read took; CH_EINVAL with
+//     caller's DER buffer and each one webpki_crl_read took; CH_EINVAL with
 //     a count of 0 (docs/decisions.md 262).
 //
 // Layered: the readers below these calls are stubs. They assert the
@@ -36,9 +36,9 @@
 //  - the wipes.
 // buf.c and ct.c are real, and ct_wipe is proof/ct_wipe_stub.c.
 //
-// Bounded: the caller's entries up to PROOF_ENTRIES and its DER room up
-// to PROOF_ROOM bytes. Each pass of a call's loop over the blocks runs the
-// same steps, so these sizes stand for any rooms a caller gives. The
+// Bounded: the caller's entries up to PROOF_ENTRIES and its DER buffer up
+// to PROOF_CAP bytes. Each pass of a call's loop over the blocks runs the
+// same steps, so these sizes stand for any buffers a caller gives. The
 // chain's bound of 255 certificates is past them: bin/pem_files_test and
 // the differential hold it at 255 and 256. proof/pem_files_host_harness.c
 // runs this harness in a host object, where cpu picks the multiply.
@@ -57,9 +57,9 @@
 int nondet_int(void);
 uint32_t nondet_u32(void);
 
-// The caller's entries and DER room, at most.
+// The caller's entries and DER buffer, at most.
 #define PROOF_ENTRIES 4
-#define PROOF_ROOM 16
+#define PROOF_CAP 16
 
 // The labels the call under proof may name: CERTIFICATE alone for a chain
 // and a bundle, and the three key labels for a key file.
@@ -77,7 +77,7 @@ static int run_ended;
 static int run_stopped;
 
 // pem_blocks.h: PEM_BLOCKS_READ with the DER of 1 byte or more this call
-// appended inside der's room, PEM_BLOCKS_END with nothing appended, or
+// appended inside der's buffer, PEM_BLOCKS_END with nothing appended, or
 // PEM_BLOCKS_REFUSED.
 void pem_blocks_init(pem_blocks *b, const uint8_t *pem, size_t pem_len) {
     __CPROVER_assert(__CPROVER_w_ok(b, sizeof *b), "blocks_init: the reader writable");
@@ -96,7 +96,7 @@ int pem_blocks_next(pem_blocks *b, uint8_t label, wbuf *der, const uint8_t **blo
                          __CPROVER_w_ok(block_len, sizeof *block_len),
                      "blocks_next: arguments writable");
     __CPROVER_assert(der->len <= der->cap && (der->cap == 0 || __CPROVER_w_ok(der->p, der->cap)),
-                     "blocks_next: a room the caller placed");
+                     "blocks_next: a buffer the caller placed");
     __CPROVER_assert(label < PEM_LABEL_COUNT && (allowed_labels & (1u << label)) != 0,
                      "blocks_next: a label the call reads");
     __CPROVER_assert(!run_stopped, "blocks_next: no call after END or REFUSED");
@@ -142,13 +142,13 @@ static int run_was(uint8_t first, uint8_t second) {
 static int parameters_named_p256;
 
 // x509_pem.h. The call passes the DER of the run's EC PARAMETERS block, in
-// its own room, and no byte past it.
+// its own buffer, and no byte past it.
 int x509_pem_parameters_are_p256(const uint8_t *der, size_t der_len) {
     __CPROVER_assert(run_was(PEM_LABEL_EC_PARAMETERS, PEM_LABEL_EC_PRIVATE_KEY),
                      "parameters: after EC PARAMETERS and EC PRIVATE KEY, and the end");
     __CPROVER_assert(der == run_der[0] && der_len == run_der_len[0],
                      "parameters: the DER the block wrote");
-    __CPROVER_assert(der_len <= CH_PEM_PARAMETERS_DER_MAX, "parameters: inside its room");
+    __CPROVER_assert(der_len <= CH_PEM_PARAMETERS_DER_MAX, "parameters: inside its buffer");
     parameters_named_p256 = nondet_int() != 0;
     return parameters_named_p256;
 }
@@ -292,8 +292,8 @@ static int inside(const uint8_t *outer, size_t outer_len, const uint8_t *inner, 
 }
 
 static uint8_t pem[8];
-static uint8_t chain_der[PROOF_ROOM];
-static uint8_t bundle_der[PROOF_ROOM];
+static uint8_t chain_der[PROOF_CAP];
+static uint8_t bundle_der[PROOF_CAP];
 
 static void prove_chain(void) {
     ch_cert chain[PROOF_ENTRIES];
@@ -315,7 +315,7 @@ static void prove_chain(void) {
             __CPROVER_assert(chain[i].der == next, "chain: back to back, in file order");
             __CPROVER_assert(inside(chain_der, der_len, chain[i].der, chain[i].len) &&
                                  chain[i].len >= 1,
-                             "chain: each certificate inside the caller's room");
+                             "chain: each certificate inside the caller's buffer");
             next = chain[i].der + chain[i].len;
         }
     } else {
@@ -324,12 +324,12 @@ static void prove_chain(void) {
 }
 
 static void prove_key(void) {
-    uint8_t room[16];
-    fill_nondet(room, sizeof room);
-    // A NULL leaf with leaf_len 0, or a leaf in the room.
-    const uint8_t *leaf = nondet_int() ? room : NULL;
+    uint8_t buffer[16];
+    fill_nondet(buffer, sizeof buffer);
+    // A NULL leaf with leaf_len 0, or a leaf in the buffer.
+    const uint8_t *leaf = nondet_int() ? buffer : NULL;
     size_t leaf_len = nondet_size_t();
-    __CPROVER_assume(leaf == NULL ? leaf_len == 0 : leaf_len <= sizeof room);
+    __CPROVER_assume(leaf == NULL ? leaf_len == 0 : leaf_len <= sizeof buffer);
     size_t pem_len = nondet_size_t();
     __CPROVER_assume(pem_len <= sizeof pem);
     allowed_labels = (1u << PEM_LABEL_PRIVATE_KEY) | (1u << PEM_LABEL_EC_PRIVATE_KEY) |
@@ -386,7 +386,7 @@ static void prove_anchors(void) {
         for (size_t i = 0; i < PROOF_ENTRIES && i < count; i++) {
             __CPROVER_assert(inside(bundle_der, der_len, anchors[i].name, anchors[i].name_len) &&
                                  inside(bundle_der, der_len, anchors[i].spki, anchors[i].spki_len),
-                             "anchors: each Name and key inside the caller's room");
+                             "anchors: each Name and key inside the caller's buffer");
             __CPROVER_assert(
                 anchors[i].certificate_len > 0 &&
                     inside(bundle_der, der_len, anchors[i].certificate,
@@ -395,7 +395,7 @@ static void prove_anchors(void) {
                            anchors[i].name_len) &&
                     inside(anchors[i].certificate, anchors[i].certificate_len, anchors[i].spki,
                            anchors[i].spki_len),
-                "anchors: each certificate inside the room, its Name and key inside it");
+                "anchors: each certificate inside the buffer, its Name and key inside it");
         }
     } else {
         __CPROVER_assert(count == 0, "anchors: a refusal counts 0");
@@ -433,7 +433,7 @@ static void prove_crls(void) {
                          "crls: 1 to crl_max, each one the reader took");
         for (size_t i = 0; i < PROOF_ENTRIES && i < count; i++) {
             __CPROVER_assert(inside(bundle_der, der_len, crls[i].der, crls[i].len),
-                             "crls: each CRL inside the caller's room");
+                             "crls: each CRL inside the caller's buffer");
         }
     } else {
         __CPROVER_assert(count == 0, "crls: a refusal counts 0");

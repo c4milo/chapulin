@@ -82,7 +82,7 @@ typedef struct {
     int flip_finished;       // one bit of the Finished changed
     int other_anchors;       // the server trusts another root alone
     uint64_t clock_add;      // seconds the server's clock runs ahead
-    int keep_room;           // the server's room keeps what the last case left
+    int keep_buffer;         // the server's buffer keeps what the last case left
     const ch_crl *crls;      // the server's CRLs, crl_count of them, under crl_scope
     size_t crl_count;
     uint8_t crl_scope;
@@ -98,7 +98,7 @@ static const uint8_t cookie_key[CH_SRV_COOKIE_KEY_LEN] = {7};
 static const uint8_t ticket_key[CH_SRV_TICKET_KEY_LEN] = {9};
 static uint8_t srv_buf[SCRIPT_BUF];
 static uint8_t cli_buf[SCRIPT_BUF];
-static uint8_t room[SCRIPT_BUF];
+static uint8_t buffer[SCRIPT_BUF];
 static ch_identity server_identity;
 // The server's anchors for its clients: another root first, then the
 // root of the r2 chain, so an accepted client reports index 1.
@@ -166,8 +166,8 @@ static void server_config(ch_cfg *cfg, uint8_t mode, uint64_t clock_add) {
     client_anchor_set[1] = anchor_of(&webpki_corpus_anchors_root_p384[0]);
     cfg->srv.client_anchors = client_anchor_set;
     cfg->srv.client_anchor_count = 2;
-    cfg->peer_chain = room;
-    cfg->peer_chain_cap = sizeof room;
+    cfg->peer_chain = buffer;
+    cfg->peer_chain_cap = sizeof buffer;
 }
 
 static void client_config(ch_cfg *cfg) {
@@ -358,8 +358,8 @@ static int run_case(const script *s, uint8_t mode) {
     ch_cfg scfg;
     memset(&to_server, 0, sizeof to_server);
     memset(&to_client, 0, sizeof to_client);
-    if (!s->keep_room) {
-        memset(room, 0xa5, sizeof room);
+    if (!s->keep_buffer) {
+        memset(buffer, 0xa5, sizeof buffer);
     }
     answered = 0;
     request_len = 0;

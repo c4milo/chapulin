@@ -15,7 +15,7 @@ stops short of the word "any" and a reader must know where.
 This document states the cost that dominates the role, what the role asks of
 this tree, the profile it offers, where each new piece of cryptography lives,
 the interface it exposes, what it reuses, the bounds that need measuring, what
-it does not check, the verification it owes, what is still open, and which
+it does not check, the verification it needs, what is still open, and which
 `CLAUDE.md` sentences and numbered invariants a `ROLE=server` build falsifies.
 An appendix holds the replacement text for the rules a single sentence cannot
 repair.
@@ -684,8 +684,8 @@ needs instead.
 | `protocol_version` (70) | Absent. `grep -c '^#define ALERT_' handshake_message.h` returns **18** and `grep -c 'ALERT_PROTOCOL_VERSION' handshake_message.h` returns **0**. `rfc9846.txt:1253` makes alert 70 a MUST for a server. |
 | The `cookie` extension, written | Half. The client parses and echoes one (`parse_cookie`, `handshake_parser.c:63`); minting one under a MAC does not exist. `rfc9846.txt:4560` makes the extension mandatory to implement. |
 | The `server_name` extension, read | None. The client writes SNI (`handshake_message.c:51-57`); no code reads a `ServerNameList`. `rfc9846.txt:4571` makes it mandatory to implement. |
-| A `change_cipher_spec` record, sent | None. `handshake_message.c:42` writes an empty `legacy_session_id` with the comment "no middlebox compat needed", so the client never opts in and never owes the record. A conformant client may send a non-empty one, and then `rfc9846.txt:6401-6403` makes the dummy record a MUST. |
-| Room for a full ClientHello | `CH_MIN_RXBUF` is 512 (`cfg.h:138`), and `handshake_record.c:119` refuses any handshake message over 0x4000. |
+| A `change_cipher_spec` record, sent | None. `handshake_message.c:42` writes an empty `legacy_session_id` with the comment "no middlebox compat needed", so the client never opts in and never requires the record. A conformant client may send a non-empty one, and then `rfc9846.txt:6401-6403` makes the dummy record a MUST. |
+| Buffer for a full ClientHello | `CH_MIN_RXBUF` is 512 (`cfg.h:138`), and `handshake_record.c:119` refuses any handshake message over 0x4000. |
 
 Two premises from the surveys are worth carrying forward because they change
 what the first commit does. `quic_aes.[ch]` and `quic_gcm.[ch]` are already
@@ -913,7 +913,7 @@ the evidence and the cost the bound removes.
   to signatures which appear in certificates ... and are not defined for use in
   signed TLS handshake messages", so the scheme can never sign a
   CertificateVerify. §9.1's parenthetical agrees: "(for certificates)". A
-  server that verifies no certificate signature therefore owes it no code, and
+  server that verifies no certificate signature therefore sends it no code, and
   `rsa_pkcs1.c` stays what `rsa_pkcs1.h:5-7` says it is, a `TRUST=webpki` file.
   This is a reading of `rfc9846.txt:4545-4546` against `:1882-1884`, not a
   measurement.
@@ -1431,7 +1431,7 @@ asserted:
 // construction and not a protocol value.
 //
 // sig is a DER ECDSA-Sig-Value (rfc9846.txt:1888-1892); 72 bytes is the
-// maximum for P-256 and the caller passes that much room. msg_hash is always
+// maximum for P-256 and the caller passes that much space. msg_hash is always
 // 32 bytes: this file signs ecdsa_secp256r1_sha256 and nothing else, and that
 // scheme names SHA-256 as the hash that covers the signed content
 // (rfc9846.txt:1888-1891). The transcript hash inside that content is 48 bytes
@@ -2018,7 +2018,7 @@ provisioning reader and a server pins nothing.
 Two other calls exist in every server build to provision an identity
 (`pem_files.h`, `docs/decisions.md` 131). `ch_chain_from_pem` decodes a PEM
 chain file into the `ch_cert` array that an identity points at. The caller
-gives a DER room and its length, and an array and its number of entries. The
+gives a DER buffer and its length, and an array and its number of entries. The
 call fills them and refuses a chain that does not fit. A chain holds 255
 certificates at most, because `chain_count` is a `uint8_t`. The call reads the
 outer fields of each certificate and nothing else.
@@ -2047,7 +2047,7 @@ stays. A server that loads a key this way calls again with the leaf before a
 session takes the key.
 
 No call does I/O. The caller reads each file into its own buffer, and each
-call writes into rooms that the caller gives. No session calls one.
+call writes into buffers that the caller gives. No session calls one.
 
 `chapulin.hpp` forks by role. `CLAUDE.md:249-254` says the wrapper adds no logic
 the C core lacks, and a server session is the same RAII shape over one
@@ -2265,7 +2265,7 @@ uint8_t  hash_len;        // 32 or 48, fixed by suite (rfc9846.txt:4055-4056)
 uint16_t sigalg;          // the scheme the CertificateVerify will carry
 uint8_t  hrr_sent;        // at most one; see "The state machine"
 uint8_t  compat_ccs;      // the client sent a non-empty session id, so one
-                          // dummy CCS record is owed (rfc9846.txt:6401-6403)
+                          // dummy CCS record is pending (rfc9846.txt:6401-6403)
 ```
 
 40 bytes before padding, derived from the field widths. `group` already exists
@@ -2320,7 +2320,7 @@ Every init call returns `CH_EINVAL` for these configurations, on either arm:
 
 - A `client_auth` value other than the three above.
 - A server that asks and names no arm: no CA key, no pin and no anchor.
-- A server that asks for nothing and sets a field of either arm, a room, a CRL
+- A server that asks for nothing and sets a field of either arm, a buffer, a CRL
   or a scope.
 - In a `TRUST=webpki` object, anchors beside a CA key or beside pins.
 
@@ -2358,16 +2358,16 @@ cfg.srv.client_leaf = &client_leaf;                   // a static ch_client_leaf
   every pin.
 - **Both.** The server takes a client that passes either one. It compares the
   pins first. A pin then admits one client that the CA did not certify.
-- **The room of the client's leaf.** `client_leaf` points at a
+- **The buffer of the client's leaf.** `client_leaf` points at a
   `ch_client_leaf`, where the server keeps the leaf's key from the client's
   Certificate to its CertificateVerify. It is 2,616 bytes in a host server
   object and 408 in a device server object. Each session takes its own, which
   outlives the session. Every init call returns `CH_EINVAL` for a CA key or
-  pins beside no room, and for a room beside neither. A server that never asks
-  for a client's certificate keeps no room (`docs/decisions.md` entry 324).
+  pins beside no buffer, and for a buffer beside neither. A server that never asks
+  for a client's certificate keeps no buffer (`docs/decisions.md` entry 324).
 
 `cfg.buf` holds the client's whole Certificate message, as it holds every
-handshake message. Beside a CA key, every init call requires the room for the
+handshake message. Beside a CA key, every init call requires the buffer for the
 longest message that the key admits: two entries at the algorithm's cap.
 
 | The CA key | A TCP object | A QUIC object |
@@ -2453,7 +2453,7 @@ The server verifies an ML-DSA-87 CertificateVerify through
 client's context string and an empty ML-DSA context. `ch_client_auth_info`
 holds the key's `spki_sha256`, as for the other two algorithms.
 
-The room of the client's leaf holds the leaf's key, so it is 2,208 bytes
+The buffer of the client's leaf holds the leaf's key, so it is 2,208 bytes
 larger in a host server object than in a device one.
 
 #### The device arm under PROFILE=cnsa2
@@ -2481,7 +2481,7 @@ cfg.srv.client_leaf = &client_leaf;            // a static ch_client_leaf for ea
   byte for byte. A leaf whose key is not 2,592 bytes of ML-DSA-87 has no pin.
 - **Both.** The server compares the pins first, as on the other device arm.
 
-Beside a CA key, every init call requires the room for two entries at the cap:
+Beside a CA key, every init call requires the buffer for two entries at the cap:
 15,656 bytes in a TCP object and 15,634 bytes in a QUIC object. Every init call
 returns `CH_EINVAL` for a CA key that is not 2,592 bytes, for a length beside
 no key, and for pins with a count of 0 or a count with no pins.
@@ -2498,14 +2498,14 @@ another algorithm or length matches no pin and gets `bad_certificate`.
 #### The host arm
 
 A server in a `TRUST=webpki` object can name anchors instead, and can give a
-room for the client's certificates:
+space for the client's certificates:
 
 ```c
 cfg.srv.client_auth = CH_CLIENT_AUTH_REQUIRED; // or CH_CLIENT_AUTH_OPTIONAL
 cfg.srv.client_anchors = client_roots;         // as ch_anchors_from_pem writes them
 cfg.srv.client_anchor_count = client_root_count;
-cfg.peer_chain = chain_room;                   // optional
-cfg.peer_chain_cap = sizeof chain_room;        // cfg.buf_len bytes or more
+cfg.peer_chain = chain_buffer;                   // optional
+cfg.peer_chain_cap = sizeof chain_buffer;        // cfg.buf_len bytes or more
 ```
 
 `cfg.srv.client_anchors` judge the server's clients alone. `cfg.anchors` judge
@@ -2520,7 +2520,7 @@ Every init call also returns `CH_EINVAL` for these configurations:
   chain alone, and a client's chain keeps its rules (docs/decisions.md 296).
 - A server on this arm with no clock, or with a clock that answers 0. The
   check reads each certificate's dates.
-- A room shorter than `cfg.buf_len`, or a length with no room.
+- A buffer shorter than `cfg.buf_len`, or a length with no buffer.
 - CRLs with no scope, a scope with no CRL, CRLs beside no anchor, or a CRL
   that the reader refuses ("Revocation lists" below).
 
@@ -2606,7 +2606,7 @@ pins hold one value, the report names the first.
 `ch_client_auth` returns `CH_EINVAL` before the session is connected, and for
 a session whose client showed no certificate. In a `TRUST=webpki` object
 `ch_peer_certificate` gives the DER of each certificate of the client's path
-when the caller gave a room (`session_report.h`), and the `X509_FIELDS=on`
+when the caller gave a buffer (`session_report.h`), and the `X509_FIELDS=on`
 readers give its fields.
 
 Resumption has three rules, and INV-86 holds them.
@@ -2795,7 +2795,7 @@ The server writes `REC_DIR_INIT_SUITE(&t->wr, h->s_hs, sel->suite)` and
 comments at `session.h:101-102` are rewritten in the server arm.
 
 Nothing in INV-10 says which assignment is correct, so a server that swapped
-them would pass every check in the tree today. "Verification owed" lands a
+them would pass every check in the tree today. "Verification pending" lands a
 mutant for exactly that.
 
 ### The Certificate message is streamed
@@ -3167,7 +3167,7 @@ lands. None of them exists today.
 - **The AEAD key-usage limit on receipt.** `rfc9846.txt:3747-3748` is a
   send-side rule and the RFC says not to enforce it on receipt.
 
-## Verification owed
+## Verification pending
 
 `CLAUDE.md:105-116` makes proofs mandatory and a change unfinished until
 `check-slow` passes. This section is the bill. The inner loop runs only touched
@@ -3423,7 +3423,7 @@ signature scheme to authenticate one with. A resumed ServerHello carries
 EncryptedExtensions and Finished alone. The session then reports
 `ch_tls.psk_selected` 1 and `ch_tls.sigalg` 0, even when the hello offered
 schemes beside the ticket, as OpenSSL's `s_client` does: no
-CertificateVerify goes out, so no scheme is selected. On a hello that owes a
+CertificateVerify goes out, so no scheme is selected. On a hello that requires a
 HelloRetryRequest the ticket is not judged; the second hello carries it
 again, and its binder covers the retry.
 
@@ -3945,7 +3945,7 @@ one means re-arguing the trade rather than editing the code.
 | 28, four exported symbols (`docs/decisions.md:296-299`) | Five under `ROLE=server`, fifteen under `TRANSPORT=quic-nonblocking` per entry 38, four otherwise. `PUBLIC` selects the first term rather than adding to it. |
 | the SHA-256 specialization, wherever the entry that fixed it lives | A new entry records why the key schedule stopped being SHA-256-only, with the measured cost this document's first section gives, so the trade can be reopened with numbers. |
 
-`README.md` owes its own pass. `README.md:833-835` loses "the server role" and
+`README.md` needs its own pass. `README.md:833-835` loses "the server role" and
 qualifies "cipher agility", and the same paragraph gains the sentence naming
 `docs/server.md` that `make lint-docs` requires (`Makefile:1511-1512`).
 `README.md:5-7` and `:9-14` are the headline sentences with the same damage as

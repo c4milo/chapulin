@@ -6,7 +6,7 @@
 // The vectors are the independent answer. What this file adds: both sides
 // of the scalar range (n-1 works, n does not), the points that must be
 // refused and the check each one trips, the zeroed output every refusal
-// owes its caller, and two key pairs that must agree on one secret.
+// gives its caller, and two key pairs that must agree on one secret.
 #include <stdio.h>
 #include <string.h>
 

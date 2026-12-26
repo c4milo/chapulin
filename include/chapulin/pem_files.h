@@ -7,17 +7,17 @@
 // key structure of its own.
 //
 // No call does I/O. Each reads octets that the caller has read, writes
-// into rooms that the caller places, and keeps no pointer once it
+// into buffers that the caller places, and keeps no pointer once it
 // returns. Each returns CH_OK or CH_EINVAL and nothing else. A call
 // refuses a file whole, and the caller answers every refusal with a
 // report of the file.
 //
-// The caller sizes each room: the DER room by its length in bytes, and
-// the array of entries by its count. A call fills each room up to its
+// The caller sizes each buffer: the DER buffer by its length in bytes, and
+// the array of entries by its count. A call fills each buffer up to its
 // size, and refuses a file that does not fit. It does not cut the file
 // short. No cap of this tree bounds a bundle. A chain holds at most 255
 // certificates (below). Base64 spells 3 bytes in 4 characters, so the DER
-// of a file is at most three quarters of its text. A DER room of
+// of a file is at most three quarters of its text. A DER buffer of
 // pem_len / 4 * 3 bytes holds the DER of any file.
 //
 // A FILE THAT DECODES IS NOT AUTHENTICATED. No call reads a signature, a
@@ -95,7 +95,7 @@
 //
 // A chain holds at most 255 certificates, because ch_identity's
 // chain_count is a uint8_t. A server sends at most that many, so 255 is
-// the one bound the call adds to the caller's rooms.
+// the one bound the call adds to the caller's buffers.
 //
 // It judges no certificate: it reads no signature, date, name or key.
 // Each block must read as a certificate's outer fields, the fields that
@@ -184,7 +184,7 @@ int CH_MUST_USE ch_p256_key_from_pem(uint32_t cpu, const uint8_t *pem, size_t pe
 #define ch_rsa_key_from_pem ch_rsa_key_from_pem_tcp_blocking
 #endif
 
-// The room for an RSA private key's DER. Every key the call admits fits
+// The buffer for an RSA private key's DER. Every key the call admits fits
 // in it, for a modulus of at most CH_RSA_MODULUS_MAX bytes, M below. The
 // key is a PKCS #8 PrivateKeyInfo:
 //  - the SEQUENCE header 4, version 3, the AlgorithmIdentifier 15 and the
@@ -196,7 +196,7 @@ int CH_MUST_USE ch_p256_key_from_pem(uint32_t cpu, const uint8_t *pem, size_t pe
 //  - the two primes and the three CRT values, each at most a 4-byte
 //    header, a zero octet and M / 2 octets.
 // That is 73 + 9 * M / 2 bytes: 1,801 for M = 384 and 2,377 for M = 512.
-// OpenSSL's RSA-4096 key is 2,373 bytes. A longer DER outgrows the room,
+// OpenSSL's RSA-4096 key is 2,373 bytes. A longer DER outgrows the buffer,
 // and the call refuses it.
 #define CH_PEM_RSA_KEY_DER_MAX (73 + 9 * CH_RSA_MODULUS_MAX / 2)
 

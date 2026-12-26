@@ -8,6 +8,6 @@
 // The launch line passes -DCH_ROLE_SERVER -DCH_PIN_ECDSA, so the object's
 // own CH_X509_KEY_MAX is 64 and its CH_X509_MAX is 768. The copy writes a
 // modulus of up to 384 bytes into x509_client_leaf_info, and the proof
-// holds that copy inside the leaf's own room.
+// holds that copy inside the leaf's own buffer.
 #define X509PARSE_CLIENT_RSA 1
 #include "x509parse_harness.c"

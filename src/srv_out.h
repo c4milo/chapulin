@@ -30,8 +30,8 @@
 size_t srv_out_limit(const ch_tls_priv *t);
 
 // Where a message sent in the clear is staged inside ch_tls.tx. A TLS
-// build leaves room for the record header it writes in front; a QUIC build
-// writes no header, and session.h gives that build a tx with no room for
+// build leaves space for the record header it writes in front; a QUIC build
+// writes no header, and session.h gives that build a tx with no space for
 // one, so the origin is the buffer itself.
 #ifdef CH_TRANSPORT_QUIC_NONBLOCKING
 #define SRV_OUT_STAGE 0

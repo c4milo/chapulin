@@ -12,22 +12,22 @@
 #include "session_report.h"
 
 #ifdef CH_TRUST_WEBPKI
-// ch_peer_certificate answers only for a session that wrote its room: one
-// that is connected, read an X.509 chain and selected no PSK. The room
+// ch_peer_certificate answers only for a session that wrote its buffer: one
+// that is connected, read an X.509 chain and selected no PSK. The buffer
 // here is written by hand, one certificate of two bytes (peer_chain.h),
-// so each refusal is the session's and not the room's.
+// so each refusal is the session's and not the buffer's.
 static void test_peer_certificate_report(void) {
     static ch_tls_priv t;
-    static uint8_t room[] = {1, 0, 0, 2, 0x30, 0x00};
+    static uint8_t buffer[] = {1, 0, 0, 2, 0x30, 0x00};
     const uint8_t *cert = NULL;
     size_t der_len = 0;
     memset(&t, 0, sizeof t);
-    t.cfg.peer_chain = room;
-    t.cfg.peer_chain_cap = sizeof room;
+    t.cfg.peer_chain = buffer;
+    t.cfg.peer_chain_cap = sizeof buffer;
     t.state = CH_ST_CONNECTED;
     t.server_cert_type = CH_CERT_TYPE_X509;
     CHECK(ch_peer_certificate(tls_public(&t), 0, &cert, &der_len) == CH_OK);
-    CHECK(cert == room + 4 && der_len == 2);
+    CHECK(cert == buffer + 4 && der_len == 2);
     CHECK(ch_peer_certificate(tls_public(&t), 1, &cert, &der_len) == CH_EINVAL);
     CHECK(ch_peer_certificate(tls_public(&t), 0, NULL, &der_len) == CH_EINVAL);
     CHECK(ch_peer_certificate(tls_public(&t), 0, &cert, NULL) == CH_EINVAL);

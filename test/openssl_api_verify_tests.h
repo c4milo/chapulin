@@ -1,35 +1,35 @@
 // Tests of a client's verify mode and verify callback in the OpenSSL
 // API: chapulin verifies the server in every handshake, whatever the
-// mode, and a callback hears chapulin's one verdict and can only refuse
+// mode, and a callback gets chapulin's one verdict and can only refuse
 // (docs/openssl.md, "Verification").
 #ifndef OPENSSL_API_VERIFY_TESTS_H
 #define OPENSSL_API_VERIFY_TESTS_H
 
 #include "openssl_api_refusal_tests.h"
 
-// What the callback of these tests heard, and what it answers.
+// What the callback of these tests received, and what it answers.
 static struct {
     int calls;
-    int ok;        // the verdict the last call heard
+    int ok;        // the verdict the last call received
     int error;     // X509_STORE_CTX_get_error at that call
-    int answer;    // what the callback returns, or -1 to return what it heard
+    int answer;    // what the callback returns, or -1 to return what it received
     int set_error; // the error it sets before it answers, or X509_V_OK for none
-} heard;
+} verify_log;
 
 static int recording_callback(int preverify_ok, X509_STORE_CTX *x509_ctx) {
-    heard.calls++;
-    heard.ok = preverify_ok;
-    heard.error = X509_STORE_CTX_get_error(x509_ctx);
-    if (heard.set_error != X509_V_OK) {
-        X509_STORE_CTX_set_error(x509_ctx, heard.set_error);
+    verify_log.calls++;
+    verify_log.ok = preverify_ok;
+    verify_log.error = X509_STORE_CTX_get_error(x509_ctx);
+    if (verify_log.set_error != X509_V_OK) {
+        X509_STORE_CTX_set_error(x509_ctx, verify_log.set_error);
     }
-    return heard.answer < 0 ? preverify_ok : heard.answer;
+    return verify_log.answer < 0 ? preverify_ok : verify_log.answer;
 }
 
 // Starts a pair whose client holds the callback, which answers answer.
 static void start_pair_with_callback(test_pair *pair, int mode, int answer) {
-    memset(&heard, 0, sizeof heard);
-    heard.answer = answer;
+    memset(&verify_log, 0, sizeof verify_log);
+    verify_log.answer = answer;
     start_pair(pair, "chain.pem", "key.pem");
     SSL_set_verify(pair->client, mode, recording_callback);
 }
@@ -69,37 +69,38 @@ static void test_verify_none_still_verifies(void) {
     free_pair(&pair);
 }
 
-// A callback hears the verdict of a server that chapulin verified, once,
+// A callback gets the verdict of a server that chapulin verified, once,
 // and a callback that accepts it changes nothing.
-static void test_verify_callback_hears_a_verified_server(void) {
+static void test_verify_callback_gets_a_verified_server(void) {
     test_pair pair = {0};
     static const unsigned char data[] = "after the callback";
     start_pair_with_callback(&pair, SSL_VERIFY_PEER, -1);
     connect_pair(&pair);
-    CHECK(heard.calls == 1 && heard.ok == 1 && heard.error == X509_V_OK);
+    CHECK(verify_log.calls == 1 && verify_log.ok == 1 && verify_log.error == X509_V_OK);
     CHECK(SSL_get_verify_result(pair.client) == X509_V_OK);
     CHECK(transfer(pair.client, pair.server, data, sizeof data));
     free_pair(&pair);
     // A context's callback is the callback of each SSL it makes.
-    memset(&heard, 0, sizeof heard);
-    heard.answer = -1;
+    memset(&verify_log, 0, sizeof verify_log);
+    verify_log.answer = -1;
     pair.client_ctx = new_client_ctx("root.pem");
     SSL_CTX_set_verify(pair.client_ctx, SSL_VERIFY_NONE, recording_callback);
     pair.server_ctx = new_server_ctx("chain.pem", "key.pem");
     join_pair(&pair, 0);
     connect_pair(&pair);
-    CHECK(heard.calls == 1 && heard.ok == 1);
+    CHECK(verify_log.calls == 1 && verify_log.ok == 1);
     free_pair(&pair);
 }
 
-// A callback hears the verdict of a server that chapulin refused, and
+// A callback gets the verdict of a server that chapulin refused, and
 // its answer does not rescue the connection: the session is dead.
-static void test_verify_callback_hears_a_refused_server(int answer) {
+static void test_verify_callback_gets_a_refused_server(int answer) {
     test_pair pair = {0};
     start_pair_with_callback(&pair, SSL_VERIFY_PEER, answer);
     CHECK(set_host(pair.client, "wrong.example.test") == 1);
     expect_server_refused(&pair, X509_V_ERR_CERT_REJECTED);
-    CHECK(heard.calls == 1 && heard.ok == 0 && heard.error == X509_V_ERR_CERT_REJECTED);
+    CHECK(verify_log.calls == 1 && verify_log.ok == 0 &&
+          verify_log.error == X509_V_ERR_CERT_REJECTED);
     ERR_clear_error();
     int rc = SSL_write(pair.client, "x", 1);
     CHECK(rc <= 0 && SSL_get_error(pair.client, rc) == SSL_ERROR_SSL);
@@ -116,10 +117,10 @@ static void test_verify_callback_refuses(int set_error, long verdict) {
     int client_result = 0;
     int server_result = 0;
     start_pair_with_callback(&pair, SSL_VERIFY_PEER, 0);
-    heard.set_error = set_error;
+    verify_log.set_error = set_error;
     ERR_clear_error();
     CHECK(handshake_pair(&pair, &client_result, &server_result) == 0);
-    CHECK(heard.calls == 1 && heard.ok == 1);
+    CHECK(verify_log.calls == 1 && verify_log.ok == 1);
     CHECK(client_result <= 0 && SSL_get_error(pair.client, client_result) == SSL_ERROR_SSL);
     CHECK(ERR_GET_REASON(ERR_peek_error()) == SSL_R_CERTIFICATE_VERIFY_FAILED);
     CHECK(SSL_get_verify_result(pair.client) == verdict);
@@ -128,7 +129,7 @@ static void test_verify_callback_refuses(int set_error, long verdict) {
     // The client is dead: it writes nothing and reads nothing.
     int rc = SSL_write(pair.client, "x", 1);
     CHECK(rc <= 0 && SSL_get_error(pair.client, rc) == SSL_ERROR_SSL);
-    CHECK(heard.calls == 1);
+    CHECK(verify_log.calls == 1);
     ERR_clear_error();
     // The server completes with the client's Finished, then reads the alert.
     CHECK(server_result == 1 || SSL_accept(pair.server) == 1);
@@ -140,14 +141,14 @@ static void test_verify_callback_refuses(int set_error, long verdict) {
 }
 
 // A server that asks for no certificate verifies nobody, so its callback
-// hears nothing.
+// gets nothing.
 static void test_verify_callback_on_a_server(void) {
     test_pair pair = {0};
     start_pair(&pair, "chain.pem", "key.pem");
-    memset(&heard, 0, sizeof heard);
+    memset(&verify_log, 0, sizeof verify_log);
     SSL_set_verify(pair.server, SSL_VERIFY_NONE, recording_callback);
     connect_pair(&pair);
-    CHECK(heard.calls == 0);
+    CHECK(verify_log.calls == 0);
     free_pair(&pair);
 }
 
@@ -193,9 +194,9 @@ static void test_private_ca_chain(void) {
 
 static void run_verify_tests(void) {
     test_verify_none_still_verifies();
-    test_verify_callback_hears_a_verified_server();
-    test_verify_callback_hears_a_refused_server(0);
-    test_verify_callback_hears_a_refused_server(1);
+    test_verify_callback_gets_a_verified_server();
+    test_verify_callback_gets_a_refused_server(0);
+    test_verify_callback_gets_a_refused_server(1);
     test_verify_callback_refuses(X509_V_OK, X509_V_ERR_UNSPECIFIED);
     test_verify_callback_refuses(X509_V_ERR_CERT_UNTRUSTED, X509_V_ERR_CERT_UNTRUSTED);
     test_verify_callback_on_a_server();

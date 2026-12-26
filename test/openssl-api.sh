@@ -270,7 +270,7 @@ client_against_go() {
 
 # OpenSSL's s_client verifies a server demo and gets its lines back. The
 # K command sends a KeyUpdate that asks for an answer, which the layer
-# owes before its next record: the line after it comes back only if the
+# needs before its next record: the line after it comes back only if the
 # layer sent that KeyUpdate first.
 openssl_against_server() {
     local line=$1 name=$2 port=$3 out=$DIR/server-$1-$2
@@ -514,7 +514,7 @@ parts_against_openssl() {
 }
 
 # A server of the layer with SSL_VERIFY_PEER against s_client. The
-# server's lines say what it verified, what its callback heard and which
+# server's lines say what it verified, what its callback received and which
 # serial numbers it read, and s_client's say what the client read.
 client_certificates_against_server() {
     local line=$1 out=$DIR/client-auth-$1
@@ -526,7 +526,7 @@ client_certificates_against_server() {
         -key "$FIXTURES/client_plain_key.pem" > "$out.plain"
     wait "$CLIENT_AUTH_PID" || fail "API $line: the server that asks for a certificate failed"
     grep -q "^callback: ok 1 error 0 depth 0 certificate yes$" "$out.optional" ||
-        fail "API $line: the server's callback did not hear a verified client: $(cat "$out.optional")"
+        fail "API $line: the server's callback did not get a verified client: $(cat "$out.optional")"
     grep -q "^client test client: verify 0$" "$out.optional" ||
         fail "API $line: the server did not report s_client's certificate: $(cat "$out.optional")"
     grep -q "^client serial $(serial_of client_chain.pem)$" "$out.optional" ||
@@ -546,7 +546,7 @@ client_certificates_against_server() {
     grep -q "^hello nobody$" "$out.without" ||
         fail "API $line: s_client with no certificate read no greeting"
     grep -q "^callback: ok 0 error 28 depth 0 certificate no$" "$out.optional" ||
-        fail "API $line: the server's callback did not hear a refused client"
+        fail "API $line: the server's callback did not get a refused client"
     grep -q "^refused: certificate verify failed; verify 28$" "$out.optional" ||
         fail "API $line: the server took a certificate with no clientAuth purpose"
     grep -q "SSL alert number 43" "$out.plain" ||

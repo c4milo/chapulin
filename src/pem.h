@@ -42,7 +42,7 @@
 // not include x509.h and a consumer build can override the cap: the
 // derivation below is only sized for this range.
 #ifndef __cplusplus
-_Static_assert(CH_X509_MAX >= 512, "the smallest real certificate needs room");
+_Static_assert(CH_X509_MAX >= 512, "the smallest real certificate needs space");
 _Static_assert(CH_X509_MAX <= 0x3fe0, "a certificate must fit one handshake message");
 #endif
 
@@ -82,9 +82,9 @@ _Static_assert(CH_X509_MAX <= 0x3fe0, "a certificate must fit one handshake mess
 //  - a byte outside the alphabet;
 //  - pad characters that RFC 4648 section 3.5 does not admit;
 //  - an empty body, or input that ends before the END line;
-//  - a der whose room the bytes outgrow (its sticky error).
+//  - a der whose buffer the bytes outgrow (its sticky error).
 // On 0, r and der stand at positions the caller must not read past, and
-// der's room holds unspecified bytes after the length it had.
+// der's buffer holds unspecified bytes after the length it had.
 //
 // A body may carry a secret, a private key. The base64 accumulator holds
 // its bits. This call wipes the accumulator before it returns, on every

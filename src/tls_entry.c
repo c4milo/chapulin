@@ -59,8 +59,8 @@ int ch_fail_out(ch_tls *t, uint8_t description, uint8_t *out, size_t cap, size_t
     return tls_fail_out(tls_priv(t), description, out, cap, out_len);
 }
 
-size_t ch_seal_room(const ch_tls *t, size_t cap) {
-    return tls_seal_room(tls_priv_const(t), cap);
+size_t ch_seal_len_max(const ch_tls *t, size_t cap) {
+    return tls_seal_len_max(tls_priv_const(t), cap);
 }
 #endif
 

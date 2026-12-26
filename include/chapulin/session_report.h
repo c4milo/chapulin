@@ -122,7 +122,7 @@ uint8_t ch_pin_slot(const ch_tls *t);
 
 // The revocation epoch of a CA build (docs/ca.md): the stored epoch, the epoch the peer's
 // certificate carried, how the rule judged it (CH_EPOCH_ in cfg.h), and 1 when the store of a
-// raised epoch failed and the caller owes a retry. Each answers 0 outside a CA build.
+// raised epoch failed and the caller must retry. Each answers 0 outside a CA build.
 uint32_t ch_epoch(const ch_tls *t);
 uint32_t ch_epoch_seen(const ch_tls *t);
 uint8_t ch_epoch_status(const ch_tls *t);
@@ -201,7 +201,7 @@ typedef struct {
 // out, for a session that is not connected, and for one whose client presented no certificate:
 // the server asked for none, the client answered with none, or a ticket resumed the session. A
 // client's session never answers CH_OK. In a TRUST=webpki object ch_peer_certificate reads the
-// client's certificates where cfg.peer_chain gave a room.
+// client's certificates where cfg.peer_chain gave a buffer.
 // Defined in srv_client_auth.c, which does more than read one field.
 int CH_MUST_USE ch_client_auth(const ch_tls *t, ch_client_auth_info *out);
 #endif

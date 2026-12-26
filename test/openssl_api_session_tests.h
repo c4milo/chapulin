@@ -15,26 +15,26 @@
 #include "openssl_api_session_support.h"
 #include "openssl_api_test.h"
 
-// The callback hears each ticket inside the client's read, with the
+// The callback gets each ticket inside the client's read, with the
 // session SSL_get_session then gives. One that returns 0 gives its
 // reference back, and one that returns 1 keeps the session.
 static void test_new_session_callback(int keep) {
     test_pair pair = {0};
     forget_sessions();
-    session_heard.keep = keep;
+    session_log.keep = keep;
     start_session_pair(&pair);
-    CHECK(session_heard.calls == 0 && SSL_get_session(pair.client) == NULL);
+    CHECK(session_log.calls == 0 && SSL_get_session(pair.client) == NULL);
     read_tickets(&pair);
-    CHECK(session_heard.calls >= 1 && session_heard.server_calls == 0 &&
-          session_heard.last_ssl == pair.client);
-    CHECK(SSL_get_session(pair.client) == session_heard.last);
-    CHECK(session_heard.kept_count == (keep ? session_heard.calls : 0));
+    CHECK(session_log.calls >= 1 && session_log.server_calls == 0 &&
+          session_log.last_ssl == pair.client);
+    CHECK(SSL_get_session(pair.client) == session_log.last);
+    CHECK(session_log.kept_count == (keep ? session_log.calls : 0));
     SSL_SESSION *own = SSL_get1_session(pair.client);
-    CHECK(own == session_heard.last);
+    CHECK(own == session_log.last);
     SSL_SESSION_free(own);
     free_pair(&pair);
     // A kept session outlives its connection.
-    CHECK(!keep || SSL_SESSION_get_timeout(session_heard.kept[0]) > 0);
+    CHECK(!keep || SSL_SESSION_get_timeout(session_log.kept[0]) > 0);
     forget_sessions();
 }
 
@@ -46,15 +46,15 @@ static void test_new_session_callback_not_called(void) {
     pair.client_ctx = new_client_ctx("root.pem");
     CHECK(SSL_CTX_up_ref(session_server_ctx) == 1);
     pair.server_ctx = session_server_ctx;
-    SSL_CTX_sess_set_new_cb(pair.client_ctx, hear_session);
+    SSL_CTX_sess_set_new_cb(pair.client_ctx, log_session);
     join_pair(&pair, 0);
     connect_pair(&pair);
     read_tickets(&pair);
-    CHECK(session_heard.calls == 0 && SSL_get_session(pair.client) == NULL);
+    CHECK(session_log.calls == 0 && SSL_get_session(pair.client) == NULL);
     free_pair(&pair);
 }
 
-// A session written as bytes reads back, in a room the call allocates
+// A session written as bytes reads back, in a buffer the call allocates
 // too, and resumes a connection, which reports the first one's
 // certificate.
 static void test_session_export(void) {
@@ -187,7 +187,7 @@ static void test_session_timeout(void) {
 
 static void run_session_tests(void) {
     session_server_ctx = new_server_ctx("chain.pem", "key.pem");
-    SSL_CTX_sess_set_new_cb(session_server_ctx, hear_session);
+    SSL_CTX_sess_set_new_cb(session_server_ctx, log_session);
     test_new_session_callback(0);
     test_new_session_callback(1);
     test_new_session_callback_not_called();

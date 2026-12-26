@@ -6,10 +6,10 @@
 // - CH_OK seals one KeyUpdate that asks for no answer (RFC 9846 §4.7.3)
 //   into out under the old write key, writes CH_KEY_UPDATE_RECORD_LEN to
 //   *out_len, and then moves the write key: one rec_dir_update over
-//   wr_secret and wr, one more KeyUpdate sent and no answer owed;
+//   wr_secret and wr, one more KeyUpdate sent and no answer pending;
 // - CH_ECAP, when rec_seal refuses the record, writes 0 to *out_len
 //   whatever rec_seal wrote there, and leaves the write key, the count of
-//   KeyUpdates sent and the owed answer as they were.
+//   KeyUpdates sent and the pending answer as they were.
 //
 // What is real and what is a stub. handshake_post.c is real. rec_seal and
 // rec_dir_update are stubs of record.h's contract. The rec_seal stub
@@ -70,12 +70,12 @@ void rec_dir_update(uint8_t *secret, rec_dir *d) {
 int main(void) {
     t.send_epochs = (uint64_t)nondet_i64();
     __CPROVER_assume(t.send_epochs < HSPOST_SEND_EPOCHS_MAX);
-    t.key_update_owed = nondet_u8() & 1;
+    t.key_update_pending = nondet_u8() & 1;
     t.wr.seq = (uint64_t)nondet_i64();
     out_cap = nondet_size_t();
     __CPROVER_assume(out_cap <= sizeof out_buf);
     uint64_t epochs = t.send_epochs;
-    uint8_t owed = t.key_update_owed;
+    uint8_t pending = t.key_update_pending;
     uint64_t seq = t.wr.seq;
     size_t out_len = nondet_size_t();
 
@@ -86,13 +86,13 @@ int main(void) {
     if (rc == CH_OK) {
         __CPROVER_assert(out_len == CH_KEY_UPDATE_RECORD_LEN && out_cap >= out_len,
                          "CH_OK: one KeyUpdate record inside out");
-        __CPROVER_assert(updates == 1 && t.send_epochs == epochs + 1 && t.key_update_owed == 0,
-                         "CH_OK: the next write key, one more KeyUpdate sent, no answer owed");
+        __CPROVER_assert(updates == 1 && t.send_epochs == epochs + 1 && t.key_update_pending == 0,
+                         "CH_OK: the next write key, one more KeyUpdate sent, no answer pending");
     } else {
         __CPROVER_assert(out_len == 0, "CH_ECAP: *out_len is 0");
-        __CPROVER_assert(updates == 0 && t.send_epochs == epochs && t.key_update_owed == owed &&
-                             t.wr.seq == seq,
-                         "CH_ECAP: the write key, the KeyUpdates sent and the owed answer stay");
+        __CPROVER_assert(updates == 0 && t.send_epochs == epochs &&
+                             t.key_update_pending == pending && t.wr.seq == seq,
+                         "CH_ECAP: the write key, the KeyUpdates sent and the pending answer stay");
     }
     return 0;
 }

@@ -15,7 +15,7 @@
 //
 // Each limit has an exact pair: the last value it admits and the first
 // it refuses. The limits are these:
-//  - the caller's DER room and entries for a chain and a bundle;
+//  - the caller's DER buffer and entries for a chain and a bundle;
 //  - a chain's 255 certificates;
 //  - the key file's text, and the scalar at 1 to n - 1. The chain cases are in
 // test/pem_files_chain_tests.h, the bundle cases in
@@ -103,23 +103,23 @@ static int same(const uint8_t *a, size_t a_len, const uint8_t *b, size_t b_len) 
     return a_len == b_len && memcmp(a, b, a_len) == 0;
 }
 
-// The rooms this test places. The calls take any size; these are the
-// sizes the cases need. A chain's default rooms are the sizes the Interop
+// The buffers this test places. The calls take any size; these are the
+// sizes the cases need. A chain's default buffers are the sizes the Interop
 // Runner's chain of nine fits, 12,288 bytes and twelve entries. The large
-// rooms hold 300 entries, past a system bundle's 150 roots and past the
+// buffers hold 300 entries, past a system bundle's 150 roots and past the
 // 255 certificates a chain holds.
 #define TEST_CHAIN_DER 12288
 #define TEST_CHAIN_ENTRIES 12
-#define TEST_ROOM (256 * 1024)
+#define TEST_CAP (256 * 1024)
 #define TEST_ENTRIES 300
-static uint8_t chain_der[TEST_ROOM];
+static uint8_t chain_der[TEST_CAP];
 static ch_cert chain[TEST_ENTRIES];
-static uint8_t bundle_der[TEST_ROOM];
+static uint8_t bundle_der[TEST_CAP];
 static ch_trust_anchor anchors[TEST_ENTRIES];
-// Room for the largest file a case builds: a bundle of TEST_ENTRIES roots.
+// Space for the largest file a case builds: a bundle of TEST_ENTRIES roots.
 static uint8_t file[1024 * 1024];
 
-// A chain call with a DER room of der_len bytes and chain_max entries.
+// A chain call with a DER buffer of der_len bytes and chain_max entries.
 static int chain_in(const uint8_t *pem, size_t n, size_t der_len, size_t chain_max,
                     uint8_t *count) {
     *count = 0x5a;
@@ -130,7 +130,7 @@ static int chain_of(const uint8_t *pem, size_t n, uint8_t *count) {
     return chain_in(pem, n, TEST_CHAIN_DER, TEST_CHAIN_ENTRIES, count);
 }
 
-// A bundle call with a DER room of der_len bytes and anchor_max entries.
+// A bundle call with a DER buffer of der_len bytes and anchor_max entries.
 static int anchors_in(const uint8_t *pem, size_t n, size_t der_len, size_t anchor_max,
                       size_t *count) {
     *count = 0x5a;
@@ -267,12 +267,12 @@ int main(void) {
 #endif
     test_key_cpu();
     test_chain_counts();
-    test_chain_room();
+    test_chain_capacity();
     test_chain_framing();
     test_chain_long_text();
     test_chain_grammar();
     test_bundle_counts();
-    test_bundle_room();
+    test_bundle_capacity();
     test_bundle_grammar();
     test_bundle_first_lines();
     test_certificate_framing();

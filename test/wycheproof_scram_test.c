@@ -21,13 +21,13 @@ noreturn void ch_assert_fail(const char *cond, const char *file, int line) {
 #define COUNT(a) (sizeof(a) / sizeof(a)[0])
 
 // The longest key a PBKDF2 case derives here.
-#define KEY_ROOM 128
+#define KEY_CAP 128
 
 // Runs each case under cpu. Returns the count of the cases that fail.
 static size_t run(uint32_t cpu) {
     size_t failures = 0;
     for (size_t i = 0; i < COUNT(wp_pbkdf2); i++) {
-        uint8_t key[KEY_ROOM];
+        uint8_t key[KEY_CAP];
         if (wp_pbkdf2[i].key_len > sizeof key) {
             printf("FAIL Wycheproof PBKDF2 tcId %d: a key of %zu bytes\n", wp_pbkdf2[i].tc_id,
                    wp_pbkdf2[i].key_len);

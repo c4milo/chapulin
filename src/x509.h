@@ -22,7 +22,7 @@
 // receive buffer must hold the whole Certificate flight, up to two
 // certificates plus framing.
 #ifndef __cplusplus
-_Static_assert(CH_X509_MAX >= 512, "the smallest real leaf needs room");
+_Static_assert(CH_X509_MAX >= 512, "the smallest real leaf needs space");
 _Static_assert(CH_X509_MAX <= 0x3fe0, "a Certificate message must fit one handshake message");
 #endif
 

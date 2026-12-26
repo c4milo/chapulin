@@ -146,7 +146,7 @@ int rec_seal(rec_dir *d, uint8_t type, const uint8_t *pt, size_t n, uint8_t *dst
 // reads the session and writes none of what tcp_read.c reads.
 static int handle_effects(ch_tls_priv *s, uint8_t *alert) {
     s->key_update_run = nondet_u8();
-    s->key_update_owed = nondet_u8();
+    s->key_update_pending = nondet_u8();
     s->rd.seq = (uint64_t)nondet_i64();
     int rc = nondet_int();
     __CPROVER_assume(rc == CH_OK || rc == CH_EPROTO || rc == CH_KEY_UPDATE_LIMIT);

@@ -266,11 +266,11 @@ static int webpki_server_key(handshake_state *h, const uint8_t *list, size_t lis
 }
 
 // Copies the certificates of the path webpki_server_key verified to the
-// caller's room, where it gave one (webpki_cfg.h, peer_chain). A raw
+// caller's buffer, where it gave one (webpki_cfg.h, peer_chain). A raw
 // public key is no certificate, so none is copied for it, and
-// ch_peer_certificate answers for an X.509 path alone. A room the path
+// ch_peer_certificate answers for an X.509 path alone. A buffer the path
 // does not fit is this side's failure, which webpki_cfg.h's rule for the
-// room rules out.
+// buffer rules out.
 static int keep_server_path(handshake_state *h, const uint8_t *list, size_t list_len) {
     const ch_cfg *cfg = &h->t->cfg;
     if (cfg->peer_chain == NULL || h->t->server_cert_type != CH_CERT_TYPE_X509) {

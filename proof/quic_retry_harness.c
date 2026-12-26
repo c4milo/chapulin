@@ -38,7 +38,7 @@
 // The length bound is this harness's, not the module's. quic_retry.h
 // states no bound on n, and every byte of the pseudo-packet is read
 // inside gcm_seal, which is stubbed here and proven at its own bound.
-// 64 covers Appendix A.4's 29-byte pseudo-packet with room either side.
+// 64 covers Appendix A.4's 29-byte pseudo-packet with space either side.
 #include "harness.h"
 
 #include "aes_public_key.h"

@@ -384,7 +384,7 @@ int srv_ext_over_max(const uint8_t *exts, size_t n);
 int srv_ext_duplicate(const uint8_t *exts, size_t n);
 
 // Parses one ClientHello body (handshake header stripped) into ch, and
-// writes the alert a refusal owes into *alert.
+// writes the alert a refusal requires into *alert.
 //
 // The checks it makes, each with the obligation behind it, in the order
 // the message presents them. legacy_version is read and not judged:

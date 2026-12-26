@@ -94,7 +94,7 @@ static inline int32_t mld_mul_reduced(int32_t a, int32_t b) {
 }
 
 // The bound on b of the functions below with bounds, in absolute value: 2^27 - 1. mld_poly_ntt
-// writes under 6291200 + 8q, and the bound leaves room above that, so that
+// writes under 6291200 + 8q, and the bound leaves space above that, so that
 // proof/mldsa_stubs.h's power-of-two contracts prove the transform meets it. Those functions
 // take a transform's output for b, and an entry of A, or another value under q, for a
 // (docs/decisions.md 154 as amended).

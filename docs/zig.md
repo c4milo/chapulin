@@ -193,7 +193,7 @@ for a `@compileError` declaration too.
 | `hash.Sha256`, `hash.Sha384`, `hash.Sha512`, `hash.Sha512_256`, `hash.sha256`, `hash.sha384`, `hash.sha512`, `hash.sha512_256`, `hash.sha3_256`, `hash.sha3_512`, `hash.Shake128`, `hash.Shake256`, `hash.shake128`, `hash.shake256`, `hash.Algorithm`, `hash.hmac`, `hash.hkdf_extract`, `hash.hkdf_expand` | `hash.h`'s 28 calls (HASH=on) |
 | `xchacha20.seal`, `xchacha20.open`, `xchacha20.SealOptions`, `xchacha20.OpenOptions`, `xchacha20.key_len`, `xchacha20.nonce_len`, `xchacha20.tag_len` | `xchacha20.h`'s two calls with a 24-byte nonce and their three lengths (XCHACHA20=on) |
 | `chacha20_poly1305.seal`, `chacha20_poly1305.open`, `chacha20_poly1305.SealOptions`, `chacha20_poly1305.OpenOptions`, `chacha20_poly1305.key_len`, `chacha20_poly1305.nonce_len`, `chacha20_poly1305.tag_len` | `xchacha20.h`'s two calls with a 12-byte nonce and their three lengths (XCHACHA20=on) |
-| `certificate_request.generate_key`, `certificate_request.key_to_pem`, `certificate_request.write`, `certificate_request.WriteOptions`, `certificate_request.room`, `certificate_request.key_random_len`, `certificate_request.key_pem_len`, `certificate_request.noise_len`, `certificate_request.names_max`, `certificate_request.name_len_max`, `certificate_request.sign_certificate`, `certificate_request.CertificateOrder`, `certificate_request.certificate_len_max`, `certificate_request.serial_len`, `certificate_request.authority_len_max` | `certificate_request.h`'s four calls and its lengths (CERTIFICATE_REQUEST=on) |
+| `certificate_request.generate_key`, `certificate_request.key_to_pem`, `certificate_request.write`, `certificate_request.WriteOptions`, `certificate_request.request_len_max`, `certificate_request.key_random_len`, `certificate_request.key_pem_len`, `certificate_request.noise_len`, `certificate_request.names_max`, `certificate_request.name_len_max`, `certificate_request.sign_certificate`, `certificate_request.CertificateOrder`, `certificate_request.certificate_len_max`, `certificate_request.serial_len`, `certificate_request.authority_len_max` | `certificate_request.h`'s four calls and its lengths (CERTIFICATE_REQUEST=on) |
 | `x509.Fields`, `x509.PublicKey`, `x509.Name`, `x509.Attributes`, `x509.Attribute`, `x509.Extensions`, `x509.Extension`, `x509.GeneralNames`, `x509.GeneralName`, `x509.GeneralNameTag`, `x509.Objects`, `x509.BasicConstraints`, `x509.KeyUsage`, `x509.SubjectKeyIdentifier`, `x509.AuthorityKeyIdentifier`, `x509.Integer`, `x509.Characters`, `x509.Time`, `x509.Arcs` | `x509_fields.h`'s nineteen calls (X509_FIELDS=on) |
 | `Error.Discard`, `Error.AeadLimit` | `CH_QUIC_DISCARD` (a QUIC object) |
 | `Error.KeyUpdateLimit` | `CH_KEY_UPDATE_LIMIT` (a TCP object) |
@@ -221,7 +221,7 @@ types (docs/decisions.md 168):
   first;
 - `Trust.web_pki.anchors` is `*const Anchors`, which the session borrows,
   so many sessions share one list (docs/decisions.md 324). `Anchors.init`
-  writes the C entries of a `[]const TrustAnchor` into a room of
+  writes the C entries of a `[]const TrustAnchor` into a buffer of
   `Anchors.Entry` that the program owns. Each `TrustAnchor` is `.{ .name,
   .spki, .certificate, .rfc5280 }`: a root's subject Name and
   SubjectPublicKeyInfo, each the whole DER TLV, its whole DER certificate
@@ -240,10 +240,10 @@ length:
 - `crls_max`, 16 by default, the CRLs a server takes for its clients'
   chains;
 - `client_auth`, `false` by default: whether a server session holds
-  `srv.client_leaf`, the room of its client's leaf, 2,616 bytes in a host
+  `srv.client_leaf`, the buffer of its client's leaf, 2,616 bytes in a host
   object. A session type without it answers `error.Invalid` at `init` for
   options that name `client_ca_key` or `client_pins`. The anchors of the
-  host arm need no room (docs/decisions.md 324).
+  host arm need no buffer (docs/decisions.md 324).
 
 Pass `.{}` for the defaults. The session holds storage for
 that many entries and builds the C lists there in `init`, which answers
@@ -294,7 +294,7 @@ The client's trust, whose variants are the object's trust mode's:
 | `random`, null by default, `RAND=session` alone | `rand_bytes` and `rand_io`, through the session's own copy |
 | `cpu`, null by default, a host object alone | `cpu`: `CH_CPU_PROBED`, and the bit of each field of the `Cpu` value that is true, or 0 for null, which `init` refuses. `constant_time_multiply` is the caller's statement about the widening multiply on its CPU and in its thread's mode, and runs the native multiply, and X25519 on the 51-bit-word field |
 | `ecdsa_p256`, `rsa_pss`, `mldsa87`, null by default: the first two under TRUST=webpki, and in a raw or ca client the one of its `TRUST` value's algorithm, `void` for the others | `client_ecdsa_p256`, `client_rsa_pss`, `client_mldsa87`: this client's own identities, each an `EcdsaP256Identity`, an `RsaPssIdentity` or an `MlDsa87Identity` as a server's is (docs/decisions.md 257). With any of them, a session's `init` sets `on_record_out` or `on_crypto_out` to the API's sink |
-| `peer_chain`, empty by default, TRUST=webpki alone | `peer_chain`, `peer_chain_cap`: the room for the certificates of the path the session verified, empty for none (docs/decisions.md 259) |
+| `peer_chain`, empty by default, TRUST=webpki alone | `peer_chain`, `peer_chain_cap`: the buffer for the certificates of the path the session verified, empty for none (docs/decisions.md 259) |
 | `context`, null by default | none in `ch_cfg`: a session's `init` stores it in the session's `hook`, which `cfg.io` points at, and `hook_context` returns it in `ch_keylog` |
 
 A session's `init` takes the options by `*const` pointer, builds that
@@ -396,7 +396,7 @@ over.
 | `client_auth`, `.none` by default | `srv.client_auth`, a `ClientAuth`: whether the server asks its client for a certificate, and whether it requires one (docs/decisions.md 257) |
 | `client_ca_key`, null by default | `srv.client_ca_key`, `srv.client_ca_key_len`, and outside PROFILE=cnsa2 `srv.client_ca_algorithm`: the key of the clients' CA, a `ClientCaKey`, whose arm names the algorithm |
 | `client_pins`, empty by default | `srv.client_pins`, `srv.client_pin_count`: the pins of client keys, each a `ClientPin` |
-| none: the session's `Limits.client_auth` | `srv.client_leaf`: the session's own room, set where the options name a CA key or pins |
+| none: the session's `Limits.client_auth` | `srv.client_leaf`: the session's own buffer, set where the options name a CA key or pins |
 | `client_anchors`, null by default, TRUST=webpki alone | `srv.client_anchors`, `srv.client_anchor_count`: the roots that a client's chain must reach, an `*const Anchors` the session borrows, each entry's `rfc5280` false (docs/decisions.md 296 and 324) |
 | `client_crls`, empty by default, TRUST=webpki alone | `srv.client_crls`, `srv.client_crl_count`: the DER of each CRL, which `Crls.from_pem` gives (docs/decisions.md 262) |
 | `client_crl_scope`, `.none` by default, TRUST=webpki alone | `srv.client_crl_scope`, a `CrlScope`: the certificates of a client's chain that the CRLs judge |
@@ -423,7 +423,7 @@ private exponent (`rsa_sign.h`), and a session that states its multiply
 signs with them. A device object holds no PEM call, so there `RsaKey.init`
 writes the key from the modulus and the private exponent, each
 big-endian, and answers `error.Invalid` for a modulus longer than the
-key's room or an exponent longer than the modulus, with every byte of
+key's buffer or an exponent longer than the modulus, with every byte of
 the key zero. A session's `init`
 answers `error.Invalid` for a chain longer than its `Limits.chain_max`.
 `check()`, which takes the options by `*const` pointer, holds its chains at 255, the most `chain_count`'s `u8` holds,
@@ -451,22 +451,22 @@ refuses.
 | `EcdsaP256Key` | `ch_p256_key_from_pem` | `private_key` and `public_key`, what `EcdsaP256Identity` points at; `init_from_pem` takes the `cpu` value and the leaf the key must match, or `null` for a key that has no certificate yet |
 | `RsaKey` | `ch_rsa_key_from_pem` | the key, which `RsaPssIdentity.private_key` points at, as bytes the API promises nothing about; `public_key()` is its modulus, which `RsaPssIdentity.public_key` takes; `init_from_pem` takes the `cpu` value and the leaf the key must match; `wipe` zeroes the key |
 | `MlDsa87Key` | `ch_mldsa_key_from_pem` | `private_key` and `public_key`, what `MlDsa87Identity` points at; `init_from_pem` takes the `cpu` value and the leaf the key must match |
-| `Anchors` | `ch_anchors_from_pem` | `entries`, the C entries the call wrote into the program's room, which `Trust.web_pki.anchors` and `ServerOptions.client_anchors` borrow |
+| `Anchors` | `ch_anchors_from_pem` | `entries`, the C entries the call wrote into the program's buffer, which `Trust.web_pki.anchors` and `ServerOptions.client_anchors` borrow |
 | `Crls` | `ch_crls_from_pem` | `crls`, the DER slices of the X509 CRL blocks the call filled, which `ServerOptions.client_crls` takes |
 
-`Chain.from_pem` and `Anchors.from_pem` take two rooms that the program
-places and sizes: a DER room, and a slice of `[]const u8` or of
+`Chain.from_pem` and `Anchors.from_pem` take two buffers that the program
+places and sizes: a DER buffer, and a slice of `[]const u8` or of
 `Anchors.Entry` with one entry for each block. The call fills them, and
-refuses a file that does not fit them. A DER room of `pem.len / 4 * 3`
+refuses a file that does not fit them. A DER buffer of `pem.len / 4 * 3`
 bytes holds the DER of any file. A chain holds 255 certificates at most.
-`Anchors.from_pem` has the C call write straight into the program's room,
+`Anchors.from_pem` has the C call write straight into the program's buffer,
 so no `Limits` bounds a bundle. `Crls.from_pem` takes the session type's
 `Limits` first and refuses a file of more than `crls_max` CRLs. `Chain`,
 `EcdsaP256Key` and `RsaKey` exist in a TRUST=webpki client object too,
 for the client's own identity. `Chain.from_pem` and `Crls.from_pem` have
 the C call write its entries into an array on their own stack, because
 the API allocates nothing.
-The value's slices point into the DER room, so both rooms stay where
+The value's slices point into the DER buffer, so both buffers stay where
 `from_pem` filled them for as long as a session uses them.
 
 `EcdsaP256Key.init_from_pem` takes `cpu` first, the `?Cpu` that `ServerOptions.cpu`
@@ -689,7 +689,7 @@ of a call may overlap an input of it.
   `EcdsaP256Key.init_from_pem` reads it back, with a `null` leaf until the
   certificate exists.
 - `write(cpu, der, &.{ .private_key, .noise, .names })` writes the request
-  and returns the part of `der` it filled. `room` gives a length that
+  and returns the part of `der` it filled. `request_len_max` gives a length that
   always fits. `noise` is `noise_len` random bytes for this call alone. It
   is `error.Invalid` for a name that is not a DNS name of two labels or
   more, or a wildcard of one.
@@ -741,18 +741,18 @@ lies in the bytes the caller passed.
   `hour`, `minute` and `second` of a date, and `error.Proto` for a
   content that RFC 5280 section 4.1.2.5 does not allow (decisions.md
   279).
-- `Arcs.read(oid, &room)` gives the arcs of an identifier as a slice of
-  `room`, which holds `oid.len + 1` arcs or more, and `error.Cap` for a
-  shorter room or a subidentifier past 64 bits (decisions.md 281).
+- `Arcs.read(oid, &buffer)` gives the arcs of an identifier as a slice of
+  `buffer`, which holds `oid.len + 1` arcs or more, and `error.Cap` for a
+  shorter buffer or a subidentifier past 64 bits (decisions.md 281).
 - `fields.extensions.next()` gives one `Extension`: `id`, `critical` and
   `value`.
 - `GeneralNames.open(extension.value)` opens the value of a
   subjectAltName. Its `next()` gives one `GeneralName`: a `tag`, such as
   `.dns` or `.ip`, and a `value`.
-- `Integer.read(fields.serial, &room)` gives an INTEGER as `negative`
-  and `abs`, the bytes of its absolute value in the caller's room, which
+- `Integer.read(fields.serial, &buffer)` gives an INTEGER as `negative`
+  and `abs`, the bytes of its absolute value in the caller's buffer, which
   holds as many bytes as the content. It answers `error.Cap` for a
-  shorter room.
+  shorter buffer.
 - `Characters.init(attribute.value_tag, attribute.value)` reads a
   string. Its `next()` gives the code point of one character, and
   `error.Proto` for a tag of no string type and for bytes that are no
@@ -901,7 +901,7 @@ handshake a deadline of its own. colibri sizes each buffer at 20,480 bytes.
 | `read(input, reply)` | `ch_read_in_place` | Invalid, Proto, Auth, Cap, KeyUpdateLimit |
 | `seal(buf, pt_len, side_buf)` | `ch_seal_in_place`; returns `Sealed{ records, side }`, slices of `buf` and `side_buf` | Invalid, Proto, Cap |
 | `writable_len(cap)` | `ch_writable_len` | none |
-| `seal_room(cap)` | `ch_seal_room`: the most `pt_len` whose records and KeyUpdate fit `cap` together | none |
+| `seal_len_max(cap)` | `ch_seal_len_max`: the most `pt_len` whose records and KeyUpdate fit `cap` together | none |
 | `side_len()` | the bytes the last `seal` wrote into `side_buf`, which a seal that failed the session also sets | none |
 | `end(output)` | `ch_close_out`; returns the alert's length | Invalid, Proto, Cap |
 | `fail(description, output)` | `ch_fail_out`; returns the alert's length | Invalid, Proto, Cap |
@@ -926,7 +926,7 @@ probes its own passes the order it chose.
 
 A record session's `key_update` is reserved: no C call starts a
 tcp-nonblocking KeyUpdate, so it is a `@compileError` that says so. `seal`
-writes one into `side_buf`, as the answer a peer's request owes or when an
+writes one into `side_buf`, as the answer a peer's request requires or when an
 AES-GCM write key cannot seal every record of a write, so no such call is
 planned (docs/decisions.md 78, 138 and 248).
 
@@ -1038,7 +1038,7 @@ seal. At `TX_RECORD=16384` a record carries 16,384 bytes; the API adds
 nothing for it.
 
 `side_buf` takes one KeyUpdate record of `key_update_record_len` bytes,
-which goes out before the records: when a peer's request is owed an
+which goes out before the records: when a peer's request awaits an
 answer, and, under `SUITE=aesgcm`, when an AES-GCM write key cannot seal
 every record of the seal before its ceiling. Then every record goes out
 under the next key. `Sealed.side` is that record, empty when there is
@@ -1047,7 +1047,7 @@ because it goes into `side_buf`. A `side_buf` shorter than
 `key_update_record_len` is `error.Invalid` before anything is sealed.
 
 A caller that sends `Sealed.side` and `Sealed.records` from one buffer
-asks `seal_room(cap)` in place of `writable_len(cap)`, after its reads
+asks `seal_len_max(cap)` in place of `writable_len(cap)`, after its reads
 and before the seal. It answers the most `pt_len` whose records and the
 KeyUpdate record that seal writes fit `cap` together, and is
 `writable_len(cap)` when that seal writes no KeyUpdate (docs/decisions.md
@@ -1280,7 +1280,7 @@ each through the module alone (INV-36):
   `RAND=session`, a client refused at init without a
   `random`, and one whose ClientHello random is the second fill of the
   `std.Random` it was given. For each PEM value the object has, a
-  refused file is `error.Invalid`. A DER room one byte short and a slice
+  refused file is `error.Invalid`. A DER buffer one byte short and a slice
   of no entry are refused too. A refused key is zero, and `wipe()` zeroes
   the scalar.
 - `loop.zig`, for each ROLE=both object: a client and a server of that
@@ -1332,7 +1332,7 @@ each through the module alone (INV-36):
     in turn (`loop_key_limit.zig`). No call sets a sequence number, so the
     test writes the writer's write sequence number and the reader's read
     sequence number, two records below the ceiling, into `record.t`.
-    `writable_len` counts no KeyUpdate record, and `seal_room` counts the
+    `writable_len` counts no KeyUpdate record, and `seal_len_max` counts the
     one a write of two records needs. A seal of the key's last
     data record writes no KeyUpdate. The next seal, of two records, is
     refused whole one byte short, and then writes one 27-byte KeyUpdate
@@ -1345,8 +1345,8 @@ each through the module alone (INV-36):
     `error.KeyUpdateLimit`, and `alert_sent` names unexpected_message
     (`loop_key_update_run.zig`). The server reads each KeyUpdate in a call
     of its own. No call sends a KeyUpdate alone, so the test sets the
-    client's `key_update_owed` before each write of one byte. Before each
-    write, `seal_room` keeps the room of that KeyUpdate record in one
+    client's `key_update_pending` before each write of one byte. Before each
+    write, `seal_len_max` keeps space for that KeyUpdate record in one
     buffer. The test hands
     the server the KeyUpdate record and drops the data record, which
     would end the run. Then it moves the server's read sequence number
@@ -1402,5 +1402,5 @@ Thirty mutants in `test/violations/` break the API, the module, the
 public headers or the reverse check in `matches.zig`, and the script
 catches each. INV-36 names them. The script also catches
 `inv38-zig-writable-len-in-place-counts-key-update`, which makes
-`ch_writable_len` keep room for a KeyUpdate record that `seal` writes into
+`ch_writable_len` keep space for a KeyUpdate record that `seal` writes into
 `side_buf` (INV-38): the loops' `writable_len` rows fail.

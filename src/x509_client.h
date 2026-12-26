@@ -55,9 +55,10 @@
 #else
 #define X509_CLIENT_KEY_MAX 384
 #endif
-_Static_assert(X509_CLIENT_KEY_MAX == CH_CLIENT_KEY_MAX, "the caller's room holds the longest key");
+_Static_assert(X509_CLIENT_KEY_MAX == CH_CLIENT_KEY_MAX,
+               "the caller's buffer holds the longest key");
 
-// The leaf of a client's chain, in the room the caller gives
+// The leaf of a client's chain, in the buffer the caller gives
 // (srv_cfg_types.h's ch_client_leaf). key and key_len are the leaf's key
 // as x509.h's x509_leaf_info holds one, and algorithm is the
 // X509_CLIENT_ value the chain verified under. ca_slot, epoch and

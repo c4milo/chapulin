@@ -100,19 +100,19 @@ int x509_rsa_number_read(const X509 *x, int exponent, uint8_t **value, size_t *v
     }
     const ch_x509_range *number = exponent != 0 ? &public_exponent : &modulus;
     uint8_t negative = 0;
-    uint8_t *room = OPENSSL_malloc(number->len);
-    if (room == NULL) {
+    uint8_t *buffer = OPENSSL_malloc(number->len);
+    if (buffer == NULL) {
         ERRQ_PUT(ERR_LIB_X509, ERR_R_MALLOC_FAILURE, NULL);
         return 0;
     }
     // The key check took each number as an INTEGER above 0, which this
     // call takes.
-    if (ch_x509_integer_read(number, room, number->len, value_len, &negative) != CH_OK) {
+    if (ch_x509_integer_read(number, buffer, number->len, value_len, &negative) != CH_OK) {
         ERRQ_PUT(ERR_LIB_X509, ERR_R_UNSUPPORTED, "chapulin's readers take no RSA key here");
-        OPENSSL_free(room);
+        OPENSSL_free(buffer);
         return 0;
     }
-    *value = room;
+    *value = buffer;
     return 1;
 }
 

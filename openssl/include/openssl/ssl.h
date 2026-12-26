@@ -363,7 +363,7 @@ int SSL_SESSION_is_resumable(const SSL_SESSION *s);
 //  - i2d_SSL_SESSION returns the length of in's bytes, or 0 for a NULL
 //    session, with an error queued where it fails. Where pp is not NULL
 //    it writes them at *pp and moves *pp past them. Where *pp is NULL it
-//    writes them into a room it allocates, which *pp then names and the
+//    writes them into a buffer it allocates, which *pp then names and the
 //    program frees with OPENSSL_free.
 //  - d2i_SSL_SESSION reads one session from the length bytes at *pp,
 //    moves *pp past it and returns it with one reference. It reads no

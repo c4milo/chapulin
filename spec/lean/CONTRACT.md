@@ -161,19 +161,19 @@ Spec.TlsWrite.recordsFill : (cap limit : Nat) → RecordsFill
                         -- (below), with one `let` per C local: whole,
                         -- in_whole, overhead and with_one_more, then the
                         -- count and the plaintext it returns.
-Spec.TlsWrite.fillAcrossKeyUpdate : (cap limit room : Nat) → FillAcross
+Spec.TlsWrite.fillAcrossKeyUpdate : (cap limit before : Nat) → FillAcross
                         -- fill_across_key_update: left, rest, the count and
                         -- plaintext records_fill returns for rest, cut to
                         -- REC_AES_GCM_RECORDS_MAX - 1 records, and
-                        -- room * limit + after.
-Spec.TlsWrite.writableLen : (cap limit room : Nat) → Nat
+                        -- before * limit + after.
+Spec.TlsWrite.writableLen : (cap limit before : Nat) → Nat
                         -- ch_writable_len at the limit record_plaintext_max
-                        -- answers and the room records_before_key_update
+                        -- answers and the count records_before_key_update
                         -- answers: 0 at a limit of 0, else records_fill's
                         -- answer, or fill_across_key_update's when the count
-                        -- passes room. SIZE_MAX stands for the room of a build
+                        -- passes before. SIZE_MAX stands for the count of a build
                         -- with no AES-GCM suite. Line op:
-                        -- `writable_len <cap> <limit> <room>` → `<plaintext>`,
+                        -- `writable_len <cap> <limit> <before>` → `<plaintext>`,
                         -- every number in decimal.
 Spec.TlsWrite.writableLenInPlace : (cap limit perKey : Nat) → Nat
                         -- ch_writable_len in a TRANSPORT=tcp-nonblocking
@@ -181,11 +181,11 @@ Spec.TlsWrite.writableLenInPlace : (cap limit perKey : Nat) → Nat
                         -- records, with no KeyUpdate record (docs/decisions.md
                         -- 248). Line op: `writable_len_in_place <cap> <limit>
                         -- <perKey>` → `<plaintext>`.
-Spec.TlsWrite.sealRoomInPlace : (cap limit perKey before : Nat) → Nat
-                        -- ch_seal_room: the larger of writableLenInPlace at
+Spec.TlsWrite.sealLenMaxInPlace : (cap limit perKey before : Nat) → Nat
+                        -- ch_seal_len_max: the larger of writableLenInPlace at
                         -- cap cut at before records, and at cap less the
                         -- KeyUpdate record cut at perKey (docs/decisions.md
-                        -- 253). Line op: `seal_room_in_place <cap> <limit>
+                        -- 253). Line op: `seal_len_max_in_place <cap> <limit>
                         -- <perKey> <before>` → `<plaintext>`.
 Spec.TlsWrite.recordCount : (n limit : Nat) → Nat
                         -- the records ch_seal_in_place cuts n bytes into, as
@@ -451,23 +451,23 @@ Spec.PemBlocks.decodeOne? : (label : List UInt8) → (textMax derMax : Nat) →
                         -- it decode? on the CERTIFICATE label. Line op:
                         -- `pemone <label> <textMax> <derMax> <hex>` → `ok
                         -- <der>` / `ERR pemone reject`.
-Spec.PemBlocks.readCertificates? : (roomMax : Nat) → ByteArray →
+Spec.PemBlocks.readCertificates? : (derCap : Nat) → ByteArray →
                         Option (List ByteArray)
                         -- `pem_blocks_next` called until the text ends: one
-                        -- CERTIFICATE block or more, roomMax bytes of DER
-                        -- together, the writer's room. The text rule, for a
+                        -- CERTIFICATE block or more, derCap bytes of DER
+                        -- together, the writer's buffer. The text rule, for a
                         -- chain and a bundle alike (decision 170), reads a
                         -- block at each line that starts with "-----BEGIN "
                         -- and refuses any other BEGIN line, refuses
                         -- "-----BEGIN " at any other byte, and skips every
                         -- other line; each END line ends its line. The caller
                         -- counts the blocks. Line op:
-                        -- `pemcerts <roomMax> <hex>` → `ok
+                        -- `pemcerts <derCap> <hex>` → `ok
                         -- <der>,<der>...` / `ERR pemcerts reject`.
 Spec.PemBlocks.readLabels? : List (List UInt8 × Nat) → ByteArray →
                         Option (List ByteArray)
                         -- pem_files.c's `read_blocks`: one block of each
-                        -- label in order, each DER within its room, under
+                        -- label in order, each DER within its cap, under
                         -- the same text rule, and no block after them. The
                         -- key file's three shapes read through it
                         -- (`Spec.PemFiles.readKeyFile?`), which the
@@ -489,7 +489,7 @@ Spec.PemFiles.keyFromPem? : ByteArray → ByteArray → Option (ByteArray × Byt
 Spec.PemFiles.keyAlone? : ByteArray → Option (ByteArray × ByteArray)
                         -- the three calls pem_files.h declares, over the readers
                         -- above and Spec.P256.pubKey? for the key's point. A
-                        -- chain and a bundle take the caller's DER room and
+                        -- chain and a bundle take the caller's DER buffer and
                         -- entries; a chain holds 255 certificates at most, and
                         -- each block's outer fields read. A key's text has
                         -- its cap, and one EC PARAMETERS block that names
@@ -933,7 +933,7 @@ in the C and `Spec.Handshake` models as a trace property.
 
 `Spec/TlsWrite.lean` breaks rule 1 on purpose. Its functions are
 `records_fill`, `fill_across_key_update` and `ch_writable_len` of the
-copy write, and `writable_len_in_place` and `seal_room_in_place` of the
+copy write, and `writable_len_in_place` and `seal_len_max_in_place` of the
 in-place seal (`tls_write_rules.h`), written from the C with one `let`
 per C local, not from an RFC. Its theorems are about that arithmetic: no sum or product
 the C computes wraps a `size_t` of 15 bits or more, and the answer is at
@@ -958,9 +958,9 @@ most plaintext `ch_write` sends in `cap` bytes. The CBMC harnesses
 against the real `ch_write`, and `bin/unit` and
 `test/key_limit_cases.h` test it. For the in-place seal it does:
 `recordCount` and `sealedLen` state the bytes `ch_seal_in_place` writes,
-and `writableLenInPlace_spec` and `sealRoomInPlace_spec` prove that each
+and `writableLenInPlace_spec` and `sealLenMaxInPlace_spec` prove that each
 answer is the most n whose bytes fit `cap`. That `sealedLen` counts what
-`tcp_seal.c` writes rests on `proof/tcp_seal_room_harness.c` and the loop
+`tcp_seal.c` writes rests on `proof/tcp_seal_len_max_harness.c` and the loop
 tests of INV-80.
 
 ## P256WidePoint models the C
@@ -1102,7 +1102,7 @@ fewer, so the C's words hold the model's numbers on every input.
 
 `product_lt` and `product_mul` prove that the product of `a` and `b` below `2 m` is below `2 m`
 and is `a b 2 ^ (-52 n)` modulo `m`, for `m0inv` the C's `-m⁻¹ mod 2 ^ 52`, `4 m ≤ 2 ^ (52 n)` and
-at most 128 digits, and `digitCount_room` that `RSA_IFMA_DIGIT_COUNT` gives `4 m < 2 ^ (52 n)`
+at most 128 digits, and `digitCount_fits` that `RSA_IFMA_DIGIT_COUNT` gives `4 m < 2 ^ (52 n)`
 for every `m` below `2 ^ (64 k)`. `normalize_value` and `normalize_lt` prove that
 `normalize_digits` writes the number its lanes hold modulo `2 ^ (52 count)`, in digits below
 `2 ^ 52`, for lanes below `2 ^ 64`: what it drops is the carry out of the top lane. `powerOfTwoStart_lt`
@@ -1144,7 +1144,7 @@ sum below `2 ^ 56`, so the C's lanes hold the model's numbers at every group.
 
 `groupStep_mod` and `product_mod` prove what a group step and a product compute modulo
 `2 ^ 130 - 5`, and `powers_mod` that lane `l` of the four multipliers holds the power of `r` its
-blocks are owed. No theorem joins the eight lanes' groups into the polynomial of the whole
+blocks need. No theorem joins the eight lanes' groups into the polynomial of the whole
 message: that the lanes' order and the powers add up to RFC 8439's accumulator stays with
 `bin/poly1305_equiv_test`, which holds the C to `poly1305.c`'s loop.
 
@@ -1169,15 +1169,15 @@ states those steps; RFC 8017 states only what `publicOp_eq` proves they compute.
 
 The model holds a lane in a `Nat` where the C holds a 64-bit word, and states nothing about the
 instructions. `lanes_fit` proves that no lane the C sums passes `2 ^ 64` for any digit width and
-count that leave room for `2 n` products of two digits and two carries below `2 ^ (64 - D)`, and
-`room_28`, `room_27` and `multiply_fits` that the C's widths and counts leave it, so the C's words
+count that leave space for `2 n` products of two digits and two carries below `2 ^ (64 - D)`, and
+`fits_28`, `fits_27` and `multiply_fits` that the C's widths and counts leave it, so the C's words
 hold the model's numbers on every input.
 
 `squareRows_eq` proves that a square's rows put in each lane what the multiplication of `a` by
 itself puts there, so the square is that multiplication (`square_eq_multiply`). `product_lt` and
 `product_mul` prove that the product of `a` and `b` below `2 m` is below `2 m` and is
 `a b 2 ^ (-D n)` modulo `m`, for `k0` the C's `-m⁻¹ mod 2 ^ D`, `4 m ≤ 2 ^ (D n)` and four digits
-or more, and `digitCount_room` that `RSA_AVX2_DIGIT_COUNT` gives `4 m < 2 ^ (D n)` for every `m`
+or more, and `digitCount_fits` that `RSA_AVX2_DIGIT_COUNT` gives `4 m < 2 ^ (D n)` for every `m`
 below `2 ^ (64 k)`. `publicOp_eq` proves that the chain of products computes `base ^ 65537 mod m`
 for every base below `2 ^ (64 k)` from any power below `2 m` that is `base 2 ^ (D n)` modulo `m`.
 `baseTimesPowerOfTwoMod_spec` proves that `rsa_mont.c`'s `base_times_power_of_two_mod` writes such
@@ -1381,7 +1381,7 @@ Spec.PemBlocks.decode?_eq_decodeOne?
                              -- holds of the four-label reader's certificate arm
 Spec.PemBlocks.readCertificates?_bounds
                              an accepted run holds one block or more, at most
-                             -- roomMax bytes of DER together
+                             -- derCap bytes of DER together
 Spec.PemBlocks.skipText_ended_clear
                              the text a bundle skips to its end holds
                              -- "-----BEGIN " at no byte
@@ -1551,7 +1551,7 @@ Spec.P256WideInverse, the rounds of p256_wide_inverse.c (above, "P256WideInverse
                                -- modulus less one, under Fact p.Prime and Fact n.Prime
 Spec.RsaIfma, the kernel of rsa_ifma.c and rsa_mont.c's power_of_two_mod (above, "RsaIfma
   models the C"); `value count lanes` is the number `count` lanes hold, 52 bits apart:
-  digitCount_room              m < 2 ^ (64 k) → 4 m < 2 ^ (52 digitCount k)
+  digitCount_fits              m < 2 ^ (64 k) → 4 m < 2 ^ (52 digitCount k)
   rounds_fit                   a 0, m 0 and every b i below 2 ^ 52 → i ≤ 128 → after i rounds
                                -- every lane is at most 2 ^ 61 and digit_zero below 2 ^ 62
   round_fits                   the same digits → i < 128 → round i's scalar sum stays below
@@ -1602,13 +1602,13 @@ Spec.RsaAvx2, the kernel of rsa_avx2.c (above, "RsaAvx2 models the C"); `value D
   the number `count` lanes hold, D bits apart:
   squareRows_eq                squareRows a p = multiplyRows a a p, for every a and lane p
   square_eq_multiply           square D n k0 a m = multiply D n k0 a a m
-  digitCount_room              m < 2 ^ (64 k) → 4 m < 2 ^ (digitBits k digitCount k)
+  digitCount_fits              m < 2 ^ (64 k) → 4 m < 2 ^ (digitBits k digitCount k)
   lanes_fit                    D ≤ 32 → 2 n (2 ^ D - 1) ^ 2 + 2 2 ^ (64 - D) ≤ 2 ^ 64 → every
                                -- rows p ≤ n (2 ^ D - 1) ^ 2 → every m j < 2 ^ D → every
                                -- triangle's x and every sum of the last loop is below 2 ^ 64
   multiplyRows_le              a multiplication's rows of digits hold at most n products of two
                                -- digits at every lane
-  room_28, room_27             n ≤ 110 at 28 bits, and n ≤ 152 at 27, leave lanes_fit's room
+  fits_28, fits_27             n ≤ 110 at 28 bits, and n ≤ 152 at 27, leave lanes_fit's space
   multiply_fits                k ≤ 64 → no lane of the multiplication passes 2 ^ 64 at the C's
                                -- digit width and count, for any digits of a, b and m
   product_lt, product_mul      (k0 m + 1) % 2 ^ D = 0 → 4 m ≤ 2 ^ (D n) → 4 ≤ n → a < 2 m →
@@ -1828,28 +1828,28 @@ Spec.TlsWrite, over tls_write.c's arithmetic (docs/verification.md, writable_len
                                   (whole + 1) * 22 are below 2^w
   recordsFill_fill_le             records_fill's answer is at most cap
   recordsFill_records             its count is whole or whole + 1
-  fillAcrossKeyUpdate_fits        when room is below that count: room * (limit + 22),
+  fillAcrossKeyUpdate_fits        when before is below that count: before * (limit + 22),
                                   the clamp's (2^24 - 1) * limit when the clamp runs,
-                                  and the answer room * limit + after are at most cap
+                                  and the answer before * limit + after are at most cap
   writableLen_le_cap              ch_writable_len's answer is at most cap, at every
-                                  limit and room
-  writableLen_of_cap_le_room      at a room of cap or more, SIZE_MAX among them, the
+                                  limit and before
+  writableLen_of_cap_le_before      where before is cap or more, SIZE_MAX among them, the
                                   answer is records_fill's, the answer of a build
                                   with no AES-GCM suite
   writableLenInPlace_clamp_le     the clamp's perKey * limit is at most cap
   writableLenInPlace_le_cap       the in-place answer is at most cap
   writableLenInPlace_eq_writableLen
                                   where no clamp runs, it is the copy write's answer
-                                  at a room of cap or more
+                                  where before is cap or more
   writableLenInPlace_spec         for 1 ≤ limit: n's records number at most perKey and
                                   take at most cap exactly when n is at most the answer
-  sealRoomInPlace_spec            for 1 ≤ limit and before ≤ perKey: n's records number
+  sealLenMaxInPlace_spec            for 1 ≤ limit and before ≤ perKey: n's records number
                                   at most perKey and sealedLen n is at most cap
-                                  exactly when n is at most ch_seal_room's answer
-  sealRoomInPlace_le_cap          ch_seal_room's answer is at most cap
-  sealRoomInPlace_le_writableLenInPlace
+                                  exactly when n is at most ch_seal_len_max's answer
+  sealLenMaxInPlace_le_cap          ch_seal_len_max's answer is at most cap
+  sealLenMaxInPlace_le_writableLenInPlace
                                   it is at most ch_writable_len's answer
-  sealRoomInPlace_eq_writableLenInPlace
+  sealLenMaxInPlace_eq_writableLenInPlace
                                   it is ch_writable_len's answer when the write of
                                   that answer holds at most before records
 ```
@@ -1906,7 +1906,7 @@ means the module's selftest plus the differential oracle carry it;
 | HandshakeParser | 16 | the CertificateVerify content is 98 octets before the transcript hash; message-grammar soundness, quantified over all three `Kex` builds and both `SuiteOffer` values: an accepted ServerHello echoes the empty legacy_session_id the profile offers, carries a cipher suite the build offers, selects a group the build lists in supported_groups and carries a key_exchange of exactly `serverShareSize` octets for that group (32 x25519, 1120 hybrid, 65 secp256r1), and any selected_identity it reports is the single index one offered identity puts in range; an accepted HelloRetryRequest carries a cipher suite the build offers and a cookie or a selected group, and a selected group is one the build listed and sent no key share for, so a retry in the x25519 and pq builds carries a cookie and never a group, and a retry in the two-group build names secp256r1 or carries a cookie; a result is a HelloRetryRequest exactly when the Random is §4.2.4's fixed value; an accepted record_size_limit is at least 64 under every offer; an accepted ALPN selection is an index into the offered protocols; an accepted server_certificate_type names a type the ClientHello offered; an accepted CertificateVerify reports an offered scheme that is never RSASSA-PKCS1-v1_5, so a pinned build's is its own pinned SignatureScheme and the webpki build's is one of rsa_pss_rsae_sha256, ecdsa_secp256r1_sha256 and ecdsa_secp384r1_sha384 |
 | Handshake | 17 | state-machine safety invariants: exactly one ServerHello, EncryptedExtensions and Finished; no certificate flight under PSK; pinned flight shape and order; HRR bound; no CertificateRequest; no post-handshake message before Finished; close_notify at most once and last |
 | Record | 8 | seal/open round trip at both the AEAD and record layers, record size, nonce size, nonce injectivity (distinct sequence numbers never share a nonce), and that an accepted record never carries content type invalid(0) |
-| TlsWrite | 14 | `ch_writable_len`'s arithmetic, modeled from the C: every sum and product `records_fill` and `fill_across_key_update` compute fits a `size_t` of every width of 15 bits or more, at every `cap`, every limit from 1 to 16384 and every room; the answer is at most `cap`; a room of `cap` or more, `SIZE_MAX` among them, counts no KeyUpdate. That the answer is the most `ch_write` sends in `cap` bytes stays with CBMC's `writable_len` and `writable_len_suite`, at their bounds, and the tests. In a `TRANSPORT=tcp-nonblocking` build, at every size: `ch_writable_len`'s answer is the most plaintext whose records fit `cap`, and `ch_seal_room`'s the most whose records and KeyUpdate record fit it together, never above `ch_writable_len`'s and equal to it when the write needs no KeyUpdate (docs/decisions.md 253) |
+| TlsWrite | 14 | `ch_writable_len`'s arithmetic, modeled from the C: every sum and product `records_fill` and `fill_across_key_update` compute fits a `size_t` of every width of 15 bits or more, at every `cap`, every limit from 1 to 16384 and every count of records before a KeyUpdate; the answer is at most `cap`; a count of `cap` or more, `SIZE_MAX` among them, counts no KeyUpdate. That the answer is the most `ch_write` sends in `cap` bytes stays with CBMC's `writable_len` and `writable_len_suite`, at their bounds, and the tests. In a `TRANSPORT=tcp-nonblocking` build, at every size: `ch_writable_len`'s answer is the most plaintext whose records fit `cap`, and `ch_seal_len_max`'s the most whose records and KeyUpdate record fit it together, never above `ch_writable_len`'s and equal to it when the write needs no KeyUpdate (docs/decisions.md 253) |
 | ChaCha | 5 | block size, structural lemmas, keystream prefix stability; keystream itself vector-checked |
 | Hkdf | 5 | output lengths, schedule wiring and secret sizes; derivations vector-checked |
 | Quic | 4 | the packet protection key, IV and header protection key lengths, the next secret's 32 bytes, the two versions' labels pairwise distinct, and reading a version's own Version field back; the salts, labels, Retry keys and nonces and every derivation vector-checked against RFC 9001 and RFC 9369 Appendix A, and the Retry keys and nonces against the secrets each RFC derives them from |
@@ -1929,10 +1929,10 @@ means the module's selftest plus the differential oracle carry it;
 | X25519Adx | 14 | the x86-64 field of `x25519_adx.c`, modeled from the C with an element's four words in a `Nat`: the fold by 38 of four words and a carry stays below `2 ^ 256`, and below `38 (c + 1)` when it carries, so the add to word 0 carries out of no word; the fold keeps the value modulo `p`; the product, the sum, the difference and the product by 121666 take elements below `2 ^ 256` to one, with the right value modulo `p`; and `adx_reduce` writes `a mod p`. That the C's words hold the model's values rests on the CBMC harnesses and the differential, and that the assembly writes the model's words on `bin/x25519_adx_equiv_test` |
 | P256Adx | 13 | the reduction of `p256_adx_asm.h`'s product and square, modeled from `test/p256_adx_model.h` with the eight words in a `Nat`: a round adds `u (p + 1)` at its word and changes no word up to it; the four rounds leave the value above word 3 at `(T + p L) / 2 ^ 256`; and for `T` below `p 2 ^ 256`, every product of two elements below `p`, the result is below `p` and is `T 2 ^ (-256)` modulo `p`. That the C's words hold the model's values rests on the CBMC harnesses and the differential, and that the assembly writes the model's words on `bin/p256_adx_equiv_test` |
 | RsaIfma | 13 | the AVX-512 IFMA kernels of `rsa_ifma.c` and `rsa_ifma_sign.c` and `rsa_mont.c`'s `power_of_two_mod`, modeled from the C with a lane in a `Nat`: no lane, `digit_zero` or scalar sum passes its C type in 128 rounds or fewer; `RSA_IFMA_DIGIT_COUNT` leaves `4 m < 2 ^ (52 n)`; the almost-Montgomery product of `a` and `b` below `2 m` is below `2 m` and is `a b 2 ^ (-52 n) mod m`; `normalize_digits` keeps its lanes' number modulo `2 ^ (52 count)` and writes digits below `2 ^ 52`, the mask arithmetic of its second loop included; `power_of_two_mod` starts below `m` and writes `2 ^ e mod m`; the chain `rsa_ifma_public` runs computes `base ^ 65537 mod m` for every base below `2 ^ (64 k)`; and signing's 4-bit window, its table and its moves between `rsa_mont64.c`'s domain and the kernel's compute `b ^ e R mod m` for the base `b R mod m` and the exponent's bytes. That the instructions compute the lane model's values stays with `bin/rsa_ifma_equiv_test`, and `times_word_mod`'s division with the C's tests and the differential |
-| Poly1305Ifma | 17 | the AVX-512 IFMA Poly1305 of `poly1305_ifma.c`, modeled from the C with a lane in a `Nat`: from digits within the bounds every operand is below `2 ^ 52` and every sum below `2 ^ 56`, and a group step and a product leave the digits within them again; a group step computes `(h + first) x + second y` and a product `a b` modulo `2 ^ 130 - 5`; `compute_powers` gives lane `l` the power of `r` its blocks are owed; and the loads and both conversions keep their numbers. That the eight lanes' groups add up to the message's polynomial stays with `bin/poly1305_equiv_test`, and that the instructions compute the lane model's values with the same binary on a CPU with AVX-512 IFMA |
+| Poly1305Ifma | 17 | the AVX-512 IFMA Poly1305 of `poly1305_ifma.c`, modeled from the C with a lane in a `Nat`: from digits within the bounds every operand is below `2 ^ 52` and every sum below `2 ^ 56`, and a group step and a product leave the digits within them again; a group step computes `(h + first) x + second y` and a product `a b` modulo `2 ^ 130 - 5`; `compute_powers` gives lane `l` the power of `r` its blocks need; and the loads and both conversions keep their numbers. That the eight lanes' groups add up to the message's polynomial stays with `bin/poly1305_equiv_test`, and that the instructions compute the lane model's values with the same binary on a CPU with AVX-512 IFMA |
 | Pem | 11 | the accepted alphabet pinned in both directions against RFC 4648 §4's table; decode? never yields more than the cap and the bound is attained; armour-then-decode is the identity for every non-empty DER within the caps at every width whose text fits — each hypothesis carries an evaluated countermodel; an accepted input has the RFC 7468 frame with the body's base64 the returned DER; armour at any width of four or more, or as one line, fits the cap, which discharges the round trip's fits hypothesis; base64 acceptance characterized as an iff against the declarative grammar; a byte string's list is its data's, the form `PemBlocks` reads boundaries in |
-| PemBlocks | 6 | the four-label reader is `Pem.decode?` on the CERTIFICATE label, so `Pem`'s theorems hold of it there. An accepted run of blocks holds one block or more, at most `roomMax` bytes of DER together, under either text rule. The text a bundle skips holds "-----BEGIN " at no byte. A bundle's block opens only at the start of a line where "-----BEGIN " starts. A block reads only under its own label's BEGIN line. In a whole bundle that the run accepts, "-----BEGIN " starts only at the start of a line, and CERTIFICATE's BEGIN line starts there. So a BEGIN line of another label refuses the bundle. Three things stay executable oracle only: the chain's rule between the blocks, the bundle's rule after an END line, and the PRIVATE KEY, EC PRIVATE KEY and EC PARAMETERS arms. `test/diff_pem_files_test.c` builds its texts from random parts and breaks them one rule at a time. It runs them under rooms that every text fits and small ones that a few blocks fill, and at a room's size and one byte under it |
-| PemFiles | 4 | an accepted key's point is its scalar's under `P256.pubKey?`, so the scalar is in range, and the leaf's key is that point. An accepted chain holds one to `chainMax` certificates, and 255 at most, of at most `derLen` bytes together. Each reads as a certificate's outer fields. An accepted bundle holds one to `anchorMax` roots. In it, "-----BEGIN " starts only at the start of a line, and CERTIFICATE's BEGIN line starts there. Three things stay executable oracle only: what the two key forms, the EC PARAMETERS block and the certificate's outer fields admit. The differential builds keys in random shapes of both forms around a drawn scalar whose point a leaf carries, half of them under an EC PARAMETERS block, whole or broken. Its call rows run each limit at its last admitted value and one past it: the caller's DER room and entries, a chain's 255 certificates and the key file's text cap. They reply each anchor's Name and key apart |
+| PemBlocks | 6 | the four-label reader is `Pem.decode?` on the CERTIFICATE label, so `Pem`'s theorems hold of it there. An accepted run of blocks holds one block or more, at most `derCap` bytes of DER together, under either text rule. The text a bundle skips holds "-----BEGIN " at no byte. A bundle's block opens only at the start of a line where "-----BEGIN " starts. A block reads only under its own label's BEGIN line. In a whole bundle that the run accepts, "-----BEGIN " starts only at the start of a line, and CERTIFICATE's BEGIN line starts there. So a BEGIN line of another label refuses the bundle. Three things stay executable oracle only: the chain's rule between the blocks, the bundle's rule after an END line, and the PRIVATE KEY, EC PRIVATE KEY and EC PARAMETERS arms. `test/diff_pem_files_test.c` builds its texts from random parts and breaks them one rule at a time. It runs them under buffers that every text fits and small ones that a few blocks fill, and at a buffer's size and one byte under it |
+| PemFiles | 4 | an accepted key's point is its scalar's under `P256.pubKey?`, so the scalar is in range, and the leaf's key is that point. An accepted chain holds one to `chainMax` certificates, and 255 at most, of at most `derLen` bytes together. Each reads as a certificate's outer fields. An accepted bundle holds one to `anchorMax` roots. In it, "-----BEGIN " starts only at the start of a line, and CERTIFICATE's BEGIN line starts there. Three things stay executable oracle only: what the two key forms, the EC PARAMETERS block and the certificate's outer fields admit. The differential builds keys in random shapes of both forms around a drawn scalar whose point a leaf carries, half of them under an EC PARAMETERS block, whole or broken. Its call rows run each limit at its last admitted value and one past it: the caller's DER buffer and entries, a chain's 255 certificates and the key file's text cap. They reply each anchor's Name and key apart |
 | WebpkiTime | 2 | the packed clock keeps the order of clocks (monotone over every count of seconds, the clamp included), and an accepted Time packs inside [19500101000000, 99991231235959]; the field parsing and the calendar conversion stay vector-checked |
 | WebpkiName | 10 | an accepted reference name holds no NUL and no '*' and is 1..253 bytes; every label of it starts and ends with a letter or digit, never '-'; every byte of a matching presented name is a reference byte up to case or one of the wildcard label's two, so against an accepted reference name a matching presented name holds no NUL and no '*' but a leading "*."; every entry of an accepted GeneralNames has one of GeneralName's nine tags; a match is a dNSName entry of such a GeneralNames and nothing else; a commonName match is the one commonName of a well-formed Name, of a string type. The label length rules, the all-digit last label and the wildcard's own arithmetic stay vector-checked |
 | X509Ca | 8 | isCaTrue accepts exactly the two anchor encodings (the iff is kernel-checked false without its encodeLen-domain bound); an accepted certificate has exactly the SEQUENCE(TBS, sigAlg, BIT STRING) shape with the signature framing intact; the extracted key is exactly 64 bytes, 256..384 in 8-byte steps, or 2592 under ML-DSA-87, tightening the CBMC harness's bound. Acceptance policy beyond the frame is executable oracle only: the differential's minted anchors, near shapes and mutations |

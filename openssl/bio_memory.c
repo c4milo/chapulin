@@ -63,8 +63,8 @@ static int memory_read(BIO *b, char *out, int out_len) {
     return (int)take;
 }
 
-// Makes room for more bytes behind the bytes held. The bytes a read took
-// leave room at the front, so the bytes left move there first: a BIO
+// Makes space for more bytes behind the bytes held. The bytes a read took
+// leave space at the front, so the bytes left move there first: a BIO
 // that a program writes and reads in turns, and never empties, then
 // keeps its storage near the bytes it holds.
 static int memory_reserve(memory_store *store, size_t more) {

@@ -25,7 +25,7 @@
 // the p256 harnesses prove the verifiers, and bin/dnssec_test runs them
 // against OpenSSL's signatures. buf.c is real.
 //
-// Bounds. KEY_MAX is 96 bytes: a P-384 key, and room for the shortest
+// Bounds. KEY_MAX is 96 bytes: a P-384 key, and space for the shortest
 // modulus the RSA check takes, 64 bytes, behind a length form of up to 3
 // bytes and an exponent of up to 8. SIG_MAX is 96, a P-384 signature.
 #include "harness.h"

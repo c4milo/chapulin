@@ -28,7 +28,7 @@ const tcp = chapulin.tcp;
 /// own here; a server with many handshakes in flight keeps a pool of them.
 const receive_len = 20_480;
 pub var client: tcp.Client(.{}) = undefined;
-/// The server holds the room of a client's leaf, which loop_record_mutual.zig's pins take.
+/// The server holds the buffer of a client's leaf, which loop_record_mutual.zig's pins take.
 pub var server: tcp.Server(.{ .client_auth = true }) = undefined;
 var client_handshake: [receive_len]u8 = undefined;
 var server_handshake: [receive_len]u8 = undefined;
@@ -40,7 +40,7 @@ pub const Pipe = struct {
     len: usize = 0,
     off: usize = 0,
 
-    /// The room after what the pipe holds.
+    /// The buffer after what the pipe holds.
     pub fn free(p: *Pipe) []u8 {
         return p.bytes[p.len..];
     }
@@ -131,26 +131,26 @@ pub fn drain(reader: anytype, wire: *Pipe) !struct { []const u8, usize } {
     return .{ received[0..got], records };
 }
 
-/// Seals data through the API into the first cap bytes of wire's free room
+/// Seals data through the API into the first cap bytes of wire's free space
 /// and marks what it wrote: the plaintext goes at plaintext_offset, seal
 /// seals it there, and a KeyUpdate that seal wrote into side moves in
 /// front of the records, the order the peer reads them in. Returns the
 /// bytes it pushed.
 pub fn seal_in(writer: anytype, wire: *Pipe, data: []const u8, cap: usize) !usize {
-    const room = wire.free();
-    @memcpy(room[tcp.plaintext_offset..][0..data.len], data);
+    const buffer = wire.free();
+    @memcpy(buffer[tcp.plaintext_offset..][0..data.len], data);
     var side: [tcp.key_update_record_len]u8 = undefined;
-    const sealed = try writer.seal(room[0..cap], data.len, &side);
+    const sealed = try writer.seal(buffer[0..cap], data.len, &side);
     if (sealed.side.len > 0) {
-        @memmove(room[sealed.side.len..][0..sealed.records.len], sealed.records);
-        @memcpy(room[0..sealed.side.len], sealed.side);
+        @memmove(buffer[sealed.side.len..][0..sealed.records.len], sealed.records);
+        @memcpy(buffer[0..sealed.side.len], sealed.side);
     }
     const n = sealed.side.len + sealed.records.len;
     wire.push(n);
     return n;
 }
 
-/// seal_in into all of wire's free room but the side record's length,
+/// seal_in into all of wire's free space but the side record's length,
 /// which a KeyUpdate in front of the records takes.
 pub fn seal_to(writer: anytype, wire: *Pipe, data: []const u8) !usize {
     return seal_in(writer, wire, data, wire.free().len - tcp.key_update_record_len);
@@ -219,9 +219,9 @@ fn sealRefusals() !void {
     var side: [tcp.key_update_record_len]u8 = undefined;
     const none = try client.seal(to_server.free(), 0, &side);
     try check(none.records.len == 0 and none.side.len == 0, "a seal of no plaintext wrote a record");
-    const room = to_server.free();
-    @memcpy(room[tcp.plaintext_offset..][0..4], "ping");
-    try check(client.seal(room, 4, side[0 .. side.len - 1]) == error.Invalid and client.state() == .connected, "seal took a side buffer shorter than a KeyUpdate record");
+    const buffer = to_server.free();
+    @memcpy(buffer[tcp.plaintext_offset..][0..4], "ping");
+    try check(client.seal(buffer, 4, side[0 .. side.len - 1]) == error.Invalid and client.state() == .connected, "seal took a side buffer shorter than a KeyUpdate record");
     try check(to_server.pending().len == 0, "a refused seal left bytes on the wire");
 }
 

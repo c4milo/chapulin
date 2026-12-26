@@ -217,9 +217,9 @@ at 9,520 bytes. The row that pruned `srv_kex_share` without the
 verifier, 7,312 bytes, is gone. The device rows did not move: a device
 object signs no ML-DSA-87 and takes no ML-DSA-87 client key.
 
-## The room of a client's leaf leaves the handshake state
+## The buffer of a client's leaf leaves the handshake state
 
-Since decision 324 the caller gives the room of a client's leaf in
+Since decision 324 the caller gives the buffer of a client's leaf in
 `ch_srv_cfg.client_leaf`, and `handshake_state` holds no leaf. A
 blocking server holds the handshake state on the frame of
 `srv_handshake`, so each server stack row fell. The session struct of

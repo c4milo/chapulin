@@ -37,7 +37,7 @@
 // gcm_avx512_ghash.h carries always_inline, and lint-stack and test/quic-builds.sh fail when the
 // kernel's object defines one, so a kernel's frame is all the stack it writes. lint-stack holds
 // each kernel's frame under STACK_BUDGET_GCM_AVX512, which the Makefile sets to this length less
-// 512 bytes: the room a kernel takes beside its frame, for the six registers it saves, its
+// 512 bytes: the buffer a kernel takes beside its frame, for the six registers it saves, its
 // return address, the alignment of its frame to 64 bytes, the 128-byte red zone below it and
 // the three arguments its caller passes on the stack. bin/gcm_avx512_equiv_test measures how far
 // below its caller each kernel writes and requires that inside this length.

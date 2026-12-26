@@ -14,7 +14,7 @@
 // Writes every byte of s's output to its write BIO.
 int transport_flush(SSL *s);
 // Reads bytes from s's read BIO behind the input s holds, after it has
-// moved that input to the front of its room.
+// moved that input to the front of its buffer.
 int transport_fill(SSL *s);
 // Puts len bytes behind the output s holds, for the next flush. Returns
 // 0 when they do not fit.
@@ -111,7 +111,7 @@ int alpn_choose(void *io, const uint8_t *offered, size_t offered_len,
                 const ch_alpn_protocol **choice);
 
 // Keeps the certificates that the connected session of s verified, for
-// SSL_get1_peer_certificate, and gives back the room they came in
+// SSL_get1_peer_certificate, and gives back the buffer they came in
 // (ssl_peer.c): a client's server, or the client of a server that asked
 // for a certificate. A client's session that a ticket resumed takes the
 // certificates of the session the program offered. Returns 1. Returns 0

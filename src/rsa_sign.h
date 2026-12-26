@@ -109,7 +109,7 @@ static inline int rsa_pss_sign_key_ok(const ch_rsa_priv *k) {
 
 // Signs msg_hash, the 32-byte SHA-256 of the content RFC 9846 §4.5.2
 // defines, under the salt the caller drew, and writes n_len bytes to sig.
-// cap is the room sig has; sig_len takes the length written. Returns 1
+// cap is the buffer sig has; sig_len takes the length written. Returns 1
 // on success and 0 when rsa_pss_sign_key_ok refuses the key or when cap
 // is short. The 1-or-0 return is rsa_pss_verify's, because a caller that
 // holds both calls should read one convention; the caller turns a 0 into

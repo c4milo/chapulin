@@ -10,7 +10,7 @@
 //   - every refusal on entry and an n one byte past what cap holds, each
 //     writing no byte of the buffer or the side and moving no sequence
 //     number, then the same write accepted;
-//   - an owed KeyUpdate in side before the records, and none after it;
+//   - a pending KeyUpdate in side before the records, and none after it;
 //   - a write whose last record takes the key's last sequence number
 //     before the wrap, and one record more refused with internal_error in
 //     side and the plaintext left as the caller wrote it;
@@ -156,20 +156,20 @@ static void test_seal_refusals(ch_tcp_priv *client, ch_tcp_priv *server) {
     CHECK(result.records_len == 0 && result.side_len == 0 && seal_untouched());
 }
 
-// A peer's request owed an answer: the KeyUpdate in side, under the old
+// A peer's request awaiting an answer: the KeyUpdate in side, under the old
 // key, before the records, and both records under the next key. The
 // server reads the KeyUpdate as a record of no plaintext.
-static void test_seal_owed_key_update(ch_tcp_priv *client, ch_tcp_priv *server) {
+static void test_seal_pending_key_update(ch_tcp_priv *client, ch_tcp_priv *server) {
     const size_t n = CH_TX_PT + 1;
     uint64_t epochs = client->t.send_epochs;
-    client->t.key_update_owed = 1;
+    client->t.key_update_pending = 1;
     seal_stage(n);
     ch_seal_result result;
     CHECK(ch_seal_in_place(tls_public(&client->t), seal_buf, sizeof seal_buf, n, seal_side,
                            sizeof seal_side, &result) == CH_OK);
     CHECK(result.side_len == CH_KEY_UPDATE_RECORD_LEN &&
           result.records_len == n + (size_t)2 * REC_OVERHEAD);
-    CHECK(client->t.key_update_owed == 0 && client->t.send_epochs == epochs + 1);
+    CHECK(client->t.key_update_pending == 0 && client->t.send_epochs == epochs + 1);
     CHECK(client->t.wr.seq == 2);
     size_t records = 0;
     size_t empty = 0;
@@ -218,7 +218,7 @@ static void test_seal_wrap(ch_tcp_priv *client, ch_tcp_priv *server, const ch_cf
 // RFC 9846 §4.7.3 sets: no key can seal the write.
 static void test_seal_epoch_cap(ch_tcp_priv *client, ch_tcp_priv *server) {
     client->t.send_epochs = HSPOST_SEND_EPOCHS_MAX;
-    client->t.key_update_owed = 1;
+    client->t.key_update_pending = 1;
     seal_fails(client, server, 1);
 }
 
@@ -268,7 +268,7 @@ static void test_seal_in_place(ch_tcp_priv *client, ch_tcp_priv *server) {
     (void)run_handshake(client, server, &ccfg, &scfg);
     test_seal_lengths(client, server);
     test_seal_refusals(client, server);
-    test_seal_owed_key_update(client, server);
+    test_seal_pending_key_update(client, server);
     test_seal_wrap(client, server, &ccfg, &scfg);
     (void)run_handshake(client, server, &ccfg, &scfg);
     test_seal_epoch_cap(client, server);

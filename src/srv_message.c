@@ -7,7 +7,7 @@
 // write: srv_hrr_random holds the 32 bytes RFC 9846 §4.2.3 fixes, the same
 // bytes handshake_parser.c:12-14 defines as hsp_hrr_magic for the client. A
 // ROLE=server object does not compile that file, so it cannot link the
-// client's copy. srv_message.h records that the duplication is owed a move to
+// client's copy. srv_message.h records that the duplication is still to move to
 // a file both roles compile.
 #include "srv_message.h"
 
@@ -216,16 +216,16 @@ size_t srv_certificate_message_len(const ch_identity *id) {
 int srv_certificate_fits(const ch_identity *id) {
     // What the handshake header's length field has left for the entries
     // once the context length byte and the list length are counted.
-    size_t room = SRV_U24_MAX - (SRV_CERT_HEAD - 4);
+    size_t space = SRV_U24_MAX - (SRV_CERT_HEAD - 4);
     for (uint8_t i = 0; i < id->chain_count; i++) {
         const ch_cert *cert = &id->chain[i];
-        // Each test subtracts from room rather than adds to a total, so a
+        // Each test subtracts from space rather than adds to a total, so a
         // len near SIZE_MAX cannot wrap past it.
-        if (cert->der == NULL || cert->len == 0 || room < SRV_CERT_ENTRY_FRAME ||
-            cert->len > room - SRV_CERT_ENTRY_FRAME) {
+        if (cert->der == NULL || cert->len == 0 || space < SRV_CERT_ENTRY_FRAME ||
+            cert->len > space - SRV_CERT_ENTRY_FRAME) {
             return 0;
         }
-        room -= SRV_CERT_ENTRY_FRAME + cert->len;
+        space -= SRV_CERT_ENTRY_FRAME + cert->len;
     }
     return 1;
 }

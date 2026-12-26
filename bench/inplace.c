@@ -131,10 +131,10 @@ static uint8_t plaintext[WRITE_MAX];
 // The sealed records a read opens, as a socket wrote them.
 static uint8_t wire[READ_RECORDS * (RECORD_MAX + REC_OVERHEAD)];
 static size_t wire_len;
-// The caller's output: the records a write sealed, and a KeyUpdate's room.
+// The caller's output: the records a write sealed, and a KeyUpdate's space.
 static uint8_t out[WRITE_MAX + (WRITE_MAX / RECORD_MAX + 1) * REC_OVERHEAD];
 #ifndef BENCH_COPY
-// The side buffer a KeyUpdate would go into. No row owes one.
+// The side buffer a KeyUpdate would go into. No row needs one.
 static uint8_t side[CH_KEY_UPDATE_RECORD_LEN];
 #endif
 #ifdef BENCH_COPY

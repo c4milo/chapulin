@@ -24,7 +24,7 @@ static uint8_t g_buf[IO_CAP];
 static int recv_hostile(void *io, uint8_t *p, size_t n) {
     (void)io;
     int got = nondet_int();
-    // A transport writes at most what it was handed room for; anything
+    // A transport writes at most what it was handed space for; anything
     // beyond that is the caller's bug, not this module's.
     if (got > 0 && (size_t)got <= n) {
         fill_nondet(p, (size_t)got);
@@ -42,7 +42,7 @@ int main(void) {
     session.limit_sent = nondet_u8();
     __CPROVER_assume(session.limit_sent <= 1);
 
-    // Every caller reads into the room behind the bytes it holds, so cap
+    // Every caller reads into the buffer behind the bytes it holds, so cap
     // is at most cfg.buf_len.
     size_t cap = nondet_size_t();
     __CPROVER_assume(cap <= session.cfg.buf_len);

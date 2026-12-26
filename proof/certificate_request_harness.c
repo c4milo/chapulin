@@ -1,23 +1,23 @@
 // Proves: ch_certificate_request_write (certificate_request.c, over
-// certificate_write.c) is memory safe and free of UB over any CPU value, key, noise and room, and
+// certificate_write.c) is memory safe and free of UB over any CPU value, key, noise and buffer, and
 // any names up to the harness's bounds, a NULL name and a NULL array among them. And that it keeps
 // what certificate_request.h states:
 // - it takes a name exactly when the header's rule does, which
 //   name_allowed below states a second way;
 // - it answers CH_EINVAL for each input the header names, and signs
-//   nothing then, and CH_ECAP only when the room is below
-//   CH_CERTIFICATE_REQUEST_ROOM;
+//   nothing then, and CH_ECAP only when the buffer is below
+//   CH_CERTIFICATE_REQUEST_LEN_MAX;
 // - it signs once, under the caller's CPU value, key and noise, and a
 //   noise of zeros never reaches the signer, which asserts on one;
 // - *der_len is 0 on each refusal and at most der_cap on CH_OK, and the
 //   writer never passes der_cap;
-// - CH_CERTIFICATE_REQUEST_ROOM holds the request of any names, at every
+// - CH_CERTIFICATE_REQUEST_LEN_MAX holds the request of any names, at every
 //   length and count the call takes.
 //
 // The key pair and the signer are stubs in this file that answer either
 // verdict, and SHA-256 is harness.h's. The writer's calls are stubs too,
 // with buf.h's contract and the copy left out: they move the length, and
-// check that the source is readable and the room writable. With the bytes
+// check that the source is readable and the buffer writable. With the bytes
 // copied, cbmc gave no formula in 4 minutes. The buf harness proves them. The p256_ecdh and
 // p256_sign harnesses prove the real calls. bin/certificate_request_test holds the bytes to
 // OpenSSL's.
@@ -36,7 +36,7 @@ static int signatures;
 static int signer_verdict;
 
 void wb_init(wbuf *w, uint8_t *p, size_t cap) {
-    __CPROVER_assert(__CPROVER_w_ok(p, cap), "wb_init: the room is writable");
+    __CPROVER_assert(__CPROVER_w_ok(p, cap), "wb_init: the buffer is writable");
     *w = (wbuf){.p = p, .cap = cap, .len = 0, .err = 0};
 }
 
@@ -83,7 +83,8 @@ int p256_sign_hedged_cpu(uint32_t cpu, const uint8_t priv[P256_PRIV_LEN],
     __CPROVER_assert(cpu == caller_cpu, "the signer runs under the caller's value");
     __CPROVER_assert(__CPROVER_r_ok(priv, P256_PRIV_LEN) && __CPROVER_r_ok(msg_hash, 32),
                      "the key and the digest are readable");
-    __CPROVER_assert(cap == P256_SIG_MAX && __CPROVER_w_ok(sig, cap), "the room is a signature's");
+    __CPROVER_assert(cap == P256_SIG_MAX && __CPROVER_w_ok(sig, cap),
+                     "the buffer is a signature's");
     uint8_t any = 0;
     for (int i = 0; i < P256_NOISE_LEN; i++) {
         any |= noise[i];
@@ -134,9 +135,9 @@ static int name_allowed(const ch_dns_name *name) {
     return dots >= 1 && last_has_more_than_digits;
 }
 
-// The room of any names the call takes: a name's element is at most three
+// The buffer of any names the call takes: a name's element is at most three
 // bytes longer than the name, and any sum of such elements fits.
-static void room_holds_every_request(void) {
+static void len_max_holds_every_request(void) {
     size_t len = nondet_size_t();
     __CPROVER_assume(len <= CH_DNS_NAME_LEN_MAX);
     __CPROVER_assert(certificate_element_len(len) <= len + 3,
@@ -149,18 +150,18 @@ static void room_holds_every_request(void) {
     request_lengths n = measure(elements);
     size_t body = certificate_body_len(n.info, P256_SIG_MAX);
     __CPROVER_assert(body < 65536, "a length field of two bytes holds each length");
-    __CPROVER_assert(certificate_element_len(body) <= CH_CERTIFICATE_REQUEST_ROOM(total, count),
-                     "the room holds the longest request");
+    __CPROVER_assert(certificate_element_len(body) <= CH_CERTIFICATE_REQUEST_LEN_MAX(total, count),
+                     "the buffer holds the longest request");
 }
 
 int main(void) {
-    room_holds_every_request();
+    len_max_holds_every_request();
 
     uint8_t priv[P256_PRIV_LEN];
     uint8_t noise[P256_NOISE_LEN];
     uint8_t text[COUNT_HERE][NAME_MAX_HERE];
     ch_dns_name names[COUNT_HERE];
-    uint8_t der[CH_CERTIFICATE_REQUEST_ROOM(COUNT_HERE * NAME_MAX_HERE, COUNT_HERE)];
+    uint8_t der[CH_CERTIFICATE_REQUEST_LEN_MAX(COUNT_HERE * NAME_MAX_HERE, COUNT_HERE)];
     fill_nondet(priv, sizeof priv);
     fill_nondet(noise, sizeof noise);
     size_t total = 0;
@@ -197,8 +198,8 @@ int main(void) {
     __CPROVER_assert((rc == CH_EINVAL) ==
                          (!inputs_ok || !key_ok || (signatures == 1 && !signer_verdict)),
                      "CH_EINVAL for what the header names, a signer that gave none among it");
-    __CPROVER_assert(rc != CH_ECAP || cap < CH_CERTIFICATE_REQUEST_ROOM(total, count),
-                     "the header's room always fits");
+    __CPROVER_assert(rc != CH_ECAP || cap < CH_CERTIFICATE_REQUEST_LEN_MAX(total, count),
+                     "the header's space always fits");
     __CPROVER_assert(rc == CH_OK ? der_len != 0 && der_len <= cap : der_len == 0,
                      "the length is the request's, or 0");
     return 0;

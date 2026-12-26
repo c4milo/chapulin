@@ -28,7 +28,7 @@
 #ifdef CH_TRANSPORT_TCP_NONBLOCKING
 #include "tcp_nonblocking.h"
 
-// Room for four records of the largest plaintext a TX_RECORD build seals,
+// Space for four records of the largest plaintext a TX_RECORD build seals,
 // so a long write takes a few calls of the seal.
 #define TEST_WRITE_CAP ((size_t)4 * (0x4000 + REC_OVERHEAD))
 
@@ -94,10 +94,10 @@ static inline int test_write_once(ch_tls *t, const uint8_t *p, size_t take) {
 static inline int test_write(ch_tls *t, const uint8_t *p, size_t n) {
     size_t off = 0;
     do {
-        size_t room = ch_writable_len(t, sizeof test_write_buf);
-        size_t take = n - off < room ? n - off : room;
+        size_t space = ch_writable_len(t, sizeof test_write_buf);
+        size_t take = n - off < space ? n - off : space;
         if (take == 0 && n > off) {
-            // A session with no room takes one byte to the seal, whose
+            // A session with no buffer takes one byte to the seal, whose
             // answer is ch_write's: CH_EPROTO on a session that is not
             // connected, and CH_ECAP on one that is.
             take = 1;

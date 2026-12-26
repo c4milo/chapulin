@@ -13,7 +13,7 @@
 // How many codes one thread's queue holds: OpenSSL 3's ERR_NUM_ERRORS.
 #define ERRQ_ENTRIES 16
 
-// The room of an entry's text, with the terminator. It holds each text
+// The buffer of an entry's text, with the terminator. It holds each text
 // that the layer writes out. The queue cuts a longer text, as a path can
 // be, to the bytes that fit.
 #define ERRQ_DETAIL_CAP 256
@@ -28,7 +28,7 @@ void errq_put(int lib, int reason, const char *file, int line, const char *detai
 // with the value below it.
 void errq_put_system(int errno_value, const char *file, int line, const char *detail);
 
-// detail, where it is a string literal that the room holds, or NULL. Any
+// detail, where it is a string literal that the buffer holds, or NULL. Any
 // other text is a compile error, so no call queues a program's bytes by
 // accident. gcc and clang answer 1 for __builtin_constant_p of a pointer
 // only where it is NULL or a literal's address.

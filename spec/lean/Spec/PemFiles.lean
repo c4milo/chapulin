@@ -29,7 +29,7 @@ Three files, three functions:
   (docs/decisions.md 263).
 
 The caller gives `derLen`, `chainMax` and `anchorMax`, as the C caller
-gives its rooms (docs/decisions.md 131).
+gives its buffers (docs/decisions.md 131).
 
 A file that decodes is not authenticated: nothing here reads a signature.
 -/

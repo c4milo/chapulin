@@ -9,7 +9,7 @@
 //     and any modulus up to CH_RSA_MODULUS_MAX bytes: a flag.
 //
 // 2^40 stands for no cap, as in proof/x509_pem_harness.c. The key call
-// decodes into a room of CH_PEM_RSA_KEY_DER_MAX bytes, and it passes its
+// decodes into a buffer of CH_PEM_RSA_KEY_DER_MAX bytes, and it passes its
 // caller's leaf with no cap of its own.
 //
 // Layered, as proof/x509_pem_harness.c is: the three x509_der.h

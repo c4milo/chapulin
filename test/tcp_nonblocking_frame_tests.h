@@ -14,7 +14,7 @@
 #define FRAME_BODY_MAX (0x4000 + 256)
 #define FRAME_WHOLE_MAX (REC_HDR + FRAME_BODY_MAX)
 
-// Room for the longest whole record and one byte of the next.
+// Space for the longest whole record and one byte of the next.
 static uint8_t frame_bytes[FRAME_WHOLE_MAX + 1];
 
 // Writes an application_data header whose length field is body_len.

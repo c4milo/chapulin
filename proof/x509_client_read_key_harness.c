@@ -160,7 +160,7 @@ static void prove_read_key(void) {
     __CPROVER_assert(out.key_len == key_len, "key: that reader's length");
     __CPROVER_assert(out.ca_slot == 0 && out.epoch == 0 && out.epoch_ok == 0,
                      "key: the fields no client's chain has are 0");
-    // One unconstrained index stands for every byte of the leaf's room.
+    // One unconstrained index stands for every byte of the leaf's buffer.
     size_t i = nondet_size_t();
     __CPROVER_assume(i < sizeof out.key);
     __CPROVER_assert(out.key[i] == (i < key_len ? key[i] : 0),

@@ -39,8 +39,8 @@ void tlsi_give_back_buf(ch_tls_priv *t) {
 size_t hsr_feed(handshake_state *h, const uint8_t *p, size_t n) {
     __CPROVER_assert(h != NULL && h->t != NULL, "feed: state valid");
     __CPROVER_assert(n == 0 || __CPROVER_r_ok(p, n), "feed: plaintext readable");
-    size_t room = h->t->cfg.buf_len - h->t->pt_len;
-    size_t took = n <= room ? n : room;
+    size_t space = h->t->cfg.buf_len - h->t->pt_len;
+    size_t took = n <= space ? n : space;
     h->t->pt_len += took;
     if (h->t->buf_written_len < h->t->pt_len) {
         h->t->buf_written_len = h->t->pt_len;

@@ -10,7 +10,7 @@ reason: inv55-key-update-answer-per-request's edit in the tcp-nonblocking
 
 --- old
     if (request == 1 && t->send_epochs < HSPOST_SEND_EPOCHS_MAX) {
-        t->key_update_owed = 1;
+        t->key_update_pending = 1;
     }
 --- new
     if (request == 1 && t->send_epochs < HSPOST_SEND_EPOCHS_MAX) {

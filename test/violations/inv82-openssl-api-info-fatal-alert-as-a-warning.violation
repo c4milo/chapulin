@@ -1,7 +1,7 @@
 invariant: INV-82
 file: openssl/ssl_failure.c
 catches: test/openssl-api-check.sh
-reason: The info callback hears the peer's fatal alert with the level of a
+reason: The info callback gets the peer's fatal alert with the level of a
   warning, so a program's log reads a dead connection as a notice.
 
 --- old

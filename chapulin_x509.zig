@@ -358,31 +358,31 @@ pub const Integer = if (has_fields) struct {
     /// True for a value below zero.
     negative: bool,
     /// The absolute value, most significant byte first, with no leading byte of 0. It is a slice
-    /// of the caller's room, and the value zero is one byte of 0.
+    /// of the caller's buffer, and the value zero is one byte of 0.
     abs: []const u8,
 
-    /// ch_x509_integer_read. content is the INTEGER's content, and room holds content.len bytes
+    /// ch_x509_integer_read. content is the INTEGER's content, and buffer holds content.len bytes
     /// or more. error.Proto for content of no byte, of more than 65,535 bytes, or not in its
-    /// shortest form. error.Cap for a shorter room.
-    pub fn read(content: []const u8, room: []u8) error{ Proto, Cap }!Integer {
+    /// shortest form. error.Cap for a shorter buffer.
+    pub fn read(content: []const u8, buffer: []u8) error{ Proto, Cap }!Integer {
         var len: usize = undefined;
         var negative: u8 = undefined;
-        const code = c.ch_x509_integer_read(&range_of(content), room.ptr, room.len, &len, &negative);
+        const code = c.ch_x509_integer_read(&range_of(content), buffer.ptr, buffer.len, &len, &negative);
         try chapulin.from_code(error{ Proto, Cap }, code);
-        return .{ .negative = negative != 0, .abs = room[0..len] };
+        return .{ .negative = negative != 0, .abs = buffer[0..len] };
     }
 } else @compileError("chapulin.x509.Integer needs X509_FIELDS=on");
 
 /// The arcs of one OBJECT IDENTIFIER (X.690 section 8.19).
 pub const Arcs = if (has_fields) struct {
     /// ch_x509_object_arcs_read (docs/decisions.md 281): the arcs of oid, an identifier's
-    /// content as the readers give it, as a slice of room. room holds oid.len + 1 arcs or more.
-    /// error.Proto for content that is no identifier's content. error.Cap for a shorter room,
+    /// content as the readers give it, as a slice of buffer. buffer holds oid.len + 1 arcs or more.
+    /// error.Proto for content that is no identifier's content. error.Cap for a shorter buffer,
     /// and for a subidentifier past 64 bits.
-    pub fn read(oid: []const u8, room: []u64) error{ Proto, Cap }![]u64 {
+    pub fn read(oid: []const u8, buffer: []u64) error{ Proto, Cap }![]u64 {
         var count: usize = undefined;
-        try chapulin.from_code(error{ Proto, Cap }, c.ch_x509_object_arcs_read(&range_of(oid), room.ptr, room.len, &count));
-        return room[0..count];
+        try chapulin.from_code(error{ Proto, Cap }, c.ch_x509_object_arcs_read(&range_of(oid), buffer.ptr, buffer.len, &count));
+        return buffer[0..count];
     }
 } else @compileError("chapulin.x509.Arcs needs X509_FIELDS=on");
 

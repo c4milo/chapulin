@@ -1,34 +1,34 @@
 // Proves: base64url_encode and base64url_decode (base64_codec.c) are
-// memory safe and free of UB over any bytes, any text and any room of up
+// memory safe and free of UB over any bytes, any text and any buffer of up
 // to the harness's bounds. And that they keep what jws.h states:
-// - the encoder answers CH_OK exactly when the room holds
+// - the encoder answers CH_OK exactly when the buffer holds
 //   CH_BASE64URL_LEN(in_len) characters, writes that many and reports
 //   that length, and a refused call writes nothing;
 // - the text it writes decodes to the same bytes;
 // - the decoder refuses a text whose length has the remainder 1 by 4,
-//   answers CH_ECAP exactly when the room is below the decoded length,
+//   answers CH_ECAP exactly when the buffer is below the decoded length,
 //   and then writes nothing;
 // - text it accepts is canonical: the encoder writes the same characters
 //   from the bytes it decoded, so no two texts decode to one value;
-// - after each refusal *out_len is 0, and after CH_EINVAL the room holds
+// - after each refusal *out_len is 0, and after CH_EINVAL the buffer holds
 //   zeros where the decoded bytes would be.
-// - room_holds, the encoder's test of the room, is the compare
+// - text_fits, the encoder's test of the buffer, is the compare
 //   text_cap >= CH_BASE64URL_LEN(in_len) for every in_len of up to
 //   CH_BASE64URL_IN_LEN_MAX and every text_cap, with no wrap. The encoder
 //   refuses a longer in_len before it reads a byte.
 //
 // It proves the same of base64_encode and base64_decode and what scram.h
 // states, with section 4's alphabet and its padding:
-// - the encoder answers CH_OK exactly when the room holds
+// - the encoder answers CH_OK exactly when the buffer holds
 //   CH_BASE64_LEN(in_len) characters, and its text decodes to the same
 //   bytes;
 // - the decoder refuses a text whose length is no multiple of 4, and
-//   never answers CH_ECAP for a room of CH_BASE64_DECODED_LEN_MAX bytes;
+//   never answers CH_ECAP for a buffer of CH_BASE64_DECODED_LEN_MAX bytes;
 // - text it accepts is canonical, '=' and all: the encoder writes the
 //   same characters from the bytes it decoded;
-// - a refusal reports no bytes, and leaves each byte of the room as it
+// - a refusal reports no bytes, and leaves each byte of the buffer as it
 //   was or zero;
-// - padded_room_holds is the compare text_cap >= CH_BASE64_LEN(in_len)
+// - padded_text_fits is the compare text_cap >= CH_BASE64_LEN(in_len)
 //   for every in_len whose CH_BASE64_LEN does not wrap and every
 //   text_cap.
 //
@@ -70,7 +70,7 @@ static void encoder(void) {
 
     size_t need = CH_BASE64URL_LEN(in_len);
     __CPROVER_assert(rc == (text_cap >= need ? CH_OK : CH_ECAP),
-                     "CH_OK exactly when the room holds the text");
+                     "CH_OK exactly when the buffer holds the text");
     if (rc != CH_OK) {
         __CPROVER_assert(text_len == unset, "a refused encode reports nothing");
         for (size_t i = 0; i < TEXT_MAX; i++) {
@@ -113,7 +113,7 @@ static void decoder(void) {
         __CPROVER_assert(rc == CH_EINVAL, "a last group of 1 character is refused");
     } else {
         __CPROVER_assert((rc == CH_ECAP) == (out_cap < need),
-                         "CH_ECAP exactly when the room is below the decoded length");
+                         "CH_ECAP exactly when the buffer is below the decoded length");
     }
     if (rc != CH_OK) {
         __CPROVER_assert(out_len == 0, "a refusal reports no bytes");
@@ -145,14 +145,14 @@ static void decoder(void) {
     }
 }
 
-// The test of the room, over every length the encoder takes: no product
+// The test of the buffer, over every length the encoder takes: no product
 // wraps, and the answer is the compare jws.h states.
-static void room(void) {
+static void capacity(void) {
     size_t in_len = nondet_size_t();
     size_t text_cap = nondet_size_t();
     __CPROVER_assume(in_len <= CH_BASE64URL_IN_LEN_MAX);
-    __CPROVER_assert(room_holds(text_cap, in_len) == (text_cap >= CH_BASE64URL_LEN(in_len)),
-                     "room_holds is text_cap >= CH_BASE64URL_LEN(in_len)");
+    __CPROVER_assert(text_fits(text_cap, in_len) == (text_cap >= CH_BASE64URL_LEN(in_len)),
+                     "text_fits is text_cap >= CH_BASE64URL_LEN(in_len)");
 }
 
 // A length above the bound is refused before a byte is read: the pointers
@@ -185,7 +185,7 @@ static void padded_encoder(void) {
 
     size_t need = CH_BASE64_LEN(in_len);
     __CPROVER_assert(rc == (text_cap >= need ? CH_OK : CH_ECAP),
-                     "CH_OK exactly when the room holds the padded text");
+                     "CH_OK exactly when the buffer holds the padded text");
     if (rc != CH_OK) {
         __CPROVER_assert(text_len == unset, "a refused encode reports nothing");
         for (size_t i = 0; i < PADDED_TEXT_MAX; i++) {
@@ -227,7 +227,7 @@ static void padded_decoder(void) {
         __CPROVER_assert(rc == CH_EINVAL, "a length that is no multiple of 4 is refused");
     }
     if (out_cap >= CH_BASE64_DECODED_LEN_MAX(text_len)) {
-        __CPROVER_assert(rc != CH_ECAP, "a room of CH_BASE64_DECODED_LEN_MAX bytes is enough");
+        __CPROVER_assert(rc != CH_ECAP, "a buffer of CH_BASE64_DECODED_LEN_MAX bytes is enough");
     }
     if (rc != CH_OK) {
         __CPROVER_assert(out_len == 0, "a refusal reports no bytes");
@@ -237,7 +237,7 @@ static void padded_decoder(void) {
         }
         return;
     }
-    __CPROVER_assert(out_len <= out_cap, "the bytes fit the room");
+    __CPROVER_assert(out_len <= out_cap, "the bytes fit the buffer");
     for (size_t i = out_len; i < sizeof out; i++) {
         __CPROVER_assert(out[i] == before[i], "no byte past the decoded length is written");
     }
@@ -251,14 +251,14 @@ static void padded_decoder(void) {
     }
 }
 
-// The padded encoder's test of the room, over every length whose text
+// The padded encoder's test of the buffer, over every length whose text
 // length a size_t counts: the answer is the compare scram.h states.
-static void padded_room(void) {
+static void padded_capacity(void) {
     size_t in_len = nondet_size_t();
     size_t text_cap = nondet_size_t();
     __CPROVER_assume(in_len <= SIZE_MAX - 2 && (in_len + 2) / 3 <= SIZE_MAX / 4);
-    __CPROVER_assert(padded_room_holds(text_cap, in_len) == (text_cap >= CH_BASE64_LEN(in_len)),
-                     "padded_room_holds is text_cap >= CH_BASE64_LEN(in_len)");
+    __CPROVER_assert(padded_text_fits(text_cap, in_len) == (text_cap >= CH_BASE64_LEN(in_len)),
+                     "padded_text_fits is text_cap >= CH_BASE64_LEN(in_len)");
 }
 
 int main(void) {
@@ -268,7 +268,7 @@ int main(void) {
     } else if (part == 1) {
         decoder();
     } else if (part == 2) {
-        room();
+        capacity();
     } else if (part == 3) {
         too_long();
     } else if (part == 4) {
@@ -276,7 +276,7 @@ int main(void) {
     } else if (part == 5) {
         padded_decoder();
     } else {
-        padded_room();
+        padded_capacity();
     }
     return 0;
 }

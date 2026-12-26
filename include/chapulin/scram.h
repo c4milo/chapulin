@@ -15,7 +15,7 @@
 // without CH_CPU_PROBED or with a bit this object does not define.
 //
 // No call keeps state, allocates or draws randomness. Each reads the
-// bytes the caller passes, writes into a room the caller gives and
+// bytes the caller passes, writes into a buffer the caller gives and
 // sizes, and keeps no pointer once it returns. A SCRAM client or server
 // draws its nonce and its salt from its own random source.
 //

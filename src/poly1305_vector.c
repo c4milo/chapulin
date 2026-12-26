@@ -423,7 +423,7 @@ static __attribute__((noinline)) void multipliers_set(powers *of_r, size_t pairs
 // group, two pairs, under the set's last two multipliers, r^4 and r^2.
 // Each pass after it but the last multiplies by the set and carries. The
 // last pass, or the one group of a call of one group, takes the powers the
-// last blocks are owed.
+// last blocks need.
 static inline __attribute__((always_inline)) void passes(sums d[5], words h[5], const uint8_t *m,
                                                          size_t n, powers *of_r, size_t pairs) {
     size_t pass_bytes = PAIR_BYTES * pairs;

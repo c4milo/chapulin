@@ -1,7 +1,7 @@
 invariant: INV-14
 file: src/srv_message.h
 catches: srv_quic_test
-reason: a QUIC server stages its EncryptedExtensions in a frame with no room
+reason: a QUIC server stages its EncryptedExtensions in a frame with no buffer
   for the transport parameters RFC 9001 section 8.2 makes it send, so
   srv_build_encrypted_extensions returns 0 and the handshake fails with
   CH_ECAP after the ServerHello once the body passes about 45 bytes.

@@ -28,7 +28,7 @@
 // server's flight, the client's Certificate after the flight of a
 // handshake that asked, its CertificateVerify after a Certificate that
 // carried a list, and its Finished last. So the driver reads no Finished
-// where a Certificate or a CertificateVerify is owed (INV-86).
+// where a Certificate or a CertificateVerify is pending (INV-86).
 //
 // srv_identity_live, srv_identities_usable and srv_identity_check are
 // stubbed too, for two reasons. The real srv_identity_check signs and
@@ -402,7 +402,7 @@ static void fill_cfg(ch_cfg *cfg, ch_alpn_protocol *protocols, const uint8_t *na
     cfg->srv.sni_cap = nondet_size_t();
     cfg->srv.require_server_name = nondet_u8();
 #ifdef CH_SRV_CLIENT_AUTH
-    // Any client-certificate mode. The anchors and the room are
+    // Any client-certificate mode. The anchors and the buffer are
     // srv_client_auth_config_ok's to judge, which is a stub here.
     cfg->srv.client_auth = nondet_u8();
 #endif

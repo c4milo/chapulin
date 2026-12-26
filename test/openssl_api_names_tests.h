@@ -70,7 +70,7 @@ static void check_name(const X509_NAME *name, const expected_entry *want, int co
 }
 
 // X509_NAME_get_index_by_NID walks the entries of one type, and
-// X509_NAME_get_text_by_NID copies the first, cut to the room. OpenSSL 4
+// X509_NAME_get_text_by_NID copies the first, cut to the buffer. OpenSSL 4
 // marks the second call deprecated and still has it, so the test calls
 // it at both lines, with that warning off for this one function.
 #pragma GCC diagnostic push

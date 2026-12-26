@@ -339,7 +339,7 @@ def main(argv):
     roots = [p for p in run("git", "ls-files", "src/*.c", "src/*.h") if p.count("/") == 1]
     roots += run("git", "ls-files", "include/chapulin/*.h")
     # A QUIC object compiles neither list: QUIC_REPLACED names the six
-    # sources the mode replaces outright, QUIC_PENDING the four that owe an
+    # sources the mode replaces outright, QUIC_PENDING the four that need an
     # arm they do not have yet. Asking what those contribute under the
     # define reads text no build compiles -- three of them do not even
     # preprocess to the same macros, because the define closes the include

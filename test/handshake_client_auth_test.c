@@ -291,8 +291,8 @@ static void test_certificate_verify(void) {
     both_slots(&cfg);
     check_verify_message(&cfg, SIGALG_ECDSA_P256_SHA256);
     check_verify_message(&cfg, SIGALG_RSA_PSS_RSAE_SHA256);
-    // A room one byte under the longest message: CH_ECAP, internal_error,
-    // and nothing left in the room.
+    // A buffer one byte under the longest message: CH_ECAP, internal_error,
+    // and nothing left in the buffer.
     uint8_t hash[SHA256_LEN] = {0};
     uint8_t out[HCA_CERTIFICATE_VERIFY_MAX];
     size_t out_len = 1;
@@ -302,7 +302,7 @@ static void test_certificate_verify(void) {
                                        8 + rsa_key.n_len - 1, &out_len, &alert) == CH_ECAP);
     CHECK(out_len == 0 && alert == ALERT_INTERNAL_ERROR && out[0] == 0 &&
           out[8 + rsa_key.n_len - 2] == 0 && out[8 + rsa_key.n_len - 1] == 0xa5);
-    // The ECDSA room is P256_SIG_MAX, whatever the signature's length.
+    // The ECDSA buffer is P256_SIG_MAX, whatever the signature's length.
     CHECK(hca_write_certificate_verify(&cfg, SIGALG_ECDSA_P256_SHA256, hash, sizeof hash, out,
                                        8 + P256_SIG_MAX - 1, &out_len, &alert) == CH_ECAP);
 }
@@ -318,7 +318,7 @@ static struct {
     int final_was_last;
 } cut;
 
-static size_t cut_room;
+static size_t cut_len;
 
 static int count_record(void *ctx, size_t sealed_len, int last) {
     (void)ctx;
@@ -326,7 +326,7 @@ static int count_record(void *ctx, size_t sealed_len, int last) {
     cut.count++;
     cut.plaintext_len += plaintext_len;
     cut.lasts += (size_t)last;
-    cut.short_before_last += (size_t)(!last && plaintext_len != cut_room);
+    cut.short_before_last += (size_t)(!last && plaintext_len != cut_len);
     cut.final_was_last = last;
     return CH_OK;
 }
@@ -355,8 +355,8 @@ static void present_state(ch_tls_priv *t, handshake_state *h, uint16_t limit) {
 static void test_records(void) {
     static ch_tls_priv t;
     static handshake_state h;
-    cut_room = 64;
-    present_state(&t, &h, (uint16_t)cut_room);
+    cut_len = 64;
+    present_state(&t, &h, (uint16_t)cut_len);
     uint16_t sigalg = hsf_presented_scheme(&h);
     CHECK(sigalg == SIGALG_ECDSA_P256_SHA256);
     memset(&cut, 0, sizeof cut);
@@ -365,7 +365,7 @@ static void test_records(void) {
     CHECK(hca_certificate_head(&t.cfg.client_ecdsa_p256, head) == 1);
     size_t least = stated_len(head) + 8 + 4 + SHA256_LEN;
     CHECK(cut.plaintext_len > least && cut.plaintext_len <= least + P256_SIG_MAX);
-    CHECK(cut.count == (cut.plaintext_len + cut_room - 1) / cut_room);
+    CHECK(cut.count == (cut.plaintext_len + cut_len - 1) / cut_len);
     CHECK(cut.lasts == 1 && cut.final_was_last && cut.short_before_last == 0);
     // A request that names no scheme of a slot, or no request, presents
     // nothing.
@@ -382,8 +382,8 @@ static void test_records(void) {
 static void test_head_refusal(void) {
     static ch_tls_priv t;
     static handshake_state h;
-    cut_room = 64;
-    present_state(&t, &h, (uint16_t)cut_room);
+    cut_len = 64;
+    present_state(&t, &h, (uint16_t)cut_len);
     uint8_t head[HCA_CERTIFICATE_HEAD_LEN];
     memset(head, 0xa5, sizeof head);
     one_certificate(&t.cfg.client_ecdsa_p256, HCA_U24_MAX - 9);

@@ -1,7 +1,7 @@
 // The configurations of the device arm that every init call refuses, each
 // beside one it takes (srv_cfg.h): the lengths of a CA key at their
 // bounds, its algorithm, the buffer that holds its longest chain, the
-// pins and their count, the room of the client's leaf, and a field beside a
+// pins and their count, the buffer of the client's leaf, and a field beside a
 // server that asks nothing.
 //
 // Included by test/srv_client_device_test.c alone, after its script.
@@ -126,7 +126,7 @@ static void test_arm_fields(void) {
     changed = cfg;
     changed.srv.client_auth = 3;
     CHECK(!init_takes(&changed));
-    // The arm keeps the client's leaf in the caller's room (docs/decisions.md 324).
+    // The arm keeps the client's leaf in the caller's buffer (docs/decisions.md 324).
     changed = cfg;
     changed.srv.client_leaf = NULL;
     CHECK(!init_takes(&changed));

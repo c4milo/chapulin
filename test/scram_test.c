@@ -110,7 +110,7 @@ static void pbkdf2_vectors_hold(void) {
     }
 }
 
-// The refusals, each with an output room it must leave as it was, and
+// The refusals, each with an output buffer it must leave as it was, and
 // the bound on the output: the longest output runs, and one byte more is
 // refused.
 static void pbkdf2_bounds_hold(void) {
@@ -266,24 +266,24 @@ static void base64_vectors_hold(void) {
         expect(CH_BASE64_DECODED_LEN_MAX(text_len) >= n, 1, "CH_BASE64_DECODED_LEN_MAX");
         memset(text, 0x5a, sizeof text);
         expect(ch_base64_encode((const uint8_t *)pairs[i].bytes, n, text, text_len, &got), CH_OK,
-               "a vector encodes into the exact room");
+               "a vector encodes into the exact buffer");
         expect(got == text_len && memcmp(text, pairs[i].text, text_len) == 0, 1,
                "the text is the vector's");
         expect(text[text_len], 0x5a, "the encoder writes no byte past the text");
         memset(bytes, 0x5a, sizeof bytes);
         expect(ch_base64_decode((const uint8_t *)pairs[i].text, text_len, bytes, n, &got), CH_OK,
-               "a vector decodes into the exact room");
+               "a vector decodes into the exact buffer");
         expect(got == n && memcmp(bytes, pairs[i].bytes, n) == 0, 1, "the bytes are the vector's");
         expect(bytes[n], 0x5a, "the decoder writes no byte past the bytes");
         if (n != 0) {
             memset(text, 0x5a, sizeof text);
             got = 99;
             expect(ch_base64_encode((const uint8_t *)pairs[i].bytes, n, text, text_len - 1, &got),
-                   CH_ECAP, "a text room one byte short is refused");
+                   CH_ECAP, "a text buffer one byte short is refused");
             expect(text[0] == 0x5a && got == 99, 1, "a refused encode writes nothing");
             memset(bytes, 0x5a, sizeof bytes);
             expect(ch_base64_decode((const uint8_t *)pairs[i].text, text_len, bytes, n - 1, &got),
-                   CH_ECAP, "a byte room one byte short is refused");
+                   CH_ECAP, "a byte buffer one byte short is refused");
             expect(bytes[0] == 0x5a && got == 0, 1, "a refused decode writes nothing");
         }
     }

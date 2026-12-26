@@ -5,8 +5,8 @@ reason: Neither side's ch_cfg names the options' peer_chain, so neither
   session copies the path it verified, and peer_certificate answers null.
 
 --- old
-    cfg.peer_chain = if (room.len == 0) null else room.ptr;
-    cfg.peer_chain_cap = room.len;
+    cfg.peer_chain = if (buffer.len == 0) null else buffer.ptr;
+    cfg.peer_chain_cap = buffer.len;
 --- new
     _ = cfg;
-    _ = room;
+    _ = buffer;

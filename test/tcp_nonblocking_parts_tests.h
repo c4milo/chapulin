@@ -14,7 +14,7 @@
 #include "handshake_post.h"
 #include "tcp_nonblocking_read_tests.h"
 
-// One message longer than tx, and room for its header and a record.
+// One message longer than tx, and space for its header and a record.
 #define PARTS_LONG_LEN (CH_HELD_MAX + 37)
 #define PARTS_BUF_LEN (2 * CH_HELD_MAX + 1024)
 _Static_assert(PARTS_LONG_LEN + REC_OVERHEAD <= WIRE_MAX,
@@ -150,8 +150,8 @@ static void parts_long_ticket(ch_tcp_priv *client, ch_tcp_priv *server, size_t h
     parts_long(HS_NEW_SESSION_TICKET);
     parts_pair(client, server);
     parts_read(client, server, parts_msg, header_len);
-    size_t owed = header_len < HSPOST_HEADER_LEN ? 0 : PARTS_LONG_LEN - header_len;
-    CHECK(client->t.skip_left == owed && client->t.held_fill == (owed == 0 ? header_len : 0));
+    size_t pending = header_len < HSPOST_HEADER_LEN ? 0 : PARTS_LONG_LEN - header_len;
+    CHECK(client->t.skip_left == pending && client->t.held_fill == (pending == 0 ? header_len : 0));
     size_t half = PARTS_LONG_LEN / 2;
     parts_read(client, server, parts_msg + header_len, half - header_len);
     CHECK(client->t.skip_left == PARTS_LONG_LEN - half && client->t.held_fill == 0);
@@ -236,7 +236,7 @@ static void parts_length_past_the_cap(ch_tcp_priv *client, ch_tcp_priv *server) 
 
 // A header in parts that names a message with no body. The message is
 // whole once its header is, and neither type parses at that length: each
-// owes decode_error, and the session meets no assertion on the way.
+// requires decode_error, and the session meets no assertion on the way.
 static void parts_empty_message(ch_tcp_priv *client, ch_tcp_priv *server) {
     static const uint8_t update[HSPOST_HEADER_LEN] = {HS_KEY_UPDATE, 0, 0, 0};
     static const uint8_t ticket[HSPOST_HEADER_LEN] = {HS_NEW_SESSION_TICKET, 0, 0, 0};

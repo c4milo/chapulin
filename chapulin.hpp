@@ -15,7 +15,7 @@
 // object exports ch_connect, ch_read, ch_write, ch_writable_len and
 // ch_close, and Session forwards them. A TRANSPORT=tcp-nonblocking object
 // exports ch_read_in_place, ch_seal_in_place, ch_writable_len,
-// ch_seal_room, ch_close_out and ch_fail_out in their place, and Session
+// ch_seal_len_max, ch_close_out and ch_fail_out in their place, and Session
 // forwards those (docs/decisions.md 247, 248 and 253). A
 // TRANSPORT=quic-nonblocking object exports none of the five and
 // eighteen ch_quic_ entries instead, so Quic forwards those, and Config
@@ -592,7 +592,7 @@ struct [[nodiscard]] Anchors {
 // A root that decodes is not authenticated. The call reads no
 // root's signature, dates or extensions. The roots are trusted because
 // an operator placed the file (pem_files.h says the rest). The caller sizes
-// both rooms: der, the DER's bytes, and anchors, anchor_max entries. The
+// both buffers: der, the DER's bytes, and anchors, anchor_max entries. The
 // call refuses a bundle that does not fit them. The anchors point into
 // der, which must outlive every Session that uses them. The chain and key
 // calls of a server role have no forwarder, because this wrapper carries
@@ -642,7 +642,7 @@ class Session {
 #ifdef CH_TRANSPORT_TCP_NONBLOCKING
         // This transport writes its close_notify into the caller's storage
         // (close_out), so the destructor wipes and drops the record: a
-        // caller that owes the peer one calls close_out first.
+        // caller that has to send the peer one calls close_out first.
         uint8_t record[CH_ALERT_RECORD_LEN];
         size_t record_len = 0;
         (void)ch_close_out(&tls_, record, sizeof record, &record_len);
@@ -691,11 +691,11 @@ class Session {
     }
 
 #ifdef CH_TRANSPORT_TCP_NONBLOCKING
-    // Forwards ch_seal_room: the most plaintext one seal_in_place() seals
+    // Forwards ch_seal_len_max: the most plaintext one seal_in_place() seals
     // when its records and the KeyUpdate it writes into side share cap
     // bytes (tcp_nonblocking.h).
-    size_t seal_room(size_t cap) const {
-        return ch_seal_room(&tls_, cap);
+    size_t seal_len_max(size_t cap) const {
+        return ch_seal_len_max(&tls_, cap);
     }
 #endif
 
@@ -854,8 +854,8 @@ class Quic {
         return static_cast<Status>(ch_quic_crypto_in(&quic_, level, bytes.data, bytes.size));
     }
 
-    // Takes the one handshake message owed at that level, whole or not at
-    // all. An ok() result with size 0 means nothing is owed there.
+    // Takes the one handshake message pending at that level, whole or not at
+    // all. An ok() result with size 0 means nothing is pending there.
     Written crypto_out(uint8_t level, Bytes into) {
         Written result;
         result.value = ch_quic_crypto_out(&quic_, level, into.data, into.size, &result.size);

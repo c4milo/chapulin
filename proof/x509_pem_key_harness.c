@@ -2,7 +2,7 @@
 //
 // The two key readers are x509_pem_read_pkcs8 and x509_pem_read_sec1.
 // They are memory-safe and UB-free over a key's DER of any n bytes up to
-// one past CH_PEM_KEY_DER_MAX, the room pem_files.c decodes a key into.
+// one past CH_PEM_KEY_DER_MAX, the buffer pem_files.c decodes a key into.
 // They
 // honour their contract (x509_pem.h). On 1, the point, when there is
 // one, is 64 bytes inside the DER. On 0, the scalar holds what the caller
@@ -10,7 +10,7 @@
 //
 // x509_pem_parameters_are_p256 is memory-safe over an EC PARAMETERS
 // block's DER of any n bytes up to one past CH_PEM_PARAMETERS_DER_MAX,
-// the room pem_files.c decodes it into. It answers 1 for prime256v1's
+// the buffer pem_files.c decodes it into. It answers 1 for prime256v1's
 // OBJECT IDENTIFIER alone: on 1, n is 10 and the bytes are the OID's.
 //
 // Concrete, as proof/x509_pem_harness.c is. The DER primitives in

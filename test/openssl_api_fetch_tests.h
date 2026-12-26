@@ -111,12 +111,12 @@ static void test_one_call_digest(void) {
 // 1 when EVP_EncodeBlock writes text and its NUL for the len bytes at
 // bytes, and no byte after the NUL.
 static int encodes_to(const char *bytes, int len, const char *text) {
-    unsigned char room[128];
+    unsigned char buffer[128];
     size_t text_len = strlen(text);
-    memset(room, 'x', sizeof room);
-    int got = EVP_EncodeBlock(room, (const unsigned char *)bytes, len);
-    return got == (int)text_len && memcmp(room, text, text_len) == 0 && room[text_len] == '\0' &&
-           room[text_len + 1] == 'x';
+    memset(buffer, 'x', sizeof buffer);
+    int got = EVP_EncodeBlock(buffer, (const unsigned char *)bytes, len);
+    return got == (int)text_len && memcmp(buffer, text, text_len) == 0 &&
+           buffer[text_len] == '\0' && buffer[text_len + 1] == 'x';
 }
 
 static void test_encode_block(void) {
@@ -140,23 +140,23 @@ static void test_encode_block(void) {
 }
 
 static void test_encode_block_refused(void) {
-    unsigned char room[8];
-    memset(room, 'x', sizeof room);
+    unsigned char buffer[8];
+    memset(buffer, 'x', sizeof buffer);
     // An n of 0 or less writes the NUL alone, as OpenSSL does.
-    CHECK(EVP_EncodeBlock(room, NULL, 0) == 0 && room[0] == '\0' && room[1] == 'x');
-    room[0] = 'x';
-    CHECK(EVP_EncodeBlock(room, (const unsigned char *)"f", -1) == 0 && room[0] == '\0');
-    room[0] = 'x';
+    CHECK(EVP_EncodeBlock(buffer, NULL, 0) == 0 && buffer[0] == '\0' && buffer[1] == 'x');
+    buffer[0] = 'x';
+    CHECK(EVP_EncodeBlock(buffer, (const unsigned char *)"f", -1) == 0 && buffer[0] == '\0');
+    buffer[0] = 'x';
     ERR_clear_error();
     CHECK(EVP_EncodeBlock(NULL, (const unsigned char *)"f", 1) == -1);
     CHECK(ERR_GET_REASON(ERR_peek_last_error()) == ERR_R_PASSED_NULL_PARAMETER);
-    CHECK(EVP_EncodeBlock(room, NULL, 1) == -1 && room[0] == 'x');
+    CHECK(EVP_EncodeBlock(buffer, NULL, 1) == -1 && buffer[0] == 'x');
     ERR_clear_error();
     // The first input whose text is longer than INT_MAX. The refusal reads
     // no byte of f, so one byte stands for the input.
-    CHECK(EVP_EncodeBlock(room, (const unsigned char *)"f", BASE64_INPUT_LEN_MAX + 1) == -1);
+    CHECK(EVP_EncodeBlock(buffer, (const unsigned char *)"f", BASE64_INPUT_LEN_MAX + 1) == -1);
     CHECK(ERR_GET_REASON(ERR_peek_last_error()) == ERR_R_PASSED_INVALID_ARGUMENT);
-    CHECK(EVP_EncodeBlock(room, (const unsigned char *)"f", INT_MAX) == -1 && room[0] == 'x');
+    CHECK(EVP_EncodeBlock(buffer, (const unsigned char *)"f", INT_MAX) == -1 && buffer[0] == 'x');
     ERR_clear_error();
 }
 

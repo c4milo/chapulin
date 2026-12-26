@@ -44,9 +44,9 @@
 //  - peer_chain: peer_chain_cap bytes of the caller's, where the session
 //    copies the certificates of the path it verified, for
 //    ch_peer_certificate (session_report.h, docs/decisions.md 259). NULL
-//    with a cap of 0 copies nothing. A room is at least buf_len bytes, so
+//    with a cap of 0 copies nothing. A buffer is at least buf_len bytes, so
 //    the certificates of any Certificate message the session takes fit
-//    it. The caller owns the room and keeps it while it reads a
+//    it. The caller owns the buffer and keeps it while it reads a
 //    certificate there.
 //  - cipher_suites: cipher_suite_count code points, under SUITE=aesgcm
 //    alone: the suites the ClientHello offers, in the caller's order of
@@ -128,7 +128,7 @@ typedef struct {
 
 // SPKI pins one configuration may carry. RFC 7858 §4.2 asks for a
 // primary pin and a backup pin, and a rotation holds the old primary for
-// a while beside both, so four leaves room for one more.
+// a while beside both, so four leaves space for one more.
 #define CH_SPKI_PIN_MAX 4
 
 // The length of one SPKI pin is CH_SPKI_PIN_LEN, which srv_cfg_types.h defines for a server's
