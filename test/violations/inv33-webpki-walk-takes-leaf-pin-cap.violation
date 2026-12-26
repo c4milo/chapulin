@@ -11,6 +11,6 @@ reason: the walk frames an entry up to CH_WEBPKI_LEAF_PIN_CERT_MAX, the
   object.
 
 --- old
-        int rc = webpki_read_entry(&r, CH_WEBPKI_CERT_MAX, &out->cert[out->count],
+        int rc = webpki_read_entry(&r, CH_WEBPKI_CERT_MAX, &cert, &cert_len, alert);
 --- new
-        int rc = webpki_read_entry(&r, CH_WEBPKI_LEAF_PIN_CERT_MAX, &out->cert[out->count],
+        int rc = webpki_read_entry(&r, CH_WEBPKI_LEAF_PIN_CERT_MAX, &cert, &cert_len, alert);

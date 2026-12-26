@@ -2190,7 +2190,7 @@ does nothing more.
       names, because there is no anchor, clock or hostname to check them
       against. Every entry is framed by the walk's own framing, but only
       the leaf is kept, so pins alone take any number of entries the
-      message holds, where the walk takes `CH_WEBPKI_FLIGHT_ENTRIES`. For
+      message holds, as the walk does since entry 367. For
       the same reason every entry, the leaf included, may take
       `CH_WEBPKI_LEAF_PIN_CERT_MAX` bytes, 16375, the largest certificate
       one entry carries in the 0x4000-byte message body every handshake
@@ -29519,3 +29519,27 @@ does nothing more.
       holds, and neither call measures one.
     - **What holds it.** `tools/standard-terms.py` reads each code file, and
       `test/standard_terms_test.py` holds it to names it must refuse and names it must take.
+
+367. **The chain walk takes a list of any number of certificates, and stores the first four.** It
+    refused a fifth. On 2026-12-26 `api.stripe.com` sent five, so no client under anchors could
+    connect to it.
+
+    - **What Stripe sends.** The leaf, its issuer, and three cross-signed certificates of the
+      issuer's other root: 7,908 bytes in all, the largest 2,133. The list holds two paths, for
+      clients that trust one root and clients that trust the other. RFC 9846 §4.5.1 says that a
+      client should be prepared for such certificates. The walk needs two of the five.
+    - **The rule.** `read_entries` frames every entry, and stores the first
+      `CH_WEBPKI_FLIGHT_ENTRIES`. A later entry is skipped once its length and its empty extensions
+      vector are read, so `unsupported_extension` and the size cap hold on it too. The walk reads
+      `CH_WEBPKI_CHAIN_MAX` entries at most, 3, so no entry that it could read is skipped, and a
+      `_Static_assert` keeps that order between the two limits.
+    - **What does not change.** No limit, no size of a session and no receive floor.
+      `CH_TRUST_MIN_RXBUF` holds four entries of `CH_WEBPKI_CERT_MAX` bytes, which is more than the
+      five that Stripe sends. The 0x4000-byte message body and the receive buffer bound the list, as
+      they do under pins alone.
+    - **A cap of five or eight was refused.** It would raise the receive floor by 3,077 bytes for
+      each entry, or break its meaning, and the next server that sends one more would fail again.
+    - **What holds it.** `test_flight_entries_boundary` accepts a fifth and a sixth entry, and
+      refuses each framing fault on the last. The differential test compares a list of five with
+      `Spec.Webpki.readEntries?`. `inv14-webpki-fifth-entry-refused` restores the old cap, and
+      `inv14-webpki-later-entry-unframed` skips the framing of a later entry.

@@ -51,10 +51,6 @@ open Spec.Bytes Spec.X509 Spec.WebpkiSpki Spec.WebpkiSigalg Spec.WebpkiCert
 /-- `CH_WEBPKI_CHAIN_MAX`: the certificates the walk reads and verifies. -/
 def chainMax : Nat := 3
 
-/-- `CH_WEBPKI_FLIGHT_ENTRIES`: the entries one Certificate message may
-carry. -/
-def flightEntries : Nat := 4
-
 /-- One trust anchor: a root's subject Name as its whole DER `Name` TLV,
 its public key as its whole DER `SubjectPublicKeyInfo`, and, when the
 caller gives it, the root's own certificate (docs/decisions.md 263). An
@@ -139,10 +135,14 @@ def entriesFrom (certMax : Nat) :
       else if b[off + 3 + len]! != 0 || b[off + 4 + len]! != 0 then none
       else entriesFrom certMax fuel b (off + 5 + len) (slice b (off + 3) len :: acc)
 
-/-- The CertificateEntry list: 1 to `flightEntries` entries of at most
-`certificateMax` bytes each, filling the list exactly. -/
+/-- The CertificateEntry list: one entry or more, of at most
+`certificateMax` bytes each, filling the list exactly. An entry takes at
+least six bytes, so one more fuel than the list has bytes reads every
+entry the list can hold. The C stores the first
+`CH_WEBPKI_FLIGHT_ENTRIES` alone, more than the `chainMax` that the walk
+reads, so the walk answers the same over the whole list. -/
 def readEntries? (list : ByteArray) : Option (List ByteArray) :=
-  entriesFrom certificateMax (flightEntries + 1) list 0 []
+  entriesFrom certificateMax (list.size + 1) list 0 []
 
 /-- `notBefore ≤ now ≤ notAfter`, both ends inclusive (RFC 5280
 §4.1.2.5). -/

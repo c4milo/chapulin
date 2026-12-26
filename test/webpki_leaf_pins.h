@@ -223,16 +223,16 @@ static int leaf_under_entries(const char *leaf_row, size_t count, size_t extensi
     return leaf_pin_call(message, message_len, pin, alert);
 }
 
-// Pins alone store no entry after the leaf, so the walk's
-// CH_WEBPKI_FLIGHT_ENTRIES does not bound them (docs/decisions.md 65):
-// one entry past it passes, and so do nine, a leaf under the eight
-// intermediates the QUIC Interop Runner's amplificationlimit case sends.
-// Every entry is still framed: the ninth refuses an extensions vector and
-// a list one byte short.
+// Pins alone store no entry after the leaf, so no count bounds the list
+// (docs/decisions.md 65): one entry past CH_WEBPKI_FLIGHT_ENTRIES
+// passes, and so do nine, a leaf under the eight intermediates the QUIC
+// Interop Runner's amplificationlimit case sends. Every entry is still
+// framed: the ninth refuses an extensions vector and a list one byte
+// short.
 static void test_leaf_pin_entry_count(void) {
     uint8_t alert = 0;
     int rc = leaf_under_entries("r2", CH_WEBPKI_FLIGHT_ENTRIES + 1, 0, 0, &alert);
-    check_refusal("one entry past the walk's cap", rc, alert, CH_OK, ALERT_BAD_CERTIFICATE);
+    check_refusal("one entry past what the walk stores", rc, alert, CH_OK, ALERT_BAD_CERTIFICATE);
     rc = leaf_under_entries("r2", 9, 0, 0, &alert);
     check_refusal("a leaf under eight intermediates", rc, alert, CH_OK, ALERT_BAD_CERTIFICATE);
     rc = leaf_under_entries("r2", 9, 1, 0, &alert);

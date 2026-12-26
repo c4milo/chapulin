@@ -194,9 +194,10 @@ walk sends, and several steps share one alert. `depth` is 0 at the leaf.
 1. Read the `Certificate` message. Refuse a non-empty
    `certificate_request_context`. Read every entry's framing, its
    length and its extensions vector: refuse an entry over
-   `CH_WEBPKI_CERT_MAX`, more than `CH_WEBPKI_FLIGHT_ENTRIES` entries,
-   and a non-empty extensions vector on any entry, the last with
-   `unsupported_extension` (see "Decisions").
+   `CH_WEBPKI_CERT_MAX`, and a non-empty extensions vector on any entry,
+   the last with `unsupported_extension` (see "Decisions"). Store the
+   first `CH_WEBPKI_FLIGHT_ENTRIES` entries, and skip each later one once
+   its framing is read.
 2. Read entry 0 as the leaf.
 3. Check the leaf's profile: version 3, a serial inside 20 value bytes, a
    subjectAltName present, `keyUsage` asserting `digitalSignature`,
@@ -794,8 +795,7 @@ caller sets up to `CH_SPKI_PIN_MAX` (4) of them in `ch_cfg.spki_pins`.
 - **A chain under pins alone** has no anchor, clock or hostname to check
   it against, so a pin must name the leaf's key and no other key counts.
   Every entry is framed as the walk frames it, but only the leaf is kept,
-  so the walk's `CH_WEBPKI_FLIGHT_ENTRIES` does not cap the count and
-  its `CH_WEBPKI_CERT_MAX` does not cap the size: the 16 KiB handshake
+  so the walk's `CH_WEBPKI_CERT_MAX` does not cap the size: the 16 KiB handshake
   message cap and the receive buffer do. Every entry, the leaf included,
   may take `CH_WEBPKI_LEAF_PIN_CERT_MAX` bytes, 16375, the most one entry
   holds in a message body of 0x4000 bytes. A caller whose server sends a
@@ -1121,7 +1121,7 @@ measured inputs, and the formula is given.
 | `CH_WEBPKI_CERT_MAX` | 3072 | measured: the largest captured certificate is the 2104 B S3 leaf; the walk's cap, which pins alone do not apply |
 | `CH_WEBPKI_LEAF_PIN_CERT_MAX` | 16375 | derived: `0x4000 - 1 - 3 - 3 - 2`, one entry filling the largest Certificate message body; every entry's cap under pins alone |
 | `CH_WEBPKI_CHAIN_MAX` | 3 | measured: the Let's Encrypt capture needs 3 (leaf, YE2, Root YE, then the ISRG Root X2 anchor); the other three need 2 |
-| `CH_WEBPKI_FLIGHT_ENTRIES` | 4 | measured: Let's Encrypt sends 4; the walk's cap, which pins alone do not apply |
+| `CH_WEBPKI_FLIGHT_ENTRIES` | 4 | measured: Let's Encrypt sends 4; the entries the walk stores and the receive floor counts, and no cap on what a server sends (docs/decisions.md 367) |
 | `CH_TRUST_MIN_RXBUF` | 12338 B | derived: `4 * (3072 + 5) + 8 + 22`, the largest Certificate message plus the record that completes it |
 | `CH_WEBPKI_EXT_COUNT_MAX` | 16 | measured: the S3 leaf carries 10 |
 | `CH_WEBPKI_EXT_TLV_MAX` | 1024 | measured: the S3 leaf's subjectAltName Extension TLV is 653 B |
@@ -1173,8 +1173,10 @@ the two-name offer an HTTP caller sends.
 
 `CH_WEBPKI_FLIGHT_ENTRIES` is sized separately from the walk, because a
 server may append entries the walk never reads and every captured chain
-does. Pins alone store only the leaf, so they apply no count cap, and
-they cap each entry at `CH_WEBPKI_LEAF_PIN_CERT_MAX` rather than
+does. It counts the entries the walk stores and the ones the receive
+floor holds at their largest. A server may send more:
+`api.stripe.com` sends five, 7,908 bytes in all, because its list holds
+two paths. Pins alone store only the leaf, and they cap each entry at `CH_WEBPKI_LEAF_PIN_CERT_MAX` rather than
 `CH_WEBPKI_CERT_MAX`. A caller whose server sends a longer chain or a
 larger certificate sizes the receive buffer to hold its whole
 Certificate message: at most a 4-byte header and a body of 0x4000

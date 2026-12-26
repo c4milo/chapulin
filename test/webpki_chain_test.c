@@ -32,8 +32,8 @@ static int failures = 0;
     } while (0)
 
 #define HANDSHAKE_CERTIFICATE 11
-// Entries this file frames into one list, two over the flight cap so
-// the refused side of that boundary fits.
+// Entries this file frames into one list, two more than the walk stores,
+// so the entries it frames and skips fit.
 #define TEST_ENTRIES_MAX ((size_t)6)
 #define TEST_LIST_MAX (TEST_ENTRIES_MAX * (CH_WEBPKI_CERT_MAX + 5))
 
@@ -365,8 +365,13 @@ static void test_entry_size_boundary(void) {
     CHECK(walk_framed(aws, &e, &alert) == CH_EPROTO && alert == ALERT_BAD_CERTIFICATE);
 }
 
-// CH_WEBPKI_FLIGHT_ENTRIES bounds the list. The letsencrypt row sends
-// exactly four entries and is accepted; a fifth refuses the message.
+// CH_WEBPKI_FLIGHT_ENTRIES bounds what the walk stores, and not what a
+// server may send (docs/decisions.md 367). The letsencrypt row sends
+// exactly four entries. One and two more, which no walk reads, change
+// nothing, whatever a CertificateEntry can frame them around. Each one is
+// still framed: an extensions vector, a certificate over
+// CH_WEBPKI_CERT_MAX and a list one byte short refuse the message there
+// as they do on an entry the walk stores.
 static void test_flight_entries_boundary(void) {
     const webpki_corpus_chain *letsencrypt = row_named(ROW_LETSENCRYPT, "letsencrypt");
     entries e = row_entries(letsencrypt);
@@ -376,6 +381,29 @@ static void test_flight_entries_boundary(void) {
     e.cert[e.count] = invalid_der;
     e.cert_len[e.count] = sizeof invalid_der;
     e.count++;
+    alert = 0;
+    CHECK(walk_framed(letsencrypt, &e, &alert) == CH_OK);
+    e.cert[e.count] = invalid_der;
+    e.cert_len[e.count] = sizeof invalid_der;
+    e.count++;
+    CHECK(e.count == TEST_ENTRIES_MAX);
+    CHECK(walk_framed(letsencrypt, &e, &alert) == CH_OK);
+
+    static uint8_t list[TEST_LIST_MAX];
+    size_t list_len = frame_list(list, &e);
+    webpki_leaf_info leaf;
+    CHECK(walk(letsencrypt, list, list_len - 1, &leaf, &alert) == CH_EPROTO &&
+          alert == ALERT_BAD_CERTIFICATE);
+    list[list_len - 1] = 1;
+    alert = 0;
+    CHECK(walk(letsencrypt, list, list_len, &leaf, &alert) == CH_EPROTO &&
+          alert == ALERT_UNSUPPORTED_EXTENSION);
+
+    static uint8_t junk[CH_WEBPKI_CERT_MAX + 1];
+    e.cert[e.count - 1] = junk;
+    e.cert_len[e.count - 1] = CH_WEBPKI_CERT_MAX;
+    CHECK(walk_framed(letsencrypt, &e, &alert) == CH_OK);
+    e.cert_len[e.count - 1] = CH_WEBPKI_CERT_MAX + 1;
     alert = 0;
     CHECK(walk_framed(letsencrypt, &e, &alert) == CH_EPROTO && alert == ALERT_BAD_CERTIFICATE);
 }

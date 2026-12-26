@@ -763,8 +763,8 @@ Spec.WebpkiCert.readExtensions? : (isCa : Bool) → (b : ByteArray) → (off : N
 Spec.Webpki.verifyChain : Config → (list : ByteArray) → Verdict
                         -- the TRUST=webpki chain walk (docs/webpki.md, "The chain
                         -- walk") over one RFC 9846 §4.5.1 CertificateEntry list:
-                        -- readEntries? frames 1 to flightEntries (4) entries of at
-                        -- most certificateMax (3072) bytes; entry 0 parses under the
+                        -- readEntries? frames one entry or more, each of at most
+                        -- certificateMax (3072) bytes; entry 0 parses under the
                         -- leaf arm, its validity covers the clock at both ends
                         -- inclusive, and a dNSName of its subjectAltName matches the
                         -- hostname, or, for a leaf with none, its commonName; then
@@ -819,7 +819,7 @@ Spec.WebpkiPin.pathPinned : (pins : List ByteArray) → (anchors : List Anchor) 
 Spec.WebpkiPin.verifyLeafPin : (pins : List ByteArray) → (list : ByteArray) → LeafVerdict
                         -- an X.509 CertificateEntry list under SPKI pins alone
                         -- (docs/decisions.md 65): readLeafEntries? frames it as
-                        -- readEntries? does, with no flightEntries cap and every entry
+                        -- readEntries? does, with every entry
                         -- up to leafPinCertificateMax (16375, CH_WEBPKI_LEAF_PIN_CERT_MAX)
                         -- bytes in place of certificateMax; entry 0 read by
                         -- certificateKey?, at most leafPinCertificateMax bytes, only as

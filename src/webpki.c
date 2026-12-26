@@ -87,17 +87,19 @@ int webpki_read_entry(rbuf *r, size_t cert_max, const uint8_t **cert, size_t *ce
     return CH_OK;
 }
 
+_Static_assert(CH_WEBPKI_FLIGHT_ENTRIES >= CH_WEBPKI_CHAIN_MAX,
+               "read_entries stores each entry the walk may read");
+
 // The CertificateEntry list of RFC 9846 §4.5.1, one webpki_read_entry
-// per entry. Returns CH_OK when the list holds 1 to
-// CH_WEBPKI_FLIGHT_ENTRIES entries of at most CH_WEBPKI_CERT_MAX bytes
-// each, every extensions vector is empty, and the entries fill the list
-// exactly. Otherwise CH_EPROTO, with *alert naming which rule failed:
-// bad_certificate for the framing, unsupported_extension for a non-empty
-// extensions vector. The framing of every entry is read, the trailing
-// ones included, so a CertificateEntry extension is refused wherever it
-// sits: this client offers no extension a CertificateEntry could answer,
-// and RFC 9846 §4.3 names unsupported_extension for a reply to an
-// extension the peer never sent (docs/webpki.md, "Decisions").
+// per entry. Returns CH_OK when the list holds one entry or more of at
+// most CH_WEBPKI_CERT_MAX bytes each, every extensions vector is empty,
+// and the entries fill the list exactly. Otherwise CH_EPROTO, with *alert
+// bad_certificate for the framing, or unsupported_extension for a
+// non-empty extensions vector on any entry: this client offers no
+// extension a CertificateEntry could answer, and RFC 9846 §4.3 names that
+// alert for such a reply (docs/webpki.md, "Decisions"). It stores the
+// first CH_WEBPKI_FLIGHT_ENTRIES and only frames each later one, so
+// list_len alone bounds the count (docs/decisions.md 367).
 static int read_entries(const uint8_t *list, size_t list_len, certificate_list *out,
                         uint8_t *alert) {
     rbuf r;
@@ -105,23 +107,23 @@ static int read_entries(const uint8_t *list, size_t list_len, certificate_list *
     out->count = 0;
     *alert = ALERT_BAD_CERTIFICATE;
     while (rb_left(&r) > 0) {
-        if (out->count == CH_WEBPKI_FLIGHT_ENTRIES) {
-            return CH_EPROTO;
-        }
-        int rc = webpki_read_entry(&r, CH_WEBPKI_CERT_MAX, &out->cert[out->count],
-                                   &out->cert_len[out->count], alert);
+        const uint8_t *cert = NULL;
+        size_t cert_len = 0;
+        int rc = webpki_read_entry(&r, CH_WEBPKI_CERT_MAX, &cert, &cert_len, alert);
         if (rc != CH_OK) {
             return rc;
         }
-        out->count++;
+        if (out->count < CH_WEBPKI_FLIGHT_ENTRIES) {
+            out->cert[out->count] = cert;
+            out->cert_len[out->count] = cert_len;
+            out->count++;
+        }
     }
     return out->count > 0 ? CH_OK : CH_EPROTO;
 }
 
-// Frames every entry the way read_entries does, but stores only entry 0,
-// so no CH_WEBPKI_FLIGHT_ENTRIES cap applies: each later entry is framed
-// and then skipped, and list_len alone bounds how many there are. Each
-// entry may take CH_WEBPKI_LEAF_PIN_CERT_MAX bytes, the largest a
+// Frames every entry the way read_entries does, but stores only entry 0.
+// Each entry may take CH_WEBPKI_LEAF_PIN_CERT_MAX bytes, the largest a
 // Certificate message can carry, where the walk takes CH_WEBPKI_CERT_MAX
 // (docs/decisions.md 65).
 int webpki_read_leaf_entry(const uint8_t *list, size_t list_len, const uint8_t **leaf,

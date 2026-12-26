@@ -2144,8 +2144,9 @@ launch slow:6 full webpki_ext_walk 18 "fill_nondet.0:49,webpki_read_extensions.0
 # 48 bytes is the bound: read_entries refuses a zero-length certificate,
 # so the shortest entry it accepts is 6 bytes (a 3-byte length, one
 # certificate byte, a 2-byte extensions vector) and 48 bytes holds
-# exactly eight. Both the CH_WEBPKI_FLIGHT_ENTRIES refusal and the
-# CH_WEBPKI_CHAIN_MAX one are inside that. Measured (cbmc 6.11.0, kissat,
+# exactly eight. Entries past CH_WEBPKI_FLIGHT_ENTRIES, which
+# read_entries frames and does not store, and the CH_WEBPKI_CHAIN_MAX
+# refusal are inside that. Measured (cbmc 6.11.0, kissat,
 # /usr/bin/time -l, these flags): 1103 properties, 105 s, 3.3 GB at 48
 # bytes and 2 anchors, re-measured when read_entries' refusal started
 # writing its own alert; 1097 properties, 113 s and 3.0 GB before that; 142 s and 6.6 GB at 48 bytes and 3 anchors, and 62
@@ -2183,7 +2184,7 @@ launch slow:6 full webpki_ext_walk 18 "fill_nondet.0:49,webpki_read_extensions.0
 # the parse began to record the answer and the tail to assert that no
 # entry answered a refusal: 1402 properties, 125 s, 2.5 GB, beside two
 # other proofs.
-launch fast:8 full webpki_chain 49 "main.0:3,fill_nondet.0:49,read_entries.0:7,anchor_ends_path.0:3,walk.0:5,webpki_anchors_rfc5280.0:3" -DCH_TRUST_WEBPKI -DCH_PROOF_LIST_LEN=48 src/buf.c
+launch fast:8 full webpki_chain 49 "main.0:3,fill_nondet.0:49,read_entries.0:9,anchor_ends_path.0:3,walk.0:5,webpki_anchors_rfc5280.0:3" -DCH_TRUST_WEBPKI -DCH_PROOF_LIST_LEN=48 src/buf.c
 # webpki_client_chain: the same harness over webpki_verify_client_chain,
 # the walk a server runs over a client's chain (docs/decisions.md 257).
 # CH_WEBPKI_CLIENT_CHAIN_TEST gives the client-only object of this line
@@ -2199,14 +2200,14 @@ launch fast:8 full webpki_chain 49 "main.0:3,fill_nondet.0:49,read_entries.0:7,a
 # measured on 2026-12-04 beside another proof and make check:
 # webpki_client_chain 1449 properties, 141 s, 2.6 GB. When the parse
 # began to record the answer: 1460 properties, 127 s, 1.8 GB.
-launch fast:8 full webpki_client_chain 49 "main.0:3,fill_nondet.0:49,read_entries.0:7,anchor_ends_path.0:3,walk.0:5,sha256_final.0:33" -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST -DCH_PROOF_LIST_LEN=48 src/buf.c
+launch fast:8 full webpki_client_chain 49 "main.0:3,fill_nondet.0:49,read_entries.0:9,anchor_ends_path.0:3,walk.0:5,sha256_final.0:33" -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST -DCH_PROOF_LIST_LEN=48 src/buf.c
 # webpki_client_chain_host compiles the same harness as a host object
 # does, where the SHA-256 of the leaf's key takes trust->cpu
 # (docs/decisions.md 334). Measured on arm64 macOS
 # (PROVE_ONLY=webpki_client_chain_host PROVE_NO_CACHE=1 /usr/bin/time -l,
 # one proof at a time): 1595 properties in 91 s, and webpki_client_chain
 # 1575 in 89 s.
-launch fast:8 full webpki_client_chain_host 49 "main.0:3,fill_nondet.0:49,read_entries.0:7,anchor_ends_path.0:3,walk.0:5,sha256_final_cpu.0:33" -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST -DCH_CPU_RUNTIME -DCH_PROOF_LIST_LEN=48 src/buf.c
+launch fast:8 full webpki_client_chain_host 49 "main.0:3,fill_nondet.0:49,read_entries.0:9,anchor_ends_path.0:3,walk.0:5,sha256_final_cpu.0:33" -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST -DCH_CPU_RUNTIME -DCH_PROOF_LIST_LEN=48 src/buf.c
 # webpki_pin: the SPKI pin calls of webpki_pin.c (webpki_pin.h). The raw
 # public key half runs at its real bound, a list one byte past an entry at
 # CH_WEBPKI_SPKI_MAX, so both sides of the entry cap and of the exact fill
@@ -2248,7 +2249,7 @@ launch fast full webpki_pin_host 5 "fill_nondet.0:129,ct_memeq.0:33,memcmp.0:33"
 # under SPKI pins alone (docs/decisions.md 65), apart from the other two
 # calls, whose formula is near its weight already. The list framing in
 # webpki.c is real over a 30-byte list, five one-byte entries, one past
-# the walk's CH_WEBPKI_FLIGHT_ENTRIES. Pins alone store only the leaf, so
+# CH_WEBPKI_FLIGHT_ENTRIES. Pins alone store only the leaf, so
 # no count caps the framing loop, and the global unwind of 6 covers its
 # four entries after the leaf and the test that ends it. Each entry's cap
 # is CH_WEBPKI_LEAF_PIN_CERT_MAX, far longer than any entry a 30-byte list

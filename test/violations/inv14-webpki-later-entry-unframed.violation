@@ -1,0 +1,19 @@
+invariant: INV-14
+file: src/webpki.c
+catches: webpki_chain_test
+reason: read_entries stops at the last entry it stores, so a later entry
+  with a non-empty extensions vector, a certificate over
+  CH_WEBPKI_CERT_MAX or a length past the list is accepted unread, against
+  RFC 9846 §4.3 (docs/decisions.md 367). The faults on the sixth entry of
+  the flight entries test object.
+
+--- old
+    while (rb_left(&r) > 0) {
+        const uint8_t *cert = NULL;
+        size_t cert_len = 0;
+        int rc = webpki_read_entry(&r, CH_WEBPKI_CERT_MAX, &cert, &cert_len, alert);
+--- new
+    while (rb_left(&r) > 0 && out->count < CH_WEBPKI_FLIGHT_ENTRIES) {
+        const uint8_t *cert = NULL;
+        size_t cert_len = 0;
+        int rc = webpki_read_entry(&r, CH_WEBPKI_CERT_MAX, &cert, &cert_len, alert);
