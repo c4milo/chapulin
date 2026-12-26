@@ -57,7 +57,7 @@ int tcp_nonblocking_session_dead(const ch_tcp_priv *r);
 // is unprotected in place, which rec_open supports through pt == rec. A
 // change_cipher_spec record in the clear is judged by hsr_ccs_tolerable
 // and dropped, and a handshake record that adds no byte spends
-// hsr_quiet_capped's budget, the rules hsr_fetch_record holds the
+// hsr_no_data_limit_passed's budget, the rules hsr_fetch_record holds the
 // blocking transport to. A record either rule refuses writes
 // ALERT_UNEXPECTED_MESSAGE to r->hs.alert and returns CH_EPROTO.
 //

@@ -3748,7 +3748,7 @@ The entries are grouped by area:
 - **Harness:** `handshake_record` (slow)
 - **Proves:**
   - the record reader stays safe on any stream a peer can send:
-    compaction, CCS tolerance, the quiet cap, in-place decryption, and
+    compaction, CCS tolerance, the no-data limit, in-place decryption, and
     reassembly across records;
   - a message it yields lies wholly inside `cfg.buf`, with a length that
     agrees with its own 3-byte header;
@@ -3757,7 +3757,7 @@ The entries are grouped by area:
 
   `io_read_record` and `rec_open` are stubbed to the contracts
   [io](#io) and [record](#record) prove.
-- **Bound:** 12 B receive buffer, `CH_QUIET_CAP` 1.
+- **Bound:** 12 B receive buffer, `CH_NO_DATA_RECORDS_MAX` 1.
 
 #### transcript384
 

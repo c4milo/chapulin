@@ -2,17 +2,17 @@ invariant: INV-55
 file: src/handshake_post.c
 catches: unit
 reason: drain_run reads further records of a split post-handshake run
-  without counting them against ch_read's quiet cap, so a server whose
+  without counting them against ch_read's no-data limit, so a server whose
   records each finish one NewSessionTicket and start the next holds one
   ch_read without end and calls on_ticket for every ticket.
   test/session_split_ticket_tests.h feeds such a run.
 
 --- old
-        (*quiet)++;
-        if (*quiet >= CH_QUIET_CAP) {
+        (*no_data_records)++;
+        if (*no_data_records >= CH_NO_DATA_RECORDS_MAX) {
             break;
         }
 --- new
-        if (*quiet >= CH_QUIET_CAP) {
+        if (*no_data_records >= CH_NO_DATA_RECORDS_MAX) {
             break;
         }

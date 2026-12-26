@@ -67,7 +67,7 @@
 //
 // A build-time constant so that a proof harness can set a smaller one
 // and hold a hello past it at a length its formula can solve, as
-// session.h's CH_QUIET_CAP is.
+// session.h's CH_NO_DATA_RECORDS_MAX is.
 #ifndef SRV_CLIENT_HELLO_EXT_MAX
 #define SRV_CLIENT_HELLO_EXT_MAX 128
 #endif

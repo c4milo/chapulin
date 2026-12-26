@@ -82,12 +82,12 @@ static void test_client_counts_the_change_cipher_spec_records(const ch_cfg *ccfg
     check_client_unexpected(&client);
 }
 
-// An empty handshake fragment spends one unit of the quiet budget:
-// CH_QUIET_CAP of them are read, and one more fails the session.
+// An empty handshake fragment counts as a record with no data:
+// CH_NO_DATA_RECORDS_MAX of them are read, and one more fails the session.
 static void test_client_caps_empty_handshake_records(const ch_cfg *ccfg) {
     static ch_tcp_priv client;
     ccs_client(&client, ccfg);
-    for (int i = 0; i < CH_QUIET_CAP; i++) {
+    for (int i = 0; i < CH_NO_DATA_RECORDS_MAX; i++) {
         CHECK(ccs_client_feed(&client, client_empty_record, sizeof client_empty_record) == CH_OK);
     }
     CHECK(ch_tcp_state(tcp_public(&client)) == CH_ST_START);

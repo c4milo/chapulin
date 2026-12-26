@@ -268,7 +268,7 @@ int hsr_fetch_record(handshake_state *h) {
     t->pt_off = 0;
     t->pt_len = len;
     h->ccs_seen = nondet_u8();
-    h->quiet = nondet_u8();
+    h->no_data_records = nondet_u8();
     return CH_OK;
 }
 

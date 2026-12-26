@@ -528,7 +528,7 @@ docs/decisions.md 247 and 248):
   ([`docs/decisions.md`](decisions.md) 138). The build record holds the
   number (`build.h`). One `ch_read` also fails with `CH_EPROTO` and the
   same alert once it has read 32 records that give no data,
-  `CH_QUIET_CAP`. A `TRANSPORT=tcp-blocking` call reads a whole run, so a
+  `CH_NO_DATA_RECORDS_MAX`. A `TRANSPORT=tcp-blocking` call reads a whole run, so a
   run that carries 16 or more empty records, tickets or user_canceled
   alerts fails there with `CH_EPROTO` first. The limit does not bound how
   fast a peer sends KeyUpdates: for a rate bound, count in your own

@@ -178,7 +178,7 @@ static inline int test_read(ch_tls *t, uint8_t *p, size_t n) {
     if (s->pt_len > s->pt_off) {
         return test_read_give(s, p, n);
     }
-    for (int quiet = 0; quiet < CH_QUIET_CAP; quiet++) {
+    for (int no_data_records = 0; no_data_records < CH_NO_DATA_RECORDS_MAX; no_data_records++) {
         int rc = CH_OK;
         if (test_read_step(t, s, &rc)) {
             continue;

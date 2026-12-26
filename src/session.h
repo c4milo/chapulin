@@ -32,8 +32,8 @@
 // Receive loops tolerate this many consecutive records that add no bytes
 // before failing the session. A build-time constant so proof harnesses can
 // verify the same loop bodies at a smaller bound.
-#ifndef CH_QUIET_CAP
-#define CH_QUIET_CAP 32
+#ifndef CH_NO_DATA_RECORDS_MAX
+#define CH_NO_DATA_RECORDS_MAX 32
 #endif
 
 // TX staging past the record header. One array serves two lifetimes

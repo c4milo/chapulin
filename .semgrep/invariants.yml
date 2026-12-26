@@ -610,7 +610,7 @@ rules:
       of its choosing exactly as a call to aes_ would. A use anywhere
       else is a key from the TLS key schedule arriving at a public-key
       entry, which may be the lookup-table cipher, and this tree then has
-      a timing story to defend (docs/decisions.md entry 6). The traffic
+      a timing claim to defend (docs/decisions.md entry 6). The traffic
       families are inv-26-aes-traffic-keys-only's. Tripwire grade: this
       catches honest drift by name, not a reintroduction under another
       name. This rule reads calls and values alone. Building a key is the

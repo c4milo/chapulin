@@ -106,7 +106,7 @@
 //
 // Filling this struct with anything else is what INV-26 forbids, and a
 // traffic secret from keysched.c is the case it names: the day one
-// reaches a lookup-table cipher, this tree has a timing story to defend
+// reaches a lookup-table cipher, this tree has a timing claim to defend
 // and docs/decisions.md entry 6's stated gain is gone. A traffic key has
 // its own type below. Nothing stores a public key between calls. ch_quic
 // keeps the Destination Connection ID the derivation reads, not the key

@@ -1,6 +1,6 @@
 // Contract stubs for the record-layer calls both tcp-nonblocking
 // drivers make: hsr_feed, hsr_check_record_end, hsr_peek_message,
-// hsr_refuse_alert, hsr_ccs_tolerable and hsr_quiet_capped, which
+// hsr_refuse_alert, hsr_ccs_tolerable and hsr_no_data_limit_passed, which
 // handshake_record.c's harness proves, and
 // rec_open, which record.c's harness proves, and for session.c's
 // tlsi_give_back_buf. proof/tcp_nonblocking_harness.c
@@ -112,9 +112,9 @@ int hsr_ccs_tolerable(handshake_state *h, const uint8_t *body, size_t body_len) 
 // The count of a handshake record that added added_len bytes, proven with
 // handshake_record.c's harness. Here it may answer either way: 1 makes
 // the driver fail the session.
-int hsr_quiet_capped(handshake_state *h, size_t added_len) {
+int hsr_no_data_limit_passed(handshake_state *h, size_t added_len) {
     (void)added_len;
-    __CPROVER_assert(h != NULL, "quiet: state valid");
+    __CPROVER_assert(h != NULL, "no data: state valid");
     return nondet_int() != 0;
 }
 

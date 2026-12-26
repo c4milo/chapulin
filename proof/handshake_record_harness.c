@@ -1,5 +1,5 @@
 // Proves: handshake_record.c is memory-safe and UB-free on any record
-// stream a peer can send -- compaction, CCS tolerance, the quiet cap,
+// stream a peer can send -- compaction, CCS tolerance, the no-data limit,
 // in-place decryption, and message reassembly across records -- and that
 // a yielded message lies wholly inside cfg.buf with a 3-byte length that
 // agrees with the length the reader reports. Driving hsr_next_msg drives
@@ -26,7 +26,7 @@
 // wraps to 0 on the increment. At 5 the unwinding assertion fails.
 // hsr_next_msg.0 is 11 at a 12-byte receive buffer: at most 7 fetches
 // grow pt_len before io_read_record refuses for want of REC_HDR + 1
-// bytes of space, at most CH_QUIET_CAP + 2 add nothing, and one more
+// bytes of space, at most CH_NO_DATA_RECORDS_MAX + 2 add nothing, and one more
 // returns. The buffer and the cap are small because the formula's cost
 // is their product with the fetch bound; every state the reader can be
 // in is still reachable, because the harness havocs pt_off, pt_len and
@@ -48,7 +48,7 @@
 #include "record.h"
 #include "session.h"
 
-// The receive buffer. Its size and CH_QUIET_CAP come from the launch
+// The receive buffer. Its size and CH_NO_DATA_RECORDS_MAX come from the launch
 // line, per session.h, which makes the cap a build-time constant so a
 // proof can drive the same loop bodies at a smaller bound.
 #ifndef CH_PROOF_RXBUF
@@ -188,10 +188,10 @@ int main(void) {
 
     // Full range on both counters. ccs_seen at 255 wraps on the
     // increment and buys one more tolerated CCS record, which is what
-    // sets the fetch loop's bound; quiet wraps the same way.
+    // sets the fetch loop's bound; no_data_records wraps the same way.
     h.encrypted = nondet_int();
     h.ccs_seen = nondet_u8();
-    h.quiet = nondet_u8();
+    h.no_data_records = nondet_u8();
     h.alert = nondet_u8();
 
     uint8_t type = 0;

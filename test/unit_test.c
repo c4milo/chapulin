@@ -460,8 +460,8 @@ int main(int argc, char **argv) {
     test_key_update_at_epoch_cap();
     test_key_update_run();
     test_key_update_run_refusal_order();
-    test_key_update_run_quiet_cap();
-    test_split_tickets_within_the_quiet_cap();
+    test_key_update_run_no_data_limit();
+    test_split_tickets_within_the_no_data_limit();
     test_split_tickets_without_end();
     test_key_update_request();
     test_key_update_ends_record();

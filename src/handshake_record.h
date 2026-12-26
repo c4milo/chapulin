@@ -148,8 +148,8 @@ typedef struct {
     // stream this build does not have.
     uint16_t record_size_limit;
     int encrypted;
-    uint8_t ccs_seen; // compat-mode CCS records tolerated so far
-    uint8_t quiet;    // records that added no handshake bytes
+    uint8_t ccs_seen;        // compat-mode CCS records tolerated so far
+    uint8_t no_data_records; // records that added no handshake bytes
 #ifdef CH_ROLE_SERVER
     // Set by each TCP server driver before its first read and cleared
     // once the first ClientHello is read, so a change_cipher_spec record
@@ -400,11 +400,11 @@ int hsr_ccs_tolerable(handshake_state *h, const uint8_t *body, size_t body_len);
 
 // Counts one handshake record that added added_len plaintext bytes, for
 // both TCP readers. A record that added none, an empty fragment, spends
-// one unit of h->quiet, so a peer cannot hold a handshake open with
-// records that carry nothing. Returns 1 once more than CH_QUIET_CAP such
+// one of h->no_data_records, so a peer cannot hold a handshake open with
+// records that carry nothing. Returns 1 once more than CH_NO_DATA_RECORDS_MAX such
 // records arrived, and the caller fails the session with
 // ALERT_UNEXPECTED_MESSAGE; returns 0 otherwise.
-int hsr_quiet_capped(handshake_state *h, size_t added_len);
+int hsr_no_data_limit_passed(handshake_state *h, size_t added_len);
 #endif
 
 // The hash length of the suite the server named, which every client

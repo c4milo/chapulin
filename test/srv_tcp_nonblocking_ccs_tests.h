@@ -92,14 +92,14 @@ static void test_the_change_cipher_spec_records_are_counted(void) {
     check_unexpected(&r);
 }
 
-// An empty handshake fragment spends one unit of the quiet budget:
-// CH_QUIET_CAP of them are read, and one more fails the session. The
+// An empty handshake fragment counts as a record with no data:
+// CH_NO_DATA_RECORDS_MAX of them are read, and one more fails the session. The
 // records come before the hello, while the server reads plaintext; a
 // protected empty record passes the same count once it is opened.
 static void test_empty_handshake_records_are_capped(void) {
     ch_tcp_priv r;
     ccs_server(&r);
-    for (int i = 0; i < CH_QUIET_CAP; i++) {
+    for (int i = 0; i < CH_NO_DATA_RECORDS_MAX; i++) {
         CHECK(ccs_feed(&r, empty_record, sizeof empty_record) == CH_OK);
     }
     CHECK(ch_tcp_state(tcp_public(&r)) == CH_ST_START);

@@ -218,7 +218,7 @@ static int read_alert(ch_tls_priv *t, size_t pt_len) {
         return CH_ECLOSED;
     }
     if (pt_len == 2 && pt[1] == ALERT_USER_CANCELED) {
-        // ch_read's quiet cap bounds a hostile stream of these like any
+        // ch_read's no-data limit bounds a hostile stream of these like any
         // other record that carries no data.
         return CH_OK;
     }
@@ -230,13 +230,13 @@ static int read_alert(ch_tls_priv *t, size_t pt_len) {
 
 // Reads and dispatches one record: application data lands in the buffer,
 // post-handshake messages are handled, and close_notify closes the read
-// side and returns CH_ECLOSED. *quiet is tls_read's count of records that
+// side and returns CH_ECLOSED. *no_data_records is tls_read's count of records that
 // gave no data, which hspost_read raises by each further record a split
 // message pulls in. A record of application data with one byte
 // or more ends the run of KeyUpdates CH_KEY_UPDATE_RUN_MAX bounds
 // (session.h). An empty one ends no run, so the caller receives a byte of
 // data for each CH_KEY_UPDATE_RUN_MAX KeyUpdates (docs/decisions.md 138).
-static int dispatch_one_record(ch_tls_priv *t, int *quiet) {
+static int dispatch_one_record(ch_tls_priv *t, int *no_data_records) {
     uint8_t outer = 0;
     size_t record_len = 0;
     uint8_t alert = ALERT_DECODE_ERROR;
@@ -265,7 +265,7 @@ static int dispatch_one_record(ch_tls_priv *t, int *quiet) {
         return CH_OK;
     }
     if (inner_type == REC_HANDSHAKE) {
-        return hspost_read(t, pt_len, quiet);
+        return hspost_read(t, pt_len, no_data_records);
     }
     if (inner_type == REC_ALERT) {
         return read_alert(t, pt_len);
@@ -274,9 +274,10 @@ static int dispatch_one_record(ch_tls_priv *t, int *quiet) {
     return CH_EPROTO;
 }
 
-// One ch_read has space under its quiet cap for a full run and the KeyUpdate
+// One ch_read has space under its no-data limit for a full run and the KeyUpdate
 // after it, so the run limit can refuse that KeyUpdate (public_sizes.h, session.h).
-_Static_assert(CH_KEY_UPDATE_RUN_MAX < CH_QUIET_CAP, "a run and one more fit under the quiet cap");
+_Static_assert(CH_KEY_UPDATE_RUN_MAX < CH_NO_DATA_RECORDS_MAX,
+               "a run and one more fit under the no-data limit");
 
 int tls_read(ch_tls_priv *t, uint8_t *p, size_t n) {
     // Contract-point guard: no input can set an undefined state; only
@@ -299,7 +300,7 @@ int tls_read(ch_tls_priv *t, uint8_t *p, size_t n) {
     // A peer may legally send records that yield no application data
     // (tickets, key updates, empty records), but not an endless stream of
     // them; the cap turns that into a protocol error instead of a spin.
-    for (int quiet = 0; quiet < CH_QUIET_CAP; quiet++) {
+    for (int no_data_records = 0; no_data_records < CH_NO_DATA_RECORDS_MAX; no_data_records++) {
         if (t->pt_len > t->pt_off) {
             size_t take = t->pt_len - t->pt_off;
             if (take > n) {
@@ -309,7 +310,7 @@ int tls_read(ch_tls_priv *t, uint8_t *p, size_t n) {
             t->pt_off += take;
             return (int)take;
         }
-        int rc = dispatch_one_record(t, &quiet);
+        int rc = dispatch_one_record(t, &no_data_records);
         if (rc == CH_ECLOSED) {
             return 0;
         }

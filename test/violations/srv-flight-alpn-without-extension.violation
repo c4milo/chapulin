@@ -7,7 +7,7 @@ reason: srv_alpn_mismatch drops the term that reads SRV_EXT_ALPN, so it refuses 
   list missed, and the seen bit is the only thing that tells them apart, so
   the edit turns every non-ALPN client into a no_application_protocol alert
   against a caller that offers protocols. RFC 7301 section 3.2 makes the
-  alert an answer to a list the client sent, not to silence.
+  alert an answer to a list the client sent, not to a missing list.
   test/srv_flight_tests.h, test_flight_alpn, requires that hello to
   negotiate.
 

@@ -323,15 +323,15 @@ static void test_client_hello_ends_level(const ch_cfg *cfg, const uint8_t *hello
                                          size_t hello_len) {
     static uint8_t more[CH_HELLO_MAX + 1];
     static ch_quic_priv server;
-    ch_cfg quiet = *cfg;
-    quiet.srv.on_crypto_out = drop_crypto;
-    quiet.on_level_ready = drop_level;
-    quiet.on_transport_params = NULL;
+    ch_cfg discard_cfg = *cfg;
+    discard_cfg.srv.on_crypto_out = drop_crypto;
+    discard_cfg.on_level_ready = drop_level;
+    discard_cfg.on_transport_params = NULL;
     CHECK(hello_len < sizeof more);
     memcpy(more, hello, hello_len);
     more[hello_len] = 0;
     for (size_t extra = 0; extra <= 1; extra++) {
-        CHECK(ch_srv_quic_init(quic_public(&server), &quiet) == CH_OK);
+        CHECK(ch_srv_quic_init(quic_public(&server), &discard_cfg) == CH_OK);
         int rc =
             ch_srv_quic_crypto_in(quic_public(&server), CH_LEVEL_INITIAL, more, hello_len + extra);
         if (extra == 0) {

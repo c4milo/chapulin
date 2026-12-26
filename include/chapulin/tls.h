@@ -171,9 +171,9 @@ size_t ch_writable_len(const ch_tls *t, size_t cap);
 // CH_KEY_UPDATE_LIMIT (result.h) and leaves the session dead, after it
 // tries to send unexpected_message, which ch_alert_sent names. It refuses
 // that KeyUpdate before it moves the read key. One call also fails with
-// CH_EPROTO and unexpected_message once it has read CH_QUIET_CAP records
+// CH_EPROTO and unexpected_message once it has read CH_NO_DATA_RECORDS_MAX records
 // that give no data (session.h). So a run that holds more than
-// CH_QUIET_CAP - CH_KEY_UPDATE_RUN_MAX - 1 other such records in one call,
+// CH_NO_DATA_RECORDS_MAX - CH_KEY_UPDATE_RUN_MAX - 1 other such records in one call,
 // 15 at the default cap, fails there first.
 //
 // An n of 0 returns CH_EINVAL and changes nothing. A closed session
