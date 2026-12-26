@@ -130,7 +130,7 @@ static void test_ca_list_allocation_failures(int with_list) {
     X509_free(root);
 }
 
-// The most allocations that SSL_CTX_new makes, with room to spare.
+// The most allocations that SSL_CTX_new makes, with space to spare.
 #define CA_LIST_CONTEXT_ALLOCATIONS_MAX 8
 
 // SSL_CTX_new makes a whole context or none. For each of its allocations

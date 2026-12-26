@@ -230,12 +230,12 @@ static void prove_frag(void) {
     size_t a = nondet_size_t();
     size_t b = nondet_size_t();
     __CPROVER_assume(a <= sizeof msg && b <= sizeof more);
-    size_t room = piece_max() < SRV_FRAG_MAX ? piece_max() : SRV_FRAG_MAX;
+    size_t space = piece_max() < SRV_FRAG_MAX ? piece_max() : SRV_FRAG_MAX;
     srv_frag_bytes(&f, msg, a);
-    __CPROVER_assert(f.rc != CH_OK || (f.len < room && taken + f.len == a),
+    __CPROVER_assert(f.rc != CH_OK || (f.len < space && taken + f.len == a),
                      "the writer holds what it has not sent");
     srv_frag_bytes(&f, more, b);
-    __CPROVER_assert(f.rc != CH_OK || (f.len < room && taken + f.len == a + b),
+    __CPROVER_assert(f.rc != CH_OK || (f.len < space && taken + f.len == a + b),
                      "the writer holds what it has not sent");
     srv_frag_flush(&f);
     refusal_named(f.rc, 1);

@@ -25,10 +25,10 @@
 #include "test_widemul.h"
 #include "x25519.h"
 
-// Room for the recorded second hello, 1,566 bytes, and the largest variant:
+// Space for the recorded second hello, 1,566 bytes, and the largest variant:
 // that hello filled out to one past SRV_CLIENT_HELLO_EXT_MAX, 2,038 bytes.
 #define RETRY_HELLO_CAP 2048
-// Room for what the server writes at one level.
+// Space for what the server writes at one level.
 #define RETRY_OUT_CAP 4096
 // The recorded hellos carry ten and eleven extensions, and
 // test/srv_quic_retry_count_tests.h fills the second out to one past

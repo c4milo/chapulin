@@ -618,15 +618,15 @@ def dispatch : List String → Option String
     let s ← hexArg? secret
     guard (s.size == 32)
     return emit (Spec.Record.nextSecret s)
-  -- ch_writable_len at the limit record_plaintext_max answers, the room
+  -- ch_writable_len at the limit record_plaintext_max answers, the count
   -- records_before_key_update answers and the records records_per_key
   -- answers: SIZE_MAX for a ChaCha20-Poly1305 key and for a build with no
-  -- AES-GCM suite, and the room 0 while key_update_owed is set. Every number
+  -- AES-GCM suite, and the count is 0 while key_update_pending is set. Every number
   -- is decimal, and so is the reply.
-  | ["writable_len", cap, limit, room, perKey] => do
+  | ["writable_len", cap, limit, before, perKey] => do
     let c ← cap.toNat?
     let l ← limit.toNat?
-    let r ← room.toNat?
+    let r ← before.toNat?
     let k ← perKey.toNat?
     return toString (Spec.TlsWrite.writableLen c l r k)
   -- ch_writable_len in a TRANSPORT=tcp-nonblocking build, through
@@ -637,16 +637,16 @@ def dispatch : List String → Option String
     let l ← limit.toNat?
     let k ← perKey.toNat?
     return toString (Spec.TlsWrite.writableLenInPlace c l k)
-  -- ch_seal_room in a TRANSPORT=tcp-nonblocking build, through
-  -- seal_room_in_place (tls_write_rules.h): the cap, the limit, the records
+  -- ch_seal_len_max in a TRANSPORT=tcp-nonblocking build, through
+  -- seal_len_max_in_place (tls_write_rules.h): the cap, the limit, the records
   -- per key and the records before a KeyUpdate, each decimal, and so is the
   -- reply.
-  | ["seal_room_in_place", cap, limit, perKey, before] => do
+  | ["seal_len_max_in_place", cap, limit, perKey, before] => do
     let c ← cap.toNat?
     let l ← limit.toNat?
     let k ← perKey.toNat?
     let b ← before.toNat?
-    return toString (Spec.TlsWrite.sealRoomInPlace c l k b)
+    return toString (Spec.TlsWrite.sealLenMaxInPlace c l k b)
   | ["handshake_sequence", mode, letters] => do
     let m ← match mode with
       | "psk" => some Spec.Handshake.Mode.psk
@@ -1270,9 +1270,9 @@ def dispatch : List String → Option String
       | none => "ERR pem reject"
   -- The PEM provisioning files (docs/decisions.md 131): one block of a
   -- label under a caller's caps, a run of CERTIFICATE blocks under a
-  -- text rule and a room, the two DER readers, and the three calls
+  -- text rule and a buffer, the two DER readers, and the three calls
   -- pem_files.h declares, the chain and the bundle under the caller's
-  -- room and entries. A list replies as hex joined by commas, and an
+  -- buffer and entries. A list replies as hex joined by commas, and an
   -- anchor as its Name and its key, a space between them.
   | ["pemone", label, textMax, derMax, pem] => do
     let l ← pemLabel? label
@@ -1282,10 +1282,10 @@ def dispatch : List String → Option String
     return match Spec.PemBlocks.decodeOne? l t d p with
       | some der => s!"ok {emit der}"
       | none => "ERR pemone reject"
-  | ["pemcerts", roomMax, pem] => do
-    let room ← roomMax.toNat?
+  | ["pemcerts", derCap, pem] => do
+    let cap ← derCap.toNat?
     let p ← hexArg? pem
-    return match Spec.PemBlocks.readCertificates? room p with
+    return match Spec.PemBlocks.readCertificates? cap p with
       | some ders => s!"ok {emitList ders}"
       | none => "ERR pemcerts reject"
   | ["pemsubjectkey", cert] => do

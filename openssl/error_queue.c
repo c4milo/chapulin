@@ -19,7 +19,7 @@ typedef struct {
     char detail[ERRQ_DETAIL_CAP]; // the entry's own copy, empty for no text
 } errq_entry;
 
-// Copies detail into entry, cut to the room. No call here sets errno,
+// Copies detail into entry, cut to the buffer. No call here sets errno,
 // which a program may read after the call that failed.
 static void detail_copy(errq_entry *entry, const char *detail) {
     size_t len = detail != NULL ? strnlen(detail, sizeof entry->detail - 1) : 0;

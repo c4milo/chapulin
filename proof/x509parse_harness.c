@@ -16,7 +16,7 @@
 //   x509parse (slow tier): the RSA build at 840 bytes — one maximum
 //     RSA certificate (a 384-byte key in the TBS, the 385-byte
 //     signature BIT STRING a 384-byte CA modulus demands, headers)
-//     plus framing, with room for a small second entry. The
+//     plus framing, with space for a small second entry. The
 //     two-entry walk itself rests on the ECDSA proof: the walker
 //     code is identical outside the SPKI arm.
 // Two more proofs compile this file over a copy of x509.c, the text that
@@ -62,7 +62,7 @@
 #include "x509_der.h"
 
 // The text under proof: its algorithm, its key reader, its entry, the
-// type of its leaf and the room of that leaf's key. A variant file that
+// type of its leaf and the buffer of that leaf's key. A variant file that
 // defines X509PARSE_CLIENT_ECDSA, X509PARSE_CLIENT_RSA or
 // X509PARSE_CLIENT_MLDSA proves a copy.
 // Without one the text is x509.c under its own names, with the algorithm
@@ -401,7 +401,7 @@ int main(void) {
 
     if (rc == CH_OK) {
         __CPROVER_assert(out.key_len <= X509PARSE_KEY_MAX, "success: key fits the copy buffer");
-        __CPROVER_assert(out.key_len <= sizeof out.key, "success: key fits the leaf's own room");
+        __CPROVER_assert(out.key_len <= sizeof out.key, "success: key fits the leaf's own buffer");
 #ifdef X509PARSE_ECDSA
         __CPROVER_assert(out.key_len == 64, "success: the one P-256 key size");
 #elif defined(X509PARSE_MLDSA)

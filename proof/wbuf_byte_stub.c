@@ -4,7 +4,7 @@
 // the write_parts formula past 6 GB in 19 s; this loop takes it to 1.2 GB.
 // The writer's lengths and its refusal are buf.c's, and each store is a
 // bounds-checked write, so a harness that links this proves each copy
-// stays inside its source and its room. The buf harness proves buf.c's
+// stays inside its source and its buffer. The buf harness proves buf.c's
 // own memcpy.
 #include "buf.h"
 

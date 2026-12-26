@@ -1,15 +1,15 @@
 // Proves: ch_x509_integer_read (x509_fields.c) is memory safe and free of
-// UB over any content of up to CONTENT_MAX bytes and any room for it, and
+// UB over any content of up to CONTENT_MAX bytes and any buffer for it, and
 // keeps what x509_fields.h states:
 //
 //   - it answers CH_OK, CH_EPROTO or CH_ECAP. It answers CH_EPROTO for
 //     content of no byte, and CH_ECAP exactly for content it takes in a
-//     room shorter than the content;
-//   - a call that does not answer CH_OK writes nothing: not the room, not
+//     buffer shorter than the content;
+//   - a call that does not answer CH_OK writes nothing: not the buffer, not
 //     the length and not the sign;
 //   - on CH_OK the absolute value is 1 byte to content->len bytes, it has
 //     no leading byte of 0 unless it is one byte, the sign is 0 or 1, and
-//     the call wrote no byte of the room at or past content->len;
+//     the call wrote no byte of the buffer at or past content->len;
 //   - for content of up to VALUE_MAX bytes, the sign and the absolute
 //     value are those of the two's complement value the content holds,
 //     which this harness computes in one 64-bit word.
@@ -29,7 +29,7 @@
 
 #define CONTENT_MAX 24
 #define VALUE_MAX 8
-#define ROOM_MARK 0xaa
+#define BUFFER_MARK 0xaa
 #define LEN_MARK 99
 #define SIGN_MARK 9
 
@@ -56,9 +56,9 @@ static uint64_t number_of(const uint8_t *out, size_t out_len) {
 
 int main(void) {
     uint8_t content[CONTENT_MAX];
-    uint8_t room[CONTENT_MAX + 1];
+    uint8_t buffer[CONTENT_MAX + 1];
     fill_nondet(content, sizeof content);
-    memset(room, ROOM_MARK, sizeof room);
+    memset(buffer, BUFFER_MARK, sizeof buffer);
     size_t len = nondet_size_t();
     size_t cap = nondet_size_t();
     __CPROVER_assume(len <= CONTENT_MAX && cap <= CONTENT_MAX);
@@ -66,15 +66,15 @@ int main(void) {
     size_t out_len = LEN_MARK;
     uint8_t negative = SIGN_MARK;
 
-    int rc = ch_x509_integer_read(&range, room, cap, &out_len, &negative);
+    int rc = ch_x509_integer_read(&range, buffer, cap, &out_len, &negative);
 
     __CPROVER_assert(rc == CH_OK || rc == CH_EPROTO || rc == CH_ECAP, "the three results");
     __CPROVER_assert(len != 0 || rc == CH_EPROTO, "content of no byte is refused");
-    __CPROVER_assert(rc != CH_ECAP || cap < len, "CH_ECAP names a room shorter than the content");
-    __CPROVER_assert(rc != CH_OK || cap >= len, "CH_OK needs a room of the content's length");
+    __CPROVER_assert(rc != CH_ECAP || cap < len, "CH_ECAP names a buffer shorter than the content");
+    __CPROVER_assert(rc != CH_OK || cap >= len, "CH_OK needs a buffer of the content's length");
     if (rc != CH_OK) {
-        for (size_t i = 0; i < sizeof room; i++) {
-            __CPROVER_assert(room[i] == ROOM_MARK, "a refusal writes no byte of the room");
+        for (size_t i = 0; i < sizeof buffer; i++) {
+            __CPROVER_assert(buffer[i] == BUFFER_MARK, "a refusal writes no byte of the buffer");
         }
         __CPROVER_assert(out_len == LEN_MARK && negative == SIGN_MARK,
                          "a refusal writes no length and no sign");
@@ -82,17 +82,17 @@ int main(void) {
     }
     __CPROVER_assert(out_len >= 1 && out_len <= len,
                      "the absolute value fits the content's length");
-    __CPROVER_assert(out_len == 1 || room[0] != 0, "no leading byte of 0");
+    __CPROVER_assert(out_len == 1 || buffer[0] != 0, "no leading byte of 0");
     __CPROVER_assert(negative <= 1, "the sign is 0 or 1");
-    for (size_t i = len; i < sizeof room; i++) {
-        __CPROVER_assert(room[i] == ROOM_MARK,
+    for (size_t i = len; i < sizeof buffer; i++) {
+        __CPROVER_assert(buffer[i] == BUFFER_MARK,
                          "no byte at or past the content's length is written");
     }
     if (len <= VALUE_MAX) {
         uint8_t below_zero = 0;
         uint64_t abs = abs_of(content, len, &below_zero);
         __CPROVER_assert(negative == below_zero, "the sign is the value's");
-        __CPROVER_assert(number_of(room, out_len) == abs, "the absolute value is the value's");
+        __CPROVER_assert(number_of(buffer, out_len) == abs, "the absolute value is the value's");
     }
     return 0;
 }

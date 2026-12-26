@@ -92,7 +92,7 @@ KINDS = {
     # A row's call runs it with the secret, as a stream's init runs inside
     # its update's row. The reason names the row.
     "inside",
-    # It takes a secret, and a row is owed. The reason says what stands in
+    # It takes a secret, and a row is still needed. The reason says what stands in
     # the way.
     "pending",
 }

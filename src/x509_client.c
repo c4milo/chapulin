@@ -21,12 +21,12 @@
 #include "mldsa.h"
 
 // x509_read_spki_mldsa returns a key of exactly MLDSA87_PK_LEN bytes, the
-// longest key of a client, and the leaf's room is that long.
-_Static_assert(X509_CLIENT_KEY_MAX == MLDSA87_PK_LEN, "the leaf's room holds an ML-DSA-87 key");
+// longest key of a client, and the leaf's buffer is that long.
+_Static_assert(X509_CLIENT_KEY_MAX == MLDSA87_PK_LEN, "the leaf's buffer holds an ML-DSA-87 key");
 #endif
 // A P-256 key is 64 bytes, and x509_read_spki_rsa returns a modulus of at
-// most 384 bytes, so each key the readers return fits the leaf's room.
-_Static_assert(X509_CLIENT_KEY_MAX >= 384, "the leaf's room holds an RSA-3072 modulus");
+// most 384 bytes, so each key the readers return fits the leaf's buffer.
+_Static_assert(X509_CLIENT_KEY_MAX >= 384, "the leaf's buffer holds an RSA-3072 modulus");
 
 // The copy of the CA's algorithm. A clients' CA has one key, so the second
 // pin slot of x509.c's text stays empty.

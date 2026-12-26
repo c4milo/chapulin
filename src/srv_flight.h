@@ -121,7 +121,7 @@ int srv_read_client_hello(handshake_state *h, client_hello *ch);
 // Chooses what this connection will use, from the offer in ch and the
 // configuration in the session: the cipher suite and the hash length it
 // fixes, the group, the signature scheme and therefore the signing
-// identity, whether a HelloRetryRequest is owed, and, when none is, a
+// identity, whether a HelloRetryRequest is pending, and, when none is, a
 // ticket to resume through srv_select_auth (srv_resume.h). It writes sel
 // whole and sends nothing.
 //
@@ -166,7 +166,7 @@ int srv_read_client_hello(handshake_state *h, client_hello *ch);
 // named in supported_groups is not that case, and is the retry above.
 // A hello that offers a PSK and no scheme a slot signs goes on, because
 // a ticket may authenticate it; srv_select_auth answers it once no
-// retry is owed, and srv_check_retry_hello after one. It also returns
+// retry is pending, and srv_check_retry_hello after one. It also returns
 // what srv_select_auth returns.
 //
 // Returns CH_EPROTO with ALERT_NO_APPLICATION_PROTOCOL when all three
@@ -193,7 +193,7 @@ int srv_read_client_hello(handshake_state *h, client_hello *ch);
 // change the answer: §4.2.2 forbids the second ClientHello to change
 // the ALPN extension (rfc9846.txt:1191-1213), and ch->frozen covers it.
 //
-// A ticket is never selected on a hello that owes a retry. Its binders
+// A ticket is never selected on a hello that requires a retry. Its binders
 // cover the first hello alone, and the second hello's cover the
 // HelloRetryRequest too, so the server judges the ticket the second
 // hello carries and nothing from the first.
@@ -285,7 +285,7 @@ int srv_send_hello_retry_request(handshake_state *h, const client_hello *ch, con
 // path, and after the client had already sent its second ClientHello.
 // Two call sites keep the flight a straight line with no flag.
 //
-// Requires a ch whose session_id_len says whether the record is owed.
+// Requires a ch whose session_id_len says whether the record is pending.
 //
 // Returns CH_OK, including when it sent nothing. Returns CH_EIO for a
 // failed send.

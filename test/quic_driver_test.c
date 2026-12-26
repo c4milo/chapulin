@@ -6,7 +6,7 @@
 // the Handshake level and stops: every later message is encrypted under
 // keys only a server holds. docs/quic.md, "What is still open", carries
 // the interop debt that leaves. The last case fails that session and
-// seals the one CONNECTION_CLOSE each level owes (docs/decisions.md 57).
+// seals the one CONNECTION_CLOSE each level has to send (docs/decisions.md 57).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -283,7 +283,7 @@ static void test_close_after_failure(void) {
     size_t sh_len = build_server_hello(sh, sizeof sh, SUITE_CHACHA20_POLY1305_SHA256);
     CHECK(ch_quic_crypto_in(quic_public(&q), CH_LEVEL_INITIAL, sh, sh_len) == CH_OK);
     size_t frame_len = close_frame(frame, 0x0a, 0);
-    // A live session owes no close.
+    // A live session sends no close.
     CHECK(ch_quic_seal_close(quic_public(&q), CH_LEVEL_INITIAL, CH_QUIC_VERSION_1, 7, 1, hdr,
                              sizeof hdr, frame, frame_len, pkt, sizeof pkt, &pkt_len) == CH_EINVAL);
     quic_keys handshake_tx = q.handshake_tx;
@@ -355,7 +355,7 @@ static void test_close_after_failure(void) {
                                      pkt_len, sizeof hdr - 1, 0, &pn, &pt_len) == CH_OK);
     CHECK(pn == 7 && pt_len == frame_len && memcmp(pkt + sizeof hdr, frame, frame_len) == 0);
 
-    // No 1-RTT keys existed, so no 1-RTT close is owed, and none is left.
+    // No 1-RTT keys existed, so no 1-RTT close is pending, and none is left.
     CHECK(ch_quic_seal_close(quic_public(&q), CH_LEVEL_APPLICATION, CH_QUIC_VERSION_1, 7, 1, hdr,
                              sizeof hdr, frame, frame_len, pkt, sizeof pkt, &pkt_len) == CH_EINVAL);
     CHECK(q.levels_ready == 0 && ch_quic_state(quic_public(&q)) == CH_ST_FAILED);

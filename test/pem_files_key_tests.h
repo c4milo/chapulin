@@ -337,7 +337,7 @@ static void test_scalar_range(void) {
     }
 }
 
-// No cap bounds a key file's text, as none bounds a chain's: the rooms
+// No cap bounds a key file's text, as none bounds a chain's: the buffers
 // bound each write and rbuf each read. The cases are a PKCS #8 file and a
 // SEC 1 file under its EC PARAMETERS block, each between 32 KiB of text
 // lines.

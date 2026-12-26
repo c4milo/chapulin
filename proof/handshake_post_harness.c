@@ -18,14 +18,14 @@
 // that asserts its contract.
 //
 // It also proves the run limit and the answer (docs/decisions.md 138),
-// from any key_update_run, any key_update_owed and any send_epochs. The
+// from any key_update_run, any key_update_pending and any send_epochs. The
 // parser seals and sends nothing, so a request is answered by ch_write
 // alone. Each rekey moves the read direction and adds one to
 // key_update_run. A KeyUpdate after a run of CH_KEY_UPDATE_RUN_MAX
 // returns CH_KEY_UPDATE_LIMIT with the caller's unexpected_message, and
 // rekeys nothing. The limit refuses only a KeyUpdate that the other
 // refusals admit: one byte long, with request_update 0 or 1, and the last
-// five bytes of the input. key_update_owed changes only to 1, and only on
+// five bytes of the input. key_update_pending changes only to 1, and only on
 // a rekey below the sender's epoch cap.
 //
 // The full ch_read driver that calls this (record reading,
@@ -46,7 +46,7 @@
 #include "session.h"
 
 // The parser sends nothing: a KeyUpdate that asks for an answer sets
-// key_update_owed, and ch_write sends the answer (tls_write.c).
+// key_update_pending, and ch_write sends the answer (tls_write.c).
 int io_send_all(const ch_cfg *cfg, const uint8_t *p, size_t n) {
     (void)cfg;
     (void)p;
@@ -223,13 +223,13 @@ int main(void) {
     fill_rec_dir_nondet(&session.wr);
     fill_rec_dir_nondet(&session.rd);
     // Any epoch count, so both sides of the §4.7.3 sender cap are proven,
-    // and any run and owed answer, so both sides of the run limit are.
+    // and any run and pending answer, so both sides of the run limit are.
     session.send_epochs = nondet_u64();
     session.key_update_run = nondet_u8();
-    session.key_update_owed = nondet_u8() & 1;
+    session.key_update_pending = nondet_u8() & 1;
     havoc_trust();
     uint8_t run_before = session.key_update_run;
-    uint8_t owed_before = session.key_update_owed;
+    uint8_t output_pending = session.key_update_pending;
 
     uint8_t pt[128];
     fill_nondet(pt, sizeof pt);
@@ -267,10 +267,10 @@ int main(void) {
                          (n >= 5 && pt[n - 5] == HS_KEY_UPDATE && pt[n - 4] == 0 &&
                           pt[n - 3] == 0 && pt[n - 2] == 1 && pt[n - 1] <= 1),
                      "the run limit refuses only a KeyUpdate the other refusals admit");
-    __CPROVER_assert(session.key_update_owed == owed_before ||
-                         (session.key_update_owed == 1 && rekeys == 1 &&
+    __CPROVER_assert(session.key_update_pending == output_pending ||
+                         (session.key_update_pending == 1 && rekeys == 1 &&
                           session.send_epochs < HSPOST_SEND_EPOCHS_MAX),
-                     "an answer is owed only after a rekey below the sender's cap");
+                     "an answer is pending only after a rekey below the sender's cap");
     if (rc == CH_OK) {
         __CPROVER_assert(used <= n, "consumed no more than the input");
         // pt[0..n) ends where the newest record ends, so a KeyUpdate that

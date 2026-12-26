@@ -85,7 +85,7 @@ static void check_close_notify(const uint8_t *out, size_t out_len, const rec_dir
 // ch_close_out's refusals on r, none of which writes a byte of out or
 // *out_len or changes the session: CH_EINVAL for a cap below
 // CH_ALERT_RECORD_LEN and for a NULL out, and CH_EPROTO on a session that
-// is not connected, for a call with room for the record.
+// is not connected, for a call with space for the record.
 static void check_close_out_refused(ch_tcp_priv *r) {
     uint8_t out[CH_ALERT_RECORD_LEN];
     memset(out, 0xEE, sizeof out);
@@ -150,7 +150,7 @@ static void test_close_one_direction(ch_tcp_priv *client, ch_tcp_priv *server, c
     hold_record(server, REC_APPDATA, late, sizeof late, 0);
 
     // The read of the close_notify writes nothing into reply: RFC 9846
-    // §6.1 dropped the answer TLS 1.2 owed, and the client's own
+    // §6.1 dropped the answer TLS 1.2 pending, and the client's own
     // close_notify waits for its caller's ch_close_out (INV-22).
     uint8_t reply[CH_ALERT_RECORD_LEN];
     memset(reply, 0xEE, sizeof reply);

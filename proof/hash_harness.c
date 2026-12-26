@@ -22,7 +22,7 @@
 // Bounds. An input holds INPUT_MAX bytes. An output holds OUT_MAX, SHA-512's
 // digest and one byte more, and an output length past it is one hash.h
 // refuses under every hash, so a call that took it would write outside
-// the room. A state is at most CH_SHAKE_STATE_SIZE bytes, 240, which the
+// the buffer. A state is at most CH_SHAKE_STATE_SIZE bytes, 240, which the
 // fill and the wipe loops count to.
 #include "harness.h"
 
@@ -242,11 +242,11 @@ void hkdf_expand_hw(size_t hash_len, const uint8_t *prk, const uint8_t *info, si
 }
 
 // An input of up to INPUT_MAX bytes, or NULL for one of no bytes.
-static const uint8_t *input(uint8_t room[INPUT_MAX], size_t *n) {
-    fill_nondet(room, INPUT_MAX);
+static const uint8_t *input(uint8_t buffer[INPUT_MAX], size_t *n) {
+    fill_nondet(buffer, INPUT_MAX);
     *n = nondet_size_t();
     __CPROVER_assume(*n <= INPUT_MAX);
-    return *n == 0 && (nondet_u8() & 1) ? NULL : room;
+    return *n == 0 && (nondet_u8() & 1) ? NULL : buffer;
 }
 
 static int all_zero(const void *p, size_t n) {
@@ -265,9 +265,9 @@ static int all_zero(const void *p, size_t n) {
 static void sha256_stream(uint32_t cpu) {
     ch_sha256_state state;
     fill_nondet((uint8_t *)&state, sizeof state);
-    uint8_t room[INPUT_MAX];
+    uint8_t buffer[INPUT_MAX];
     size_t n = 0;
-    const uint8_t *in = input(room, &n);
+    const uint8_t *in = input(buffer, &n);
     uint8_t out[CH_SHA256_LEN];
     int rc = ch_sha256_init(&state, cpu);
     __CPROVER_assert(rc == (cpu_value_ok(cpu) ? CH_OK : CH_EINVAL), "init refuses what cpu.h does");
@@ -285,9 +285,9 @@ static void sha512_streams(uint32_t cpu) {
     ch_sha384_state state384;
     ch_sha512_state state512;
     ch_sha512_256_state state512_256;
-    uint8_t room[INPUT_MAX];
+    uint8_t buffer[INPUT_MAX];
     size_t n = 0;
-    const uint8_t *in = input(room, &n);
+    const uint8_t *in = input(buffer, &n);
     uint8_t out[CH_SHA512_LEN];
     int rc = ch_sha384_init(&state384, cpu);
     __CPROVER_assert(rc == ch_sha512_init(&state512, cpu), "SHA-384 and SHA-512 refuse alike");
@@ -312,9 +312,9 @@ static void sha512_streams(uint32_t cpu) {
 
 static void shake_stream(uint32_t cpu) {
     ch_shake_state state;
-    uint8_t room[INPUT_MAX];
+    uint8_t buffer[INPUT_MAX];
     size_t n = 0;
-    const uint8_t *in = input(room, &n);
+    const uint8_t *in = input(buffer, &n);
     uint8_t out[OUT_MAX];
     size_t out_len = nondet_size_t();
     __CPROVER_assume(out_len <= OUT_MAX);
@@ -336,9 +336,9 @@ static void shake_stream(uint32_t cpu) {
 // The one-shot calls: each answers by the value alone, and writes nothing
 // when it refuses.
 static void one_shots(uint32_t cpu) {
-    uint8_t room[INPUT_MAX];
+    uint8_t buffer[INPUT_MAX];
     size_t n = 0;
-    const uint8_t *in = input(room, &n);
+    const uint8_t *in = input(buffer, &n);
     uint8_t out[OUT_MAX];
     size_t out_len = nondet_size_t();
     __CPROVER_assume(out_len <= OUT_MAX);
@@ -367,12 +367,12 @@ static size_t length_of(uint8_t algorithm) {
 }
 
 static void macs(uint32_t cpu) {
-    uint8_t key_room[INPUT_MAX];
-    uint8_t msg_room[INPUT_MAX];
+    uint8_t key_buffer[INPUT_MAX];
+    uint8_t msg_buffer[INPUT_MAX];
     size_t key_len = 0;
     size_t msg_len = 0;
-    const uint8_t *key = input(key_room, &key_len);
-    const uint8_t *msg = input(msg_room, &msg_len);
+    const uint8_t *key = input(key_buffer, &key_len);
+    const uint8_t *msg = input(msg_buffer, &msg_len);
     uint8_t out[OUT_MAX];
     size_t out_len = nondet_size_t();
     __CPROVER_assume(out_len <= OUT_MAX);
@@ -390,12 +390,12 @@ static void macs(uint32_t cpu) {
 
 static void expand(uint32_t cpu) {
     uint8_t prk[CH_SHA512_LEN];
-    uint8_t info_room[INPUT_MAX];
+    uint8_t info_buffer[INPUT_MAX];
     fill_nondet(prk, sizeof prk);
     size_t prk_len = nondet_size_t();
     __CPROVER_assume(prk_len <= sizeof prk);
     size_t info_len = 0;
-    const uint8_t *info = input(info_room, &info_len);
+    const uint8_t *info = input(info_buffer, &info_len);
     // An info past the bound, which the call must refuse before it reads one byte.
     if (nondet_u8() & 1) {
         info_len = CH_HKDF_INFO_LEN_MAX + 1 + (size_t)nondet_u8();

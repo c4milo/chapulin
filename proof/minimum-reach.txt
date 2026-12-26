@@ -724,15 +724,15 @@ tcp_close_in 144
 tcp_seal 213
 tcp_seal_suite 227
 tcp_seal_rest 208
-# tcp_seal_room and tcp_seal_room_suite took their floors on 2026-12-02,
+# tcp_seal_len_max and tcp_seal_len_max_suite took their floors on 2026-12-02,
 # measured by `python3 -u proof/coverage.py --reach --only <name>` in an
 # amd64 Linux container with the pinned cbmc: 26.0% (71/273) and 31.0%
-# (90/290). Each reaches tls_seal_room and the rules of tls_write_rules.h
+# (90/290). Each reaches tls_seal_len_max and the rules of tls_write_rules.h
 # it reads, and the harness's own check. The seal, the close and the
 # failure are in the goto model and off the call's path, with their stubs.
-# tcp_seal_room_suite reaches the AES-GCM arm of records_per_key too.
-tcp_seal_room 71
-tcp_seal_room_suite 90
+# tcp_seal_len_max_suite reaches the AES-GCM arm of records_per_key too.
+tcp_seal_len_max 71
+tcp_seal_len_max_suite 90
 # key_update_seal took its floor on 2026-11-27, measured by `python3 -u
 # proof/coverage.py --reach --only key_update_seal` in an amd64 Linux
 # container with the pinned cbmc: 32.0% (57/178). It reaches every
@@ -989,7 +989,7 @@ x509parse_ecdsa 415
 # addressed objects", so it reports no number. Its launch line carries no
 # --object-bits. Raising it would put the harness where the aes harness
 # is, a cover run that returned no usable number in 21 minutes, so it is
-# listed beside that one rather than given more room.
+# listed beside that one rather than given more space.
 #
 # Eleven RSA harnesses give no number under the cover command, on
 # MiniSat or on CaDiCaL. The nightly runner measured each one on both

@@ -72,12 +72,12 @@ static int pair_write(BIO *b, const char *in, int in_len) {
         ERRQ_PUT(ERR_LIB_BIO, ERR_R_OPERATION_FAIL, "the pair is broken, or this half closed");
         return -1;
     }
-    size_t room = half->cap - half->len;
-    if (room == 0) {
+    size_t space = half->cap - half->len;
+    if (space == 0) {
         BIO_set_retry_write(b);
         return -1;
     }
-    size_t n = room < (size_t)in_len ? room : (size_t)in_len;
+    size_t n = space < (size_t)in_len ? space : (size_t)in_len;
     ring_put(half, half->first + half->len, in, n);
     half->len += n;
     return (int)n;

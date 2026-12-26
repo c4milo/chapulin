@@ -77,9 +77,9 @@ static void connected_paths(ch_tcp_priv *client, ch_tcp_priv *server) {
     CHECK(test_write(tls_public(&client->t), ping, sizeof ping) == CH_OK);
     CHECK(server_reads_sent(server) == sizeof ping);
 
-    // A KeyUpdate the client owes goes before its data, and the server
+    // A KeyUpdate the client has to send goes before its data, and the server
     // rekeys its read direction for it.
-    client->t.key_update_owed = 1;
+    client->t.key_update_pending = 1;
     CHECK(test_write(tls_public(&client->t), ping, sizeof ping) == CH_OK);
     CHECK(server_reads_sent(server) == sizeof ping);
 

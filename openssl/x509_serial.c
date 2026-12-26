@@ -3,7 +3,7 @@
 //
 // chapulin's reader gives the INTEGER as its sign and its absolute value
 // (x509_fields.h, ch_x509_integer_read), which is how OpenSSL holds one.
-// This file allocates the room for them and reads no byte of the
+// This file allocates the buffer for them and reads no byte of the
 // certificate. BN_bn2dec divides the absolute value by ten, which is
 // arithmetic on a number and reads no encoding.
 #include "x509_object.h"

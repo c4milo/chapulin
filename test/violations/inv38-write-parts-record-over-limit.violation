@@ -8,6 +8,6 @@ reason: ch_write_parts fills a record with up to the limit from each part
   parts, whose records keep the limit.
 
 --- old
-        size_t room = limit - w->len;
+        size_t space = limit - w->len;
 --- new
-        size_t room = limit;
+        size_t before = limit;

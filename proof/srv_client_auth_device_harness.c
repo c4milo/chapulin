@@ -68,17 +68,17 @@ uint16_t nondet_u16(void);
 // The numbers docs/server.md states for the buffer of a server that names
 // a CA key.
 #ifdef CH_TRANSPORT_QUIC_NONBLOCKING
-#define ROOM_RECORD 0
+#define BUFFER_RECORD 0
 #else
-#define ROOM_RECORD REC_OVERHEAD
+#define BUFFER_RECORD REC_OVERHEAD
 #endif
-#define ROOM_ECDSA (SRV_CERT_HEAD_LEN + 2 * (CH_X509_DEFAULT_MAX_ECDSA + 5) + ROOM_RECORD)
-#define ROOM_RSA (SRV_CERT_HEAD_LEN + 2 * (CH_X509_DEFAULT_MAX_RSA + 5) + ROOM_RECORD)
-_Static_assert(ROOM_ECDSA == 1554 + ROOM_RECORD && ROOM_RSA == 3090 + ROOM_RECORD,
-               "the rooms docs/server.md states");
+#define BUFFER_ECDSA (SRV_CERT_HEAD_LEN + 2 * (CH_X509_DEFAULT_MAX_ECDSA + 5) + BUFFER_RECORD)
+#define BUFFER_RSA (SRV_CERT_HEAD_LEN + 2 * (CH_X509_DEFAULT_MAX_RSA + 5) + BUFFER_RECORD)
+_Static_assert(BUFFER_ECDSA == 1554 + BUFFER_RECORD && BUFFER_RSA == 3090 + BUFFER_RECORD,
+               "the buffers docs/server.md states");
 #ifdef CH_SIGN_MLDSA
-#define ROOM_MLDSA (SRV_CERT_HEAD_LEN + 2 * (CH_X509_DEFAULT_MAX_MLDSA + 5) + ROOM_RECORD)
-_Static_assert(ROOM_MLDSA == 15634 + ROOM_RECORD, "the room docs/server.md states");
+#define BUFFER_MLDSA (SRV_CERT_HEAD_LEN + 2 * (CH_X509_DEFAULT_MAX_MLDSA + 5) + BUFFER_RECORD)
+_Static_assert(BUFFER_MLDSA == 15634 + BUFFER_RECORD, "the buffer docs/server.md states");
 #endif
 
 static uint8_t ca_key[CH_PROOF_KEY_LEN];
@@ -87,8 +87,8 @@ static uint8_t list[CH_PROOF_LIST_LEN];
 static size_t list_len;
 static ch_tls_priv session;
 static handshake_state state;
-// The room of the client's leaf, which the configuration names or not.
-static ch_client_leaf leaf_room;
+// The buffer of the client's leaf, which the configuration names or not.
+static ch_client_leaf leaf_buffer;
 
 #include "srv_client_auth_device_stubs.h"
 
@@ -104,8 +104,8 @@ static void havoc_session(void) {
     fill_nondet(pins, sizeof pins);
     session.cfg.srv.client_ca_key = (nondet_u8() & 1) ? ca_key : NULL;
     session.cfg.srv.client_pins = (nondet_u8() & 1) ? pins : NULL;
-    __CPROVER_havoc_object(&leaf_room);
-    session.cfg.srv.client_leaf = (nondet_u8() & 1) ? &leaf_room : NULL;
+    __CPROVER_havoc_object(&leaf_buffer);
+    session.cfg.srv.client_leaf = (nondet_u8() & 1) ? &leaf_buffer : NULL;
     list_len = nondet_size_t();
     __CPROVER_assume(list_len <= sizeof list);
     read_calls = 0;
@@ -142,15 +142,15 @@ static int ca_key_admitted(const ch_cfg *cfg) {
         return len == 0 && srv->client_ca_algorithm == CH_CLIENT_CA_NONE;
     }
     if (srv->client_ca_algorithm == CH_CLIENT_CA_ECDSA_P256) {
-        return len == 64 && cfg->buf_len >= ROOM_ECDSA;
+        return len == 64 && cfg->buf_len >= BUFFER_ECDSA;
     }
 #ifdef CH_SIGN_MLDSA
     if (srv->client_ca_algorithm == CH_CLIENT_CA_MLDSA87) {
-        return len == MLDSA87_PK_LEN && cfg->buf_len >= ROOM_MLDSA;
+        return len == MLDSA87_PK_LEN && cfg->buf_len >= BUFFER_MLDSA;
     }
 #endif
     return srv->client_ca_algorithm == CH_CLIENT_CA_RSA_PSS && len >= 256 && len <= 384 &&
-           len % 8 == 0 && (ca_key[len - 1] & 1) != 0 && cfg->buf_len >= ROOM_RSA;
+           len % 8 == 0 && (ca_key[len - 1] & 1) != 0 && cfg->buf_len >= BUFFER_RSA;
 }
 
 static void prove_config(void) {
@@ -162,7 +162,7 @@ static void prove_config(void) {
         (srv->client_ca_key != NULL || srv->client_pins != NULL) && ca_key_admitted(cfg) &&
         (srv->client_pins == NULL) == (srv->client_pin_count == 0) && srv->client_leaf != NULL;
     __CPROVER_assert(ok == admitted,
-                     "config: exactly a CA key, pins or both, each by its rule, and a room");
+                     "config: exactly a CA key, pins or both, each by its rule, and a buffer");
 }
 
 static void prove_schemes(void) {
@@ -289,7 +289,7 @@ static void prove_chain(void) {
 static void prove_signature(void) {
     havoc_asking_session();
     const ch_srv_cfg *srv = &session.cfg.srv;
-    x509_client_leaf_info *leaf = &leaf_room;
+    x509_client_leaf_info *leaf = &leaf_buffer;
     __CPROVER_assume(leaf->algorithm >= X509_CLIENT_ECDSA_P256 &&
                      leaf->algorithm <= LEAF_ALGORITHM_MAX);
     static uint8_t body[CH_PROOF_BODY_LEN];

@@ -1,4 +1,4 @@
-// The callbacks that hear what the connections of an SSL_CTX do, and the
+// The callbacks that receive what the connections of an SSL_CTX do, and the
 // text of an alert. ssl.h includes this header, and a program includes
 // ssl.h.
 //
@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-// A callback that hears what each connection of the context does.
+// A callback that gets what each connection of the context does.
 // chapulin reports no step of a handshake, so the layer calls it at
 // four events alone, and never with SSL_CB_LOOP or SSL_CB_EXIT:
 //  - SSL_CB_HANDSHAKE_START, with val 1, when the handshake starts;

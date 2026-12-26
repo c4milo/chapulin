@@ -424,7 +424,7 @@ int main(void) {
     __CPROVER_assert(
         rc != CH_OK ||
             (hashed == leaf_spki_tlv && hashed_len == leaf_spki_tlv_len && digest_at == spki_hash),
-        "client walk: the hash is the leaf's SubjectPublicKeyInfo, in the caller's room");
+        "client walk: the hash is the leaf's SubjectPublicKeyInfo, in the caller's buffer");
 #else
     int rc = webpki_verify_chain(list, list_len, &cfg, nondet_u64(), &out, &alert);
 #endif

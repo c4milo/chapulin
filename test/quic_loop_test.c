@@ -18,7 +18,7 @@
 // The keys agree when a packet one end seals at the 1-RTT level opens at
 // the other, which is what the two cases below check after each
 // handshake. The raw build also fails each end on purpose and has it seal
-// the one CONNECTION_CLOSE each level owes, which the other end opens
+// the one CONNECTION_CLOSE each level has to send, which the other end opens
 // (test/quic_loop_close.h), and runs whole handshakes in QUIC version 2,
 // one of them after a Retry (test/quic_loop_version.h). Both builds hold a
 // ticket to the QUIC version of the connection that issued it

@@ -60,11 +60,11 @@ static int failures = 0;
 
 enum { cap = CH_X509_DEFAULT_MAX_MLDSA, hash_len = 48 };
 
-// The room for the longest Certificate message under a CA key, over the
+// The buffer for the longest Certificate message under a CA key, over the
 // blocking transport: the message's head of 8 bytes, two entries of the
 // cap and their 5-byte frames, and the 22 bytes of the record that
 // completes the message (docs/server.md, "Client certificates").
-#define CLIENT_CHAIN_ROOM (8 + 2 * (cap + 5) + 22)
+#define CLIENT_CHAIN_CAP (8 + 2 * (cap + 5) + 22)
 
 static mldsa_test_key root;
 static mldsa_test_key inter;
@@ -72,7 +72,7 @@ static mldsa_test_key leaf_key;
 static mldsa_test_key stranger;
 
 static uint8_t cookie_key[CH_SRV_COOKIE_KEY_LEN];
-static uint8_t rxbuf[CLIENT_CHAIN_ROOM];
+static uint8_t rxbuf[CLIENT_CHAIN_CAP];
 static uint8_t pins[3 * MLDSA87_PK_LEN];
 
 static uint8_t list[2 * (cap + 5)];
@@ -81,8 +81,8 @@ static size_t list_len;
 static ch_tls_priv session;
 static handshake_state h;
 
-// The room where the server keeps the key of its client's leaf (srv_cfg.h).
-static ch_client_leaf client_leaf_room;
+// The buffer where the server keeps the key of its client's leaf (srv_cfg.h).
+static ch_client_leaf client_leaf_buffer;
 
 static void base_cfg(ch_cfg *cfg) {
     memset(cfg, 0, sizeof *cfg);
@@ -91,7 +91,7 @@ static void base_cfg(ch_cfg *cfg) {
     cfg->buf_len = sizeof rxbuf;
     cfg->cpu = CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_AES;
     cfg->srv.client_auth = CH_CLIENT_AUTH_REQUIRED;
-    cfg->srv.client_leaf = &client_leaf_room;
+    cfg->srv.client_leaf = &client_leaf_buffer;
 }
 
 static void test_config_key(void) {
@@ -106,7 +106,7 @@ static void test_config_key(void) {
     }
     // The buffer holds two entries of the cap, and one byte less does not.
     cfg.srv.client_ca_key_len = MLDSA87_PK_LEN;
-    cfg.buf_len = CLIENT_CHAIN_ROOM - 1;
+    cfg.buf_len = CLIENT_CHAIN_CAP - 1;
     CHECK(srv_client_auth_config_ok(&cfg) == 0);
     // A length beside no key, beside a pin that the rule would take alone.
     base_cfg(&cfg);
@@ -115,7 +115,7 @@ static void test_config_key(void) {
     CHECK(srv_client_auth_config_ok(&cfg) == 1);
     cfg.srv.client_ca_key_len = MLDSA87_PK_LEN;
     CHECK(srv_client_auth_config_ok(&cfg) == 0);
-    // A server that asks for none names no field of the arm, and no room.
+    // A server that asks for none names no field of the arm, and no buffer.
     base_cfg(&cfg);
     cfg.srv.client_auth = CH_CLIENT_AUTH_NONE;
     CHECK(srv_client_auth_config_ok(&cfg) == 0);
@@ -129,7 +129,7 @@ static void test_config_key(void) {
 static void test_config_pins(void) {
     ch_cfg cfg;
     base_cfg(&cfg);
-    // Pins alone ask for no room: no rule of a pin bounds the message.
+    // Pins alone ask for no buffer: no rule of a pin bounds the message.
     cfg.buf_len = CH_MIN_RXBUF;
     cfg.srv.client_pins = pins;
     cfg.srv.client_pin_count = 1;
@@ -141,7 +141,7 @@ static void test_config_pins(void) {
     CHECK(srv_client_auth_config_ok(&cfg) == 0);
     cfg.srv.client_auth = CH_CLIENT_AUTH_NONE;
     CHECK(srv_client_auth_config_ok(&cfg) == 0);
-    // Pins beside no room for the client's leaf (docs/decisions.md 324).
+    // Pins beside no buffer for the client's leaf (docs/decisions.md 324).
     base_cfg(&cfg);
     cfg.srv.client_pins = pins;
     cfg.srv.client_pin_count = 1;
@@ -213,8 +213,8 @@ static int verify_chain(void) {
 }
 
 static int leaf_key_kept(void) {
-    return client_leaf_room.key_len == MLDSA87_PK_LEN &&
-           memcmp(client_leaf_room.key, leaf_key.pk, MLDSA87_PK_LEN) == 0;
+    return client_leaf_buffer.key_len == MLDSA87_PK_LEN &&
+           memcmp(client_leaf_buffer.key, leaf_key.pk, MLDSA87_PK_LEN) == 0;
 }
 
 // Pins: a stranger's key, then the leaf's key, then the leaf's key with

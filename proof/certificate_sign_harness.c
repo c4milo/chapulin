@@ -1,13 +1,13 @@
 // Proves: ch_certificate_sign (certificate_sign.c, over
 // certificate_write.c) is memory safe and free of UB over any CPU value,
-// key, noise, serial, dates and room, a name of up to 5 bytes and any issuer
+// key, noise, serial, dates and buffer, a name of up to 5 bytes and any issuer
 // the harness's bounds hold, each pointer NULL or not. And that it keeps
 // what certificate_request.h states:
 // - it reads the authority and the request only for an order whose own
 //   rules hold, and signs only when both readers took theirs and the
 //   authority's certificate does not end first;
 // - it answers CH_EINVAL for each input the header names, and CH_ECAP only
-//   when the room is below CH_CERTIFICATE_LEN_MAX;
+//   when the buffer is below CH_CERTIFICATE_LEN_MAX;
 // - it signs once, under the caller's CPU value and key, and a noise of
 //   zeros never reaches the signer;
 // - *der_len is 0 on each refusal and at most der_cap on CH_OK, and the
@@ -46,7 +46,7 @@ static uint8_t issuer_bytes[AUTHORITY_HERE];
 static uint8_t request_point[P256_POINT_LEN];
 
 void wb_init(wbuf *w, uint8_t *p, size_t cap) {
-    __CPROVER_assert(__CPROVER_w_ok(p, cap), "wb_init: the room is writable");
+    __CPROVER_assert(__CPROVER_w_ok(p, cap), "wb_init: the buffer is writable");
     *w = (wbuf){.p = p, .cap = cap, .len = 0, .err = 0};
 }
 
@@ -93,7 +93,8 @@ int p256_sign_hedged_cpu(uint32_t cpu, const uint8_t priv[P256_PRIV_LEN],
     __CPROVER_assert(cpu == caller_cpu, "the signer runs under the caller's value");
     __CPROVER_assert(__CPROVER_r_ok(priv, P256_PRIV_LEN) && __CPROVER_r_ok(msg_hash, 32),
                      "the key and the digest are readable");
-    __CPROVER_assert(cap == P256_SIG_MAX && __CPROVER_w_ok(sig, cap), "the room is a signature's");
+    __CPROVER_assert(cap == P256_SIG_MAX && __CPROVER_w_ok(sig, cap),
+                     "the buffer is a signature's");
     uint8_t any = 0;
     for (int i = 0; i < P256_NOISE_LEN; i++) {
         any |= noise[i];
@@ -154,9 +155,9 @@ void webpki_write_time(wbuf *w, uint64_t packed) {
     wb_move(w, webpki_time_len(packed));
 }
 
-// The room for any issuer and any name the call takes: the Name and the key
+// The buffer for any issuer and any name the call takes: the Name and the key
 // identifier are two parts of the authority's certificate.
-static void room_holds_every_certificate(void) {
+static void len_max_holds_every_certificate(void) {
     certificate_parts parts;
     size_t authority_len = nondet_size_t();
     parts.issuer.subject.len = nondet_size_t();
@@ -173,11 +174,11 @@ static void room_holds_every_certificate(void) {
     __CPROVER_assert(body < 65536, "a length field of two bytes holds each length");
     __CPROVER_assert(certificate_element_len(body) <=
                          CH_CERTIFICATE_LEN_MAX(authority_len, parts.name.len),
-                     "the room holds the longest certificate");
+                     "the buffer holds the longest certificate");
 }
 
 int main(void) {
-    room_holds_every_certificate();
+    len_max_holds_every_certificate();
 
     uint8_t request[1];
     uint8_t authority[AUTHORITY_HERE];
@@ -228,7 +229,7 @@ int main(void) {
     __CPROVER_assert(rc != CH_ECAP ||
                          (taken && signatures == 0 &&
                           cap < CH_CERTIFICATE_LEN_MAX(AUTHORITY_HERE, order.name.len)),
-                     "the header's room always fits");
+                     "the header's space always fits");
     __CPROVER_assert(rc == CH_OK ? der_len != 0 && der_len <= cap : der_len == 0,
                      "the length is the certificate's, or 0");
     return 0;

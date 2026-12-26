@@ -26,7 +26,7 @@
 // wraps to 0 on the increment. At 5 the unwinding assertion fails.
 // hsr_next_msg.0 is 11 at a 12-byte receive buffer: at most 7 fetches
 // grow pt_len before io_read_record refuses for want of REC_HDR + 1
-// bytes of room, at most CH_QUIET_CAP + 2 add nothing, and one more
+// bytes of space, at most CH_QUIET_CAP + 2 add nothing, and one more
 // returns. The buffer and the cap are small because the formula's cost
 // is their product with the fetch bound; every state the reader can be
 // in is still reachable, because the harness havocs pt_off, pt_len and

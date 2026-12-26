@@ -58,7 +58,7 @@ static int copy_stub(uint32_t cpu, const uint8_t *list, size_t list_len, const u
     copy_result = pick % 3 == 0 ? CH_OK : pick % 3 == 1 ? CH_EPROTO : CH_EAUTH;
     *alert = nondet_u8();
     copy_alert = *alert;
-    // The whole room, as one unknown slice: a loop of a byte at a time
+    // The whole buffer, as one unknown slice: a loop of a byte at a time
     // over 2,592 bytes made the host formula peak at 2.5 GB.
     __CPROVER_havoc_slice(out->key, sizeof out->key);
     memcpy(copy_key, out->key, sizeof copy_key);
@@ -140,7 +140,7 @@ int main(void) {
     if (rc == CH_OK) {
         __CPROVER_assert(out.algorithm == algorithm, "success: the leaf names the algorithm");
         __CPROVER_assert(out.key_len == copy_key_len, "success: the key length is the copy's");
-        // One unconstrained index stands for every byte of the leaf's room.
+        // One unconstrained index stands for every byte of the leaf's buffer.
         size_t i = nondet_size_t();
         __CPROVER_assume(i < sizeof copy_key);
         __CPROVER_assert(out.key[i] == copy_key[i], "success: the key is the copy's");

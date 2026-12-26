@@ -7,7 +7,7 @@
 // and the claims itself.
 //
 // No call keeps state, allocates or draws randomness. Each reads the
-// bytes the caller passes, writes into a room the caller gives and sizes,
+// bytes the caller passes, writes into a buffer the caller gives and sizes,
 // and keeps no pointer once it returns.
 //
 // One image may link one object of each transport, so each call carries
@@ -141,7 +141,7 @@ int CH_MUST_USE ch_base64url_decode(const uint8_t *text, size_t text_len, uint8_
 // Take algorithm from the configuration that holds the key, never from
 // the token's header alone (RFC 8725 section 3.1). A caller that lets the
 // header choose lets whoever wrote the token choose. A caller that reads
-// its keys from a JWK Set owes three checks before this call, because the
+// its keys from a JWK Set needs three checks before this call, because the
 // call sees the key's bytes and not its JWK (RFC 7517 sections 4.2 to
 // 4.4):
 //  - the JWK's "use" is absent or "sig", and its "key_ops" is absent or

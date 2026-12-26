@@ -24,7 +24,7 @@
 #include "widemul.h"
 #include "x509_client_vectors.h"
 
-// The room where the server keeps the key of its client's leaf (srv_cfg.h).
+// The buffer where the server keeps the key of its client's leaf (srv_cfg.h).
 static ch_client_leaf device_quic_client_leaf;
 
 // The buffer a server with an RSA CA key needs: the 8-byte head of a

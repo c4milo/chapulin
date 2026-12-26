@@ -23,7 +23,7 @@ static size_t record_at(const uint8_t *wire, size_t off) {
 
 // Adds extra zero bytes to the plaintext record at the front of wire,
 // after the message it holds, and moves the records behind it along. The
-// wire holds *len bytes and has room for cap.
+// wire holds *len bytes and has space for cap.
 static void grow_first_record(uint8_t *wire, size_t *len, size_t cap, size_t extra) {
     size_t end = record_at(wire, 0);
     CHECK(end <= *len && *len + extra <= cap);

@@ -8,7 +8,7 @@ reason: ch_rsa_key_from_pem returns with the decoded key DER on its own
 --- old
     ct_wipe(der, sizeof der);
 #ifndef CH_CPU_RUNTIME
-    ct_wipe(crt_room, sizeof crt_room);
+    ct_wipe(crt_buffer, sizeof crt_buffer);
 --- new
 #ifndef CH_CPU_RUNTIME
-    ct_wipe(crt_room, sizeof crt_room);
+    ct_wipe(crt_buffer, sizeof crt_buffer);

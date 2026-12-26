@@ -35,7 +35,7 @@ _Static_assert(CH_RSA_MODULUS_MAX == 384 || CH_RSA_MODULUS_MAX == 512,
 static const int wide = CH_RSA_MODULUS_MAX >= 512;
 
 // The largest SPKI this test builds: a 520-byte modulus with its pad,
-// headers and exponent, and room for one trailing byte.
+// headers and exponent, and space for one trailing byte.
 #define BUILD_MAX 600
 
 // One read over exactly n bytes. Returns the verdict and fills out.

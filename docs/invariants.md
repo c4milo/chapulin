@@ -516,7 +516,7 @@ last `ROLE=server` stub, as the entry said it would.
   Ten change `x509_client_read_key`: it takes bytes after a key of
   either algorithm, it never reads an RSA key, it takes a key that
   neither reader took, it writes a fixed or a swapped algorithm, a fixed
-  length or half a key, or it leaves the caller's room uncleared.
+  length or half a key, or it leaves the caller's buffer uncleared.
   bin/x509_client_test objects to each, on certificates that OpenSSL
   issued. `inv05-client-leaf-entry-extensions-taken`,
   `inv05-client-leaf-later-entries-unframed`,
@@ -838,7 +838,7 @@ last `ROLE=server` stub, as the entry said it would.
   arm, and `tls.c` and `srv.c` guard their accept and connect calls out.
   What remains reaches the socket only through `srv_out.c`'s `emit`,
   whose tcp-nonblocking arm calls the caller's sink. The compatibility
-  change_cipher_spec a server owes a client that sent a
+  change_cipher_spec a server has to send a client that sent a
   legacy_session_id goes the same way, through `srv_out_record`; it
   went through `cfg.send` until colibri found it against Go's
   crypto/tls client. This is the invariant the
@@ -1215,16 +1215,16 @@ last `ROLE=server` stub, as the entry said it would.
 - **Mechanism.** Structural arithmetic in `record.c`;
   `rec_dir_update` is the only reset; the epoch cap is
   `HSPOST_SEND_EPOCHS_MAX`, which `handle_key_update` and `ch_write`
-  both read: a request read at the cap owes no answer. `rec_seal`
+  both read: a request read at the cap gets no answer. `rec_seal`
   refuses an AES-GCM record at or past the ceiling, beside the wrap.
   `ch_write` (`tls_write.c`) reads `records_before_key_update` before
   each record it seals, and when an AES-GCM key has no data record left,
-  or an answer to the peer's request is owed (INV-55),
+  or an answer to the peer's request is pending (INV-55),
   `key_update_before_record` sends one KeyUpdate through
   `hspost_send_key_update`, which seals, sends and rekeys, or fails the
   session with internal_error and `CH_ECAP` when the cap is spent. At
   the ceiling that KeyUpdate takes the key's last sequence number, and
-  an owed answer sent earlier leaves the next key at sequence number 0.
+  a pending answer sent earlier leaves the next key at sequence number 0.
   Every other record sealed under an application write key is a single
   one that takes at most that last sequence number.
 - **Check.** CBMC (record and handshake_post harnesses cover the guards);
@@ -1239,16 +1239,16 @@ last `ROLE=server` stub, as the entry said it would.
     sequence number; `writable_len_suite` proves, at its bound, that
     `ch_write` seals no data record at an AES-GCM key's last sequence
     number and leaves the key with that last sequence number free. It
-    sends a KeyUpdate at that last sequence number or for an owed answer
+    sends a KeyUpdate at that last sequence number or for a pending answer
     (INV-55), and at no other time, so under ChaCha20-Poly1305 for an
-    owed answer alone. It seals no data record while an answer is owed.
+    pending answer alone. It seals no data record while an answer is pending.
   - Tests: `test/key_limit_cases.h` runs in `bin/tcp_blocking_key_limit`,
     `bin/webpki_loop_aes` and `bin/webpki_loop_aes_extern`. Under both
     AES-GCM suites each end of a connection writes across the ceiling
     while the peer reads on, one write of three records sends one
     KeyUpdate, and at the cap the write fails; ChaCha20 sends none at the
-    same sequence numbers. An answer owed at the ceiling goes out as the
-    one KeyUpdate there, and one owed three records before it goes out
+    same sequence numbers. An answer pending at the ceiling goes out as the
+    one KeyUpdate there, and one pending three records before it goes out
     first, with no second KeyUpdate in that write. `bin/aes_suite_test` holds `rec_seal`'s
     refusal to its exact boundary. `test/zig-consumer/loop_key_limit.zig`
     has each end write across the ceiling through the Zig API (INV-36).
@@ -1352,7 +1352,7 @@ last `ROLE=server` stub, as the entry said it would.
   rather than restating the rule (docs/decisions.md 72):
   `ch_writable_len` returns the most plaintext one `ch_write` sends in
   `cap` bytes of records, the KeyUpdate record `ch_write` sends at an
-  AES-GCM write key's ceiling or for an owed answer included (INV-10,
+  AES-GCM write key's ceiling or for a pending answer included (INV-10,
   INV-55); `ch_tcp_whole_len`
   answers where the record at the front of the caller's bytes ends, and
   `REC_HDR` for a length field above 2^14 + 256, which no peer may send;
@@ -1392,7 +1392,7 @@ last `ROLE=server` stub, as the entry said it would.
   - The framing calls: `ch_write`, `ch_seal_in_place` and
     `ch_writable_len` read the send limit through one helper,
     `record_plaintext_max` (`tls_write_rules.h`), and
-    the KeyUpdate that falls due, at the AES-GCM ceiling or for an owed
+    the KeyUpdate that falls due, at the AES-GCM ceiling or for a pending
     answer, through another, `records_before_key_update`.
     `ch_writable_len` counts `REC_OVERHEAD` per record, the length
     `rec_seal` adds, and `CH_KEY_UPDATE_RECORD_LEN` once when the write
@@ -1407,7 +1407,7 @@ last `ROLE=server` stub, as the entry said it would.
     field through the `rbuf` reader, and `ch_tcp_whole_len` answers from
     it. `tls_write.c` asserts the two record
     lengths are 24 and 27.
-  - The receive limit: each role advertises its buffer's room after the
+  - The receive limit: each role advertises its buffer's space after the
     record header and the tag, capped at 2^14 + 1, in `handshake.c`,
     `srv_handshake.c` and both tcp-nonblocking drivers; a QUIC build
     sends none. A record the buffer cannot hold is refused:
@@ -1418,7 +1418,7 @@ last `ROLE=server` stub, as the entry said it would.
     limit (RFC 8449 §4). Before then it sends internal_error: a server
     whose client offered no `record_size_limit` sent none, so the record
     is legal and this side cannot hold it. A record that fits `cfg.buf`
-    but not the room behind a message in part keeps its caller's alert.
+    but not the buffer behind a message in part keeps its caller's alert.
     Both client drivers set `limit_sent` with the ClientHello, and
     `srv_send_encrypted_extensions` sets it when the
     EncryptedExtensions carries the limit
@@ -1471,11 +1471,11 @@ last `ROLE=server` stub, as the entry said it would.
     `ch_tcp_record_len` and `ch_tcp_whole_len` for every `n` up to 2^20, and `writable_len` runs the value
     `ch_writable_len` returns through the real `ch_write` for every
     `cap` up to 1,630 bytes and every `peer_limit` from 63, with an
-    answer owed and with none. `writable_len_suite` does the same in the
+    answer pending and with none. `writable_len_suite` does the same in the
     `SUITE=aesgcm` build for every `cap` up to three records of the
     session's own limit, a KeyUpdate record and one byte, over each
     suite, every write sequence number below the ceiling and an answer
-    owed and none, the KeyUpdate record included.
+    pending and none, the KeyUpdate record included.
     `inv38-whole-len-one-byte-short`, `inv38-record-len-reads-past-n`
     and `inv38-writable-len-overhead-short` require each to fail.
   - Lean theorem: `spec/lean/Spec/TlsWrite.lean` models
@@ -1484,17 +1484,17 @@ last `ROLE=server` stub, as the entry said it would.
     compute wraps a `size_t` of 15 bits or more (`recordsFill_fits`,
     `fillAcrossKeyUpdate_fits`) and that the value it returns is at most
     `cap` (`writableLen_le_cap`), at every `cap`, every limit from 1 to
-    16384, every room and every count of records per key.
+    16384, every buffer and every count of records per key.
     `test/diff_writable_len.h` holds the model to the C
     in `bin/diff` and, under `SUITE=aesgcm` at `CH_TX_PT=16384`, in
     `bin/diff_webpki_aes`. `inv38-writable-len-last-record-no-overhead`
     requires `bin/diff` to fail.
   - `bin/unit` sweeps every `cap` up to three records, a KeyUpdate
     record and one byte at limits of 63, 200 and `CH_TX_PT`, with an
-    answer owed and with none, checks the value at `SIZE_MAX`, and
+    answer pending and with none, checks the value at `SIZE_MAX`, and
     checks that `ch_close` and a KeyUpdate answer send 24 and 27 bytes.
-    `inv38-writable-len-skips-owed-answer` counts no KeyUpdate record
-    while an answer is owed, and `bin/unit` fails;
+    `inv38-writable-len-skips-pending-answer` counts no KeyUpdate record
+    while an answer is pending, and `bin/unit` fails;
     `bin/tcp_nonblocking_loop_test` holds `ch_tcp_whole_len` to
     a record one byte short, a whole one, the largest the RFC allows and
     the first length past it, and `ch_tcp_record_len` to the same records
@@ -1518,7 +1518,7 @@ last `ROLE=server` stub, as the entry said it would.
     ceiling, with no KeyUpdate record counted, and `seal` to refusing
     whole a buffer one byte short of its records.
     `inv38-zig-writable-len-in-place-counts-key-update` makes the in-place
-    answer keep room for a KeyUpdate and requires `test/zig-build-check.sh`
+    answer keep space for a KeyUpdate and requires `test/zig-build-check.sh`
     to fail.
 - **Violation.** A PR raises `CH_TX_PT` past 2^14, sizes a stack
   buffer by `CH_TX_PT`, lets a peer's `record_size_limit` raise the
@@ -2362,7 +2362,7 @@ last `ROLE=server` stub, as the entry said it would.
   bytes, and has the server read each one back in place, with
   `ch_writable_len` held to each write to the byte and no byte past the
   records changed. It requires every refusal to write nothing and move no
-  sequence number, an owed KeyUpdate in `side` before the records, a
+  sequence number, a pending KeyUpdate in `side` before the records, a
   write that takes the last two sequence numbers before the wrap, the
   same write of one record more refused with internal_error, and a
   KeyUpdate due at the cap of KeyUpdates refused the same way. It closes
@@ -2380,7 +2380,7 @@ last `ROLE=server` stub, as the entry said it would.
 - **Violation.** A PR seals the records where the run left them,
   `inv74-seal-skips-the-move`, or without each record's sequence
   number, `inv74-seal-sequence-back-to-front`. A PR seals under the
-  current key whatever is owed, `inv74-seal-skips-owed-key-update`, takes a
+  current key whatever is pending, `inv74-seal-skips-pending-key-update`, takes a
   write past the wrap, `inv74-seal-wraps-the-sequence-number`, keeps the
   session after a write no key can seal,
   `inv74-seal-failure-keeps-session`, seals past `cap`,
@@ -2414,7 +2414,7 @@ last `ROLE=server` stub, as the entry said it would.
   in parts (docs/decisions.md 250).
 - **Mechanism.** In `tcp_read.c`, `take_handshake` gives the front of a
   record's handshake bytes to the message in parts: `skip_ticket` reads
-  past what a long ticket still owes, and `join_held` copies into `tx`
+  past what a long ticket still has to send, and `join_held` copies into `tx`
   what the header lacks and then what the body lacks, and hands a whole
   message to `hspost_handle` with `ends_record` set only when it took
   every byte of the record. The whole messages after it are handled where
@@ -2530,39 +2530,39 @@ last `ROLE=server` stub, as the entry said it would.
   `bin/tcp_nonblocking_loop_test` catches each.
 - See [decisions: Engineering](decisions.md#engineering), entry 252.
 
-### INV-80 — `ch_seal_room`'s answer and the KeyUpdate its seal writes fit cap together
+### INV-80 — `ch_seal_len_max`'s answer and the KeyUpdate its seal writes fit cap together
 
 - **Claim.** On a connected `TRANSPORT=tcp-nonblocking` session, for every
-  `cap` and every n from 1 to `ch_seal_room(t, cap)`, a `ch_seal_in_place`
+  `cap` and every n from 1 to `ch_seal_len_max(t, cap)`, a `ch_seal_in_place`
   of n bytes made next passes `ch_writable_len`'s check, and its
   `records_len` and `side_len` add up to at most `cap`. A seal of one byte
   more takes more than `cap`. When that write needs no KeyUpdate, the
   answer is `ch_writable_len(t, cap)`. So a caller that sends `side`'s
   record and the records from one buffer keeps no rule of its own for
   when a KeyUpdate goes first (docs/decisions.md 253).
-- **Mechanism.** `tls_seal_room` in `tcp_seal.c` passes
-  `records_before_key_update` to `seal_room_in_place` in
+- **Mechanism.** `tls_seal_len_max` in `tcp_seal.c` passes
+  `records_before_key_update` to `seal_len_max_in_place` in
   `tls_write_rules.h`. `key_for_write` compares the same value with a
-  write's record count when it chooses the KeyUpdate, so the room and the
+  write's record count when it chooses the KeyUpdate, so the buffer and the
   record read one rule.
-- **Check.** `Spec.TlsWrite.sealRoomInPlace_spec` proves the claim for
-  `seal_room_in_place` at every size, and `bin/diff` holds the C to it.
-  `proof/tcp_seal_room_harness.c` and `proof/tcp_seal_room_suite_harness.c`
-  prove `tls_seal_room` over any session. `bin/tcp_nonblocking_loop_test`
-  and its two other builds run `test/tcp_nonblocking_seal_room_tests.h`:
-  with an answer owed, each `cap` up to two records, a KeyUpdate record and
+- **Check.** `Spec.TlsWrite.sealLenMaxInPlace_spec` proves the claim for
+  `seal_len_max_in_place` at every size, and `bin/diff` holds the C to it.
+  `proof/tcp_seal_len_max_harness.c` and `proof/tcp_seal_len_max_suite_harness.c`
+  prove `tls_seal_len_max` over any session. `bin/tcp_nonblocking_loop_test`
+  and its two other builds run `test/tcp_nonblocking_seal_len_max_tests.h`:
+  with an answer pending, each `cap` up to two records, a KeyUpdate record and
   one byte, each answer sealed and one byte more. `bin/webpki_loop_aes` runs
-  `test/key_limit_seal_room_cases.h`, the same at an AES-GCM key's ceiling
+  `test/key_limit_seal_len_max_cases.h`, the same at an AES-GCM key's ceiling
   under both suites.
 - **Violation.** A PR answers `ch_writable_len`'s value and counts no
-  KeyUpdate, `inv80-seal-room-counts-no-key-update`. A PR reads the records
+  KeyUpdate, `inv80-seal-len-max-counts-no-key-update`. A PR reads the records
   one key seals where the records before the KeyUpdate belong,
-  `inv80-seal-room-reads-records-per-key`. A PR keeps the KeyUpdate's room
-  on every write, `inv80-seal-room-keeps-room-always`. A PR keeps one byte
-  too few for the KeyUpdate record, `inv80-seal-room-key-update-short`.
+  `inv80-seal-len-max-reads-records-per-key`. A PR keeps the KeyUpdate's space
+  on every write, `inv80-seal-len-max-keeps-space-always`. A PR keeps one byte
+  too few for the KeyUpdate record, `inv80-seal-len-max-key-update-short`.
   `bin/tcp_nonblocking_loop_test` catches each. A PR counts a whole key's
   records before the KeyUpdate at an AES-GCM key's ceiling,
-  `inv80-seal-room-ceiling-ignored`, and `bin/webpki_loop_aes` catches it.
+  `inv80-seal-len-max-ceiling-ignored`, and `bin/webpki_loop_aes` catches it.
 - See [decisions: Engineering](decisions.md#engineering), entry 253.
 
 ### INV-81 — a 1-RTT packet opens under no key set the session does not hold
@@ -4719,7 +4719,7 @@ last `ROLE=server` stub, as the entry said it would.
   one, with neither a harness nor an `AUDITED` entry, or it moves a
   source's last `full` launch line to a narrower check set. An `AUDITED`
   entry is checked for presence only, so review holds what it says: a
-  file that changes shape owes a fresh reading.
+  file that changes shape needs a fresh reading.
 
 ### INV-75 — `proof/run.sh` reports each harness's own verdict
 
@@ -5394,7 +5394,7 @@ last `ROLE=server` stub, as the entry said it would.
   key its signer refuses (`p256_sign_key_ok`, `rsa_pss_sign_key_ok`),
   or a chain a Certificate message cannot carry (`srv_certificate_fits`,
   srv_message.h): an empty certificate, one with no bytes pointer, or
-  entries whose frames and bytes pass the room the handshake header's
+  entries whose frames and bytes pass the buffer the handshake header's
   3-byte length leaves. The flight's own refusal of such an identity
   returns `CH_EAUTH` with internal_error, never `CH_EINVAL`
   (docs/decisions.md 74). The same four calls refuse a `cookie_key` that
@@ -6071,7 +6071,7 @@ last `ROLE=server` stub, as the entry said it would.
     client Finished, before `srv_complete` installs the application
     read key;
   - `ch_read`, in either role, refuses a KeyUpdate with bytes after it
-    in its record, before it rekeys or owes an answer, so no message that
+    in its record, before it rekeys or requires an answer, so no message that
     starts after a KeyUpdate finishes under the next key.
 
   A ClientHello answered with a HelloRetryRequest precedes no key
@@ -6158,16 +6158,16 @@ last `ROLE=server` stub, as the entry said it would.
 - **Claim.** On both TCP transports and in both roles, a peer's
   KeyUpdates cost this side bounded work (docs/decisions.md 138):
   - `ch_read` sends no record for a KeyUpdate. One whose request_update
-    is 1 makes an answer owed, `ch_tls.key_update_owed`, unless this
+    is 1 makes an answer pending, `ch_tls.key_update_pending`, unless this
     side has sent 2^48 − 1 KeyUpdates (INV-10).
   - The next `ch_write` of a byte or more sends one KeyUpdate,
     request_update 0, before its first data record. RFC 9846 §4.7.3
-    owes the answer before the next record of application data, and one
+    requires the answer before the next record of application data, and one
     answer serves every request read while this side is silent
     (`rfc9846.txt:3367-3373`). So a run of requests costs one write-side
     rekey. The KeyUpdate an AES-GCM write key sends at its ceiling is
     that answer when both fall due at one record (INV-10). `ch_close`
-    sends no KeyUpdate, because §4.7.3 owes the answer before
+    sends no KeyUpdate, because §4.7.3 requires the answer before
     application data alone. A tcp-nonblocking build keeps the same
     rules with its own calls: `ch_read_in_place` writes no record for a
     KeyUpdate, the next `ch_seal_in_place` of a byte or more writes the
@@ -6185,7 +6185,7 @@ last `ROLE=server` stub, as the entry said it would.
     reads the peer's epoch count (`rfc9846.txt:3404-3405`).
   - One `ch_read` call fails with `CH_EPROTO` and unexpected_message once
     it has read `CH_QUIET_CAP`, 32, records that give no data. A full run
-    and the KeyUpdate after it leave room for 15 other such records in
+    and the KeyUpdate after it leave space for 15 other such records in
     one call. With more, the quiet cap ends the call first. Each record a
     split post-handshake message pulls in counts too: `drain_run`
     (`handshake_post.c`) adds it to the count `tls_read` keeps, so a run
@@ -6194,12 +6194,12 @@ last `ROLE=server` stub, as the entry said it would.
 - **Mechanism.** `take_key_update` (`handshake_post.c`) checks
   `ch_tls.key_update_run` against the limit after its other refusals,
   and `handle_key_update` adds one to it, rekeys `rd` and sets
-  `key_update_owed`. `dispatch_one_record` (`tls.c`) clears
+  `key_update_pending`. `dispatch_one_record` (`tls.c`) clears
   `key_update_run` for a data record of a byte or more.
   `records_before_key_update` (`tls_write_rules.h`) returns 0 while an
-  answer is owed, so `key_update_before_record` sends the KeyUpdate
+  answer is pending, so `key_update_before_record` sends the KeyUpdate
   before the next data record, and `hspost_send_key_update` clears
-  `key_update_owed`. In a tcp-nonblocking build `key_for_write`
+  `key_update_pending`. In a tcp-nonblocking build `key_for_write`
   (`tcp_seal.c`) reads the same function and `hspost_seal_key_update`
   clears it. `ch_writable_len` reads the same
   `records_before_key_update`, so it counts that record (INV-38). The
@@ -6208,16 +6208,16 @@ last `ROLE=server` stub, as the entry said it would.
   it is below `CH_QUIET_CAP`.
 - **Check.**
   - CBMC: `handshake_post` starts from any `key_update_run`, any
-    `key_update_owed` and any epoch count, and proves that the parser
+    `key_update_pending` and any epoch count, and proves that the parser
     seals and sends nothing, that a rekey moves the read direction alone
     and adds one to a run below the limit, that the KeyUpdate after a
     full run returns `CH_KEY_UPDATE_LIMIT` with unexpected_message and
     rekeys nothing, that the limit refuses only a KeyUpdate that the
     refusals of INV-14 and INV-39 admit, and that an answer comes to be
-    owed only after a rekey below the epoch cap. `writable_len` and
+    pending only after a rekey below the epoch cap. `writable_len` and
     `writable_len_suite`
-    prove that `ch_write` seals no data record while an answer is owed
-    and leaves none owed after a write of a byte or more.
+    prove that `ch_write` seals no data record while an answer is pending
+    and leaves none pending after a write of a byte or more.
   - Tests: `bin/unit` (`test/session_update_run_tests.h`) reads a full
     run of requests and sends nothing, gets one KeyUpdate before the data
     of the next write and none from the write after it, and reads two
@@ -6225,25 +6225,25 @@ last `ROLE=server` stub, as the entry said it would.
     past a full run, past a full run and an empty data record, past a
     full run and a user_canceled alert, and past a full run and a
     ticket, each with `CH_KEY_UPDATE_LIMIT` and one unexpected_message
-    alert, and it closes a session that owes an answer with one alert
+    alert, and it closes a session that has to send an answer with one alert
     record. After a full run it refuses a body of two bytes with
     decode_error, a request_update of 2 with illegal_parameter and a byte
     after the KeyUpdate with unexpected_message, each with `CH_EPROTO`.
-    It holds the quiet cap's room to the record: with 15 empty data
+    It holds the quiet cap's space to the record: with 15 empty data
     records among a full run the limit refuses the next KeyUpdate, and
     with 16 the quiet cap ends the read first.
     `bin/tcp_nonblocking_loop_test`
     (`test/tcp_nonblocking_record_end_tests.h`) runs the same limit on a
     connected server that reads one record a call, as colibri's server
     does, and a KeyUpdate past a full run fails there after the server's
-    own answer too. `test/key_limit_cases.h` sends an answer owed at an
+    own answer too. `test/key_limit_cases.h` sends an answer pending at an
     AES-GCM ceiling as the one KeyUpdate there.
     `test/zig-consumer/loop_key_update_run.zig` has the Zig API's `read`
     return `error.KeyUpdateLimit` for one KeyUpdate past a full run
     (INV-36).
   - Violations caught by `bin/unit`:
     `inv55-key-update-answer-per-request`,
-    `inv55-key-update-answer-owed-after-send`,
+    `inv55-key-update-answer-pending-after-send`,
     `inv55-key-update-answer-one-record-late`,
     `inv55-key-update-answer-never-sent`,
     `inv55-key-update-run-unbounded`, `inv55-key-update-run-one-late`,
@@ -6253,7 +6253,7 @@ last `ROLE=server` stub, as the entry said it would.
     `inv55-key-update-run-never-reset`,
     `inv55-key-update-run-reset-by-empty-record`,
     `inv55-key-update-run-reset-by-user-canceled` and
-    `inv55-close-sends-owed-answer`. A tcp-blocking `ch_read` returns
+    `inv55-close-sends-pending-answer`. A tcp-blocking `ch_read` returns
     only data, a close or an error, so no write falls inside a run there.
     `inv55-key-update-run-reset-by-answer` lets this side's KeyUpdate
     end a run, and `bin/tcp_nonblocking_loop_test` catches it.
@@ -6263,7 +6263,7 @@ last `ROLE=server` stub, as the entry said it would.
 - **Violation.** A PR answers each request inside `ch_read`, lets an
   empty record, a ticket, a user_canceled alert or this side's own
   KeyUpdate end a run, checks the limit before the other refusals, makes
-  the limit a define, or sends the owed KeyUpdate from `ch_close`.
+  the limit a define, or sends the pending KeyUpdate from `ch_close`.
 - See [decisions: Protocol surface](decisions.md#protocol-surface),
   entry 138.
 
@@ -6347,7 +6347,7 @@ last `ROLE=server` stub, as the entry said it would.
   A client's verify mode and verify callback are not refused, and
   neither lets a connection check less. chapulin verifies the chain and
   the name under every mode, `SSL_VERIFY_NONE` too. A client's callback
-  hears chapulin's one verdict in one call. It can refuse a server that
+  gets chapulin's one verdict in one call. It can refuse a server that
   chapulin verified, and that connection then fails with a fatal alert.
   It cannot accept a server that chapulin refused.
 
@@ -6647,13 +6647,13 @@ last `ROLE=server` stub, as the entry said it would.
   refusal. The `srv_alpn` harness proves the walk over any list bytes
   (docs/verification.md).
 - **Violation.** A PR takes a choice without the compare, compares a
-  part of an entry, asks twice, does not hear a refusal, or lets a
+  part of an entry, asks twice, ignores a refusal, or lets a
   configuration name its protocols two ways.
   `inv83-alpn-choice-not-in-the-clients-list`,
   `inv83-alpn-choice-matches-a-longer-name`,
   `inv83-alpn-choice-longer-than-a-ticket-seals`,
   `inv83-alpn-asked-again-after-a-retry` and
-  `inv83-alpn-refusal-not-heard` fail `bin/srv_flight_test`.
+  `inv83-alpn-refusal-ignored` fail `bin/srv_flight_test`.
   `inv83-alpn-choice-beside-a-list` fails
   `bin/webpki_loop_tcp_nonblocking`, and `inv83-alpn-list-not-reported`
   fails `bin/srv_test`. `inv83-alpn-walk-reads-past-a-broken-list`
@@ -6667,39 +6667,39 @@ last `ROLE=server` stub, as the entry said it would.
 - **Claim.** `ch_peer_certificate` gives a caller no certificate that
   its session did not verify (docs/decisions.md 259). It answers for a
   connected session alone, so the server's CertificateVerify and
-  Finished verified before a caller reads a certificate. The room holds
+  Finished verified before a caller reads a certificate. The buffer holds
   the certificates of the path the verifier read, and no entry that the
   server sent after them. A session that a PSK authenticated, or whose
   server sent a raw public key, read no certificate and reports none. A
-  session writes its room only after the path verified. A room is at
+  session writes its buffer only after the path verified. A buffer is at
   least `cfg.buf_len` bytes, so no handshake fails for its size. A
-  server's configuration takes a room only where it asks its client for
+  server's configuration takes a buffer only where it asks its client for
   a certificate (INV-86).
 - **Mechanism.** `keep_server_path` in `handshake_auth.c` runs after
   `webpki_server_key` passed, for an X.509 path alone, and hands
   `peer_chain_keep` the count `webpki_leaf_info.path_entries`.
-  `peer_chain_keep` in `peer_chain.c` writes the room's count last, so a
+  `peer_chain_keep` in `peer_chain.c` writes the buffer's count last, so a
   copy that fails leaves a count of 0. `path_was_kept` reads the
   session's state, its `psk_selected` and its `server_cert_type` before
-  `ch_peer_certificate` reads the room, and `peer_chain_certificate`
-  bounds the index by the room's count. `peer_chain_ok` in
-  `webpki_cfg.c` holds the room's size at init, and
-  `srv_client_auth_config_ok` in `srv_client_auth.c` refuses the room of
+  `ch_peer_certificate` reads the buffer, and `peer_chain_certificate`
+  bounds the index by the buffer's count. `peer_chain_ok` in
+  `webpki_cfg.c` holds the buffer's size at init, and
+  `srv_client_auth_config_ok` in `srv_client_auth.c` refuses the buffer of
   a server that asks for no certificate.
 - **Check.** *test + proof.* `bin/webpki_chain_test` runs
   `test_kept_path`: each accepted corpus path copied and read back, a
-  room of the exact length and one byte less, and the rooms that no copy
-  wrote. `bin/webpki_auth_test` gives each pinned flight a room: a
+  buffer of the exact length and one byte less, and the buffers that no copy
+  wrote. `bin/webpki_auth_test` gives each pinned flight a buffer: a
   refused path and a raw public key leave it unwritten, and an accepted
   chain leaves the walk's count. `bin/webpki_session_test` runs
   `test_peer_certificate_report`: each session field that refuses the
   report. `bin/webpki_loop_tcp_nonblocking` runs
   `test/webpki_loop_peer_chain.h`: whole handshakes against this tree's
   server, and the init refusals. The `peer_chain` harness proves the
-  three calls over any list, room and session (docs/verification.md).
+  three calls over any list, buffer and session (docs/verification.md).
 - **Violation.** A PR reports before the session is connected, reports
   for a session that read no certificate, copies before the path
-  verified or past it, or lets a room be too short.
+  verified or past it, or lets a buffer be too short.
   `inv84-peer-chain-reported-before-connected`,
   `inv84-peer-chain-reported-for-a-resumed-session` and
   `inv84-peer-chain-reported-for-a-raw-public-key` fail
@@ -6711,10 +6711,10 @@ last `ROLE=server` stub, as the entry said it would.
   `inv84-peer-chain-count-left-after-a-refusal` and
   `inv84-peer-chain-certificate-of-no-byte` fail
   `bin/webpki_chain_test`.
-  `inv84-peer-chain-room-shorter-than-a-message` and
-  `inv84-peer-chain-length-without-a-room` fail
+  `inv84-peer-chain-buffer-shorter-than-a-message` and
+  `inv84-peer-chain-length-without-a-buffer` fail
   `bin/webpki_loop_tcp_nonblocking`, and
-  `inv84-peer-chain-server-takes-a-room` fails
+  `inv84-peer-chain-server-takes-a-buffer` fails
   `bin/srv_client_auth_test`.
   `inv84-peer-chain-entry-extensions-not-passed-over` reads an entry's
   extensions as the next entry. The verifier refuses an entry with
@@ -6734,7 +6734,7 @@ last `ROLE=server` stub, as the entry said it would.
   that refuses writes nothing to the caller's fields and leaves the
   caller's list as it was. A call that takes an item leaves a shorter
   list. The seventh call, `ch_x509_integer_read`, writes the sign and
-  the absolute value of one INTEGER to the caller's room. It takes
+  the absolute value of one INTEGER to the caller's buffer. It takes
   content in its shortest form alone, of 65,535 bytes at most, writes no
   leading byte of 0 and no byte past the content's length, and writes
   nothing when it refuses. The eighth call, `ch_x509_character_next`,
@@ -6759,7 +6759,7 @@ last `ROLE=server` stub, as the entry said it would.
   `ch_x509_object_arcs_read` takes an OBJECT IDENTIFIER's content as the
   other readers give it, and gives each arc, the first subidentifier
   split into two arcs as X.690 section 8.19.4 splits it. It writes one
-  arc more than the content has subidentifiers and no more, takes a room
+  arc more than the content has subidentifiers and no more, takes a buffer
   of `oid->len + 1` arcs or more alone, and refuses a subidentifier past
   64 bits (docs/decisions.md 281). Each writes nothing when it
   refuses. Each call that gives an OBJECT IDENTIFIER,
@@ -6783,7 +6783,7 @@ last `ROLE=server` stub, as the entry said it would.
   and requires the TBSCertificate to end there, and `same_bytes`
   compares the two algorithm fields. Each list reader reads into
   storage of its own, and writes the item and the list's rest last.
-  `ch_x509_integer_read` checks the content and the room before it
+  `ch_x509_integer_read` checks the content and the buffer before it
   writes. `integer_abs` then writes the complement of each byte plus 1
   for a value below zero, and the call moves the bytes past one leading
   byte of 0. `ch_x509_character_next`, in `x509_fields_text.c`, reads
@@ -6876,7 +6876,7 @@ last `ROLE=server` stub, as the entry said it would.
   `inv85-x509-fields-integer-leading-zero-kept`,
   `inv85-x509-fields-integer-not-shortest-taken`,
   `inv85-x509-fields-integer-past-the-bound-taken`,
-  `inv85-x509-fields-integer-room-one-byte-short-taken`,
+  `inv85-x509-fields-integer-buffer-one-byte-short-taken`,
   `inv85-x509-fields-integer-sign-not-reported`,
   `inv85-x509-fields-integer-refusal-writes-the-length`,
   `inv85-x509-fields-character-longer-form-taken`,
@@ -6929,7 +6929,7 @@ last `ROLE=server` stub, as the entry said it would.
   device arm has a CA key of its algorithm's length, pins, or both, and
   beside a CA key a buffer that holds the longest Certificate message
   the key admits. A server that asks for nothing sets no field of
-  either arm and no room.
+  either arm and no buffer.
 - **Mechanism.** `srv_client_auth.c` holds the handlers and the order
   of the flight, and the host arm. `srv_client_auth_device.c` holds the
   device arm, and `srv_client_auth_mldsa.c` holds it in the server of
@@ -6949,7 +6949,7 @@ last `ROLE=server` stub, as the entry said it would.
   set, it calls `x509_verify_client_leaf`. With pins alone it refuses
   the leaf. `no_client_certificate` ends the
   handshake with certificate_required under `CH_CLIENT_AUTH_REQUIRED`,
-  and otherwise empties the caller's room.
+  and otherwise empties the caller's buffer.
   `srv_read_client_certificate_verify` calls `verify_host_signature` or
   `srv_client_device_verify_signature`. Each holds the scheme to the
   leaf's key and verifies over the client's context string, and the
@@ -7021,7 +7021,7 @@ last `ROLE=server` stub, as the entry said it would.
 - **Violation.** A PR takes a client that a requiring server did not
   check, takes a chain or a signature that did not verify, reports a
   client early, resumes past the check, or lets a driver read a
-  Finished where a Certificate or a CertificateVerify is owed.
+  Finished where a Certificate or a CertificateVerify is pending.
   `inv86-client-auth-required-takes-no-certificate`,
   `inv86-client-auth-chain-refusal-ignored`,
   `inv86-client-auth-signature-unchecked`,
@@ -7031,7 +7031,7 @@ last `ROLE=server` stub, as the entry said it would.
   `inv86-client-auth-reported-before-connected`,
   `inv86-client-auth-none-takes-anchors`,
   `inv86-client-auth-asks-with-no-clock`,
-  `inv86-client-auth-room-left-stale`,
+  `inv86-client-auth-buffer-left-stale`,
   `inv86-ticket-after-client-certificate`,
   `inv86-client-signs-the-server-context`,
   `inv86-certificate-request-carries-a-context` and
@@ -7220,16 +7220,16 @@ last `ROLE=server` stub, as the entry said it would.
   internal_error and no record. The hca, hca_chain and hca_head
   harnesses prove the slot rule's sums, the head's length field, the
   choice of scheme,
-  and the CertificateVerify in every room, and hca_rsa, hca_ecdsa,
+  and the CertificateVerify in every buffer, and hca_rsa, hca_ecdsa,
   hca_chain_rsa, hca_chain_ecdsa, hca_mldsa and hca_chain_mldsa prove the
   same in a raw client. `bin/cnsa2_test_mldsa`, `bin/cnsa2_test_ca_mldsa`
   and `bin/cnsa2_tcp_nonblocking_mldsa` hold the mldsa87 slot to a mock
   server that asks for it: the slot rule at each length's bound, the
   leaf and an ML-DSA-87 signature that verifies under the client's key,
   an empty Certificate for a request of other schemes and for an empty
-  slot, a key the signer refuses, and the room of 4,635 bytes, with a
-  room one byte shorter refused and each of its bytes zero. hca_mldsa
-  also proves the wipes of rnd, of the content and of a refused room.
+  slot, a key the signer refuses, and the buffer of 4,635 bytes, with a
+  buffer one byte shorter refused and each of its bytes zero. hca_mldsa
+  also proves the wipes of rnd, of the content and of a refused buffer.
   `test/zig-consumer/unit_mutual.zig` holds the Zig API's mldsa87 slot
   in both clients.
   `bin/tcp_nonblocking_loop_test`, a raw-rsa client, and
@@ -7426,7 +7426,7 @@ last `ROLE=server` stub, as the entry said it would.
   `inv92-public-key-rsa-negative-taken` and
   `inv92-public-key-unknown-algorithm-taken`. Each fails
   `bin/x509_fields_test`. A PR that makes the RSA reader write on a
-  refusal, take another algorithm, take a NULL room or give the exponent
+  refusal, take another algorithm, take a NULL buffer or give the exponent
   as the modulus fails it too: the four files `inv92-rsa-key-read-*`.
 - See [decisions: Engineering](decisions.md#engineering), entry 266.
 
@@ -8584,7 +8584,7 @@ last `ROLE=server` stub, as the entry said it would.
   how a build declares such a suite, and `ct.h` refuses it unless the
   build is a host object, whose caller states the timing in `ch_cfg.cpu`,
   or takes `AES=extern` and asserts `CH_AES_EXTERN_CONSTANT_TIME`. The rest of this
-  entry says what that build owes and what holds it. `docs/server.md`,
+  entry says what that build needs and what holds it. `docs/server.md`,
   "AES-GCM becomes a cipher suite carrying user data, in two key sizes",
   is the design record.
 - **Mechanism.** No stored key is the first part, and the compiler is
@@ -8656,7 +8656,7 @@ last `ROLE=server` stub, as the entry said it would.
   design change, so moving one of them to `WIDEMUL_CEILING` is a diff a
   reviewer looks for. That also says what these six files do not get: no codegen gate
   compiles them, so `lint-wide-multiply` counts no branch of theirs. A
-  change that gave AES a secret key would owe those entries. `lib-check` diffs
+  change that gave AES a secret key would need those entries. `lib-check` diffs
   the packaged object's exports against `PUBLIC`, which holds no `aes_`
   or `gcm_` symbol, so no caller outside this tree reuses the cipher on
   something else.
@@ -8813,7 +8813,7 @@ last `ROLE=server` stub, as the entry said it would.
   *The round keys themselves are still the caller's.* The round keys live
   in an `aes_public_key` on a `quic_initial.c` or `quic_retry.c` stack
   frame, and both files are stubs today, so there is no frame to wipe and
-  no entry that wipes one. The commit that implements them owes that call.
+  no entry that wipes one. The commit that implements them needs that call.
 - **Check.** The compiler, `make lint-quic-surface`,
   `make lint-trust-separation`, `make lint-wide-multiply`, and a
   Semgrep tripwire (`inv-26-aes-public-keys-only`) over every library
@@ -9018,7 +9018,7 @@ last `ROLE=server` stub, as the entry said it would.
   the schedule one word past `round_keys` and requires
   `proof/prove-one.sh aes` to fail.
 
-  **What review still owes.** Three shapes, and no check in this tree
+  **What review still has to check.** Three shapes, and no check in this tree
   reads any of them.
   - *A function-like macro whose body holds the call.* A source that is
     not one of the two permitted callers writes
@@ -9210,7 +9210,7 @@ last `ROLE=server` stub, as the entry said it would.
   one. Six violations each break one term:
   `inv22-fail-answers-peer-alert` and `inv22-peer-alert-not-recorded`,
   which `bin/unit` catches; `inv22-alert-length-unchecked`, which
-  `bin/unit` catches; `inv22-tcp-nonblocking-owes-answer-to-peer-alert`
+  `bin/unit` catches; `inv22-tcp-nonblocking-needs-answer-to-peer-alert`
   and `inv22-tcp-nonblocking-drops-clear-alert-once-keyed`, which
   `bin/tcp_nonblocking_loop_test` catches; and
   `inv22-blocking-drops-clear-alert-once-keyed`, which
@@ -10163,13 +10163,13 @@ last `ROLE=server` stub, as the entry said it would.
   free it, as soon as the load that failed returns. No print then reads
   those bytes. Each code prints the text it was put with, or none.
 - **Mechanism.** `detail_copy` in `openssl/error_queue.c` copies each
-  text into the entry's own room of `ERRQ_DETAIL_CAP` bytes, 256 with
-  the terminator, and cuts a longer one. The room is part of the
+  text into the entry's own buffer of `ERRQ_DETAIL_CAP` bytes, 256 with
+  the terminator, and cuts a longer one. The buffer is part of the
   thread's ring, so the layer frees nothing. The next code of a slot
   writes over the text there. An entry keeps one address, `__FILE__` of
   the call that put the code, because `ERR_get_error_line` gives it to
   the program. `ERRQ_PUT` and `ERRQ_PUT_SYSTEM` in
-  `openssl/error_queue.h` take a string literal that the room holds, or
+  `openssl/error_queue.h` take a string literal that the buffer holds, or
   NULL, and any other text there is a compile error. A call that passes
   another text names `ERRQ_PUT_TEXT` or `ERRQ_PUT_SYSTEM_TEXT`, so a
   search for those two names finds every such call.
@@ -10187,12 +10187,12 @@ last `ROLE=server` stub, as the entry said it would.
   literal check out of a macro. Seven mutants do so, and
   `test/openssl-api-check.sh` fails on each:
   `inv96-error-text-kept-by-address`,
-  `inv96-error-text-one-room-for-every-code`,
+  `inv96-error-text-one-buffer-for-every-code`,
   `inv96-error-text-of-a-dropped-code-stays`,
   `inv96-error-text-cut-a-byte-late`,
   `inv96-error-macro-takes-any-text`,
   `inv96-error-system-macro-unchecked` and
-  `inv96-error-macro-text-longer-than-the-room`.
+  `inv96-error-macro-text-longer-than-the-buffer`.
 - See [decisions: Memory and runtime](decisions.md#memory-and-runtime).
 
 ### INV-98 — xchacha20.h's calls are the two AEADs it names, and a refused open gives no plaintext
@@ -10246,7 +10246,7 @@ last `ROLE=server` stub, as the entry said it would.
   and each point, `base64_char` for each character, and
   `p256_sign_hedged_cpu` for the signature. `certificate_name_ok` checks each name
   with `webpki_hostname_ok` before the signer runs. `measure` computes each DER length from the
-  names' lengths, and the call holds the room to the longest signature.
+  names' lengths, and the call holds the buffer to the longest signature.
 - **Check.** `bin/certificate_request_test` compares the file and the
   signed part with OpenSSL's bytes, verifies every signature, and runs
   each refusal. The `p256_key_pem` and `certificate_request` proofs cover

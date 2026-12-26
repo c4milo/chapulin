@@ -49,7 +49,7 @@ static const uint8_t digest_info_sha384[DIGEST_INFO_LEN] = {
 // The smallest modulus still leaves PS at least PS_MIN bytes under the
 // longest T, so the encoder below never computes a negative PS length.
 _Static_assert(MODULUS_MIN >= EM_OVERHEAD + PS_MIN + DIGEST_INFO_LEN + SHA384_LEN,
-               "the modulus size check must leave room for the minimum PS");
+               "the modulus size check must leave space for the minimum PS");
 
 // The DigestInfo for a digest of digest_len bytes, or NULL when no
 // supported hash produces that length.

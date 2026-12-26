@@ -16,10 +16,10 @@
 #include "openssl_api_text_forms_tests.h"
 #include "openssl_api_text_tests.h"
 
-// The room for an identifier's text: more than the 1,173 characters of
+// The buffer for an identifier's text: more than the 1,173 characters of
 // the longest identifier that OpenSSL writes, 586 bytes of arcs below
 // 128.
-#define OBJECT_TEXT_ROOM 1280
+#define OBJECT_TEXT_CAP 1280
 // The arcs after "1.2" in the identifier of 586 bytes, and in the one of
 // 587.
 #define OBJECT_ARCS_MOST 585
@@ -52,50 +52,50 @@ static const ASN1_OBJECT *type_at(const own_subject *own, int loc) {
     return type;
 }
 
-// A room that a call has not written yet: each byte is 'x'.
-static void room_fill(char room[OBJECT_TEXT_ROOM]) {
-    memset(room, 'x', OBJECT_TEXT_ROOM);
+// A buffer that a call has not written yet: each byte is 'x'.
+static void buffer_fill(char buffer[OBJECT_TEXT_CAP]) {
+    memset(buffer, 'x', OBJECT_TEXT_CAP);
 }
 
-// One identifier's text is wanted, in rooms of each length that decides
+// One identifier's text is wanted, in buffers of each length that decides
 // what is written: the call returns the whole length for each, writes
-// one character less than the room holds and a terminator, and writes
-// nothing to a room of no byte and to no room.
+// one character less than the buffer holds and a terminator, and writes
+// nothing to a buffer of no byte and to no buffer.
 static void check_object_text(const ASN1_OBJECT *object, int no_name, const char *wanted) {
-    char room[OBJECT_TEXT_ROOM];
+    char buffer[OBJECT_TEXT_CAP];
     int len = (int)strlen(wanted);
-    REQUIRE(len >= 2 && len + 2 < OBJECT_TEXT_ROOM);
-    room_fill(room);
-    CHECK(OBJ_obj2txt(room, sizeof room, object, no_name) == len);
-    CHECK(strcmp(room, wanted) == 0);
-    room_fill(room);
-    CHECK(OBJ_obj2txt(room, len + 1, object, no_name) == len);
-    CHECK(strcmp(room, wanted) == 0 && room[len + 1] == 'x');
-    room_fill(room);
-    CHECK(OBJ_obj2txt(room, len, object, no_name) == len);
-    CHECK(strlen(room) == (size_t)len - 1 && strncmp(room, wanted, (size_t)len - 1) == 0);
-    CHECK(room[len] == 'x');
-    room_fill(room);
-    CHECK(OBJ_obj2txt(room, 1, object, no_name) == len);
-    CHECK(room[0] == '\0' && room[1] == 'x');
-    room_fill(room);
-    CHECK(OBJ_obj2txt(room, 0, object, no_name) == len);
-    CHECK(OBJ_obj2txt(room, -1, object, no_name) == len);
-    CHECK(room[0] == 'x');
+    REQUIRE(len >= 2 && len + 2 < OBJECT_TEXT_CAP);
+    buffer_fill(buffer);
+    CHECK(OBJ_obj2txt(buffer, sizeof buffer, object, no_name) == len);
+    CHECK(strcmp(buffer, wanted) == 0);
+    buffer_fill(buffer);
+    CHECK(OBJ_obj2txt(buffer, len + 1, object, no_name) == len);
+    CHECK(strcmp(buffer, wanted) == 0 && buffer[len + 1] == 'x');
+    buffer_fill(buffer);
+    CHECK(OBJ_obj2txt(buffer, len, object, no_name) == len);
+    CHECK(strlen(buffer) == (size_t)len - 1 && strncmp(buffer, wanted, (size_t)len - 1) == 0);
+    CHECK(buffer[len] == 'x');
+    buffer_fill(buffer);
+    CHECK(OBJ_obj2txt(buffer, 1, object, no_name) == len);
+    CHECK(buffer[0] == '\0' && buffer[1] == 'x');
+    buffer_fill(buffer);
+    CHECK(OBJ_obj2txt(buffer, 0, object, no_name) == len);
+    CHECK(OBJ_obj2txt(buffer, -1, object, no_name) == len);
+    CHECK(buffer[0] == 'x');
     CHECK(OBJ_obj2txt(NULL, 0, object, no_name) == len);
-    CHECK(OBJ_obj2txt(NULL, OBJECT_TEXT_ROOM, object, no_name) == len);
+    CHECK(OBJ_obj2txt(NULL, OBJECT_TEXT_CAP, object, no_name) == len);
 }
 
 // An identifier the layer has a number for reads as its long name and as
 // its arcs, through OBJ_obj2txt, i2t_ASN1_OBJECT and i2a_ASN1_OBJECT.
 static void check_named_object(const ASN1_OBJECT *object, const char *name, const char *arcs) {
-    char room[OBJECT_TEXT_ROOM];
+    char buffer[OBJECT_TEXT_CAP];
     BIO *bio = BIO_new(BIO_s_mem());
     REQUIRE(bio != NULL);
     check_object_text(object, 0, name);
     check_object_text(object, 1, arcs);
-    CHECK(i2t_ASN1_OBJECT(room, sizeof room, object) == (int)strlen(name));
-    CHECK(strcmp(room, name) == 0);
+    CHECK(i2t_ASN1_OBJECT(buffer, sizeof buffer, object) == (int)strlen(name));
+    CHECK(strcmp(buffer, name) == 0);
     CHECK(i2a_ASN1_OBJECT(bio, object) == (int)strlen(name));
     CHECK(bio_holds(bio, name));
     BIO_free(bio);
@@ -125,9 +125,9 @@ static void test_named_objects(void) {
 }
 
 // "1.2" and count arcs of 1.
-static void arcs_of_one(char room[OBJECT_TEXT_ROOM], int count) {
-    char *at = room;
-    REQUIRE(3 + 2 * count < OBJECT_TEXT_ROOM);
+static void arcs_of_one(char buffer[OBJECT_TEXT_CAP], int count) {
+    char *at = buffer;
+    REQUIRE(3 + 2 * count < OBJECT_TEXT_CAP);
     at += snprintf(at, 4, "1.2");
     for (int i = 0; i < count; i++) {
         at += snprintf(at, 3, ".1");
@@ -142,7 +142,7 @@ static void test_objects_as_arcs(void) {
     own_subject arcs = own_subject_of("text_arcs_chain.pem", "text_key.pem");
     own_subject arcs_long = own_subject_of("text_arcs_long_chain.pem", "text_key.pem");
     own_subject wide = own_subject_of("text_arcs_wide_chain.pem", "text_key.pem");
-    char most[OBJECT_TEXT_ROOM];
+    char most[OBJECT_TEXT_CAP];
     BIO *bio = BIO_new(BIO_s_mem());
     REQUIRE(bio != NULL);
     arcs_of_one(most, OBJECT_ARCS_MOST);
@@ -166,22 +166,22 @@ static void test_objects_as_arcs(void) {
 }
 
 // An identifier with no text returns -1 from each call with an error
-// queued, leaves the room empty and the BIO as it was.
+// queued, leaves the buffer empty and the BIO as it was.
 static void check_object_refused(const ASN1_OBJECT *object) {
-    char room[OBJECT_TEXT_ROOM];
+    char buffer[OBJECT_TEXT_CAP];
     BIO *bio = BIO_new(BIO_s_mem());
     REQUIRE(bio != NULL);
     for (int no_name = 0; no_name <= 1; no_name++) {
-        room_fill(room);
-        CHECK(OBJ_obj2txt(room, sizeof room, object, no_name) == -1);
-        CHECK(room[0] == '\0' && room[1] == 'x');
+        buffer_fill(buffer);
+        CHECK(OBJ_obj2txt(buffer, sizeof buffer, object, no_name) == -1);
+        CHECK(buffer[0] == '\0' && buffer[1] == 'x');
         CHECK(ERR_GET_REASON(ERR_peek_last_error()) == ERR_R_UNSUPPORTED);
         ERR_clear_error();
     }
     CHECK(OBJ_obj2txt(NULL, 0, object, 1) == -1);
-    room_fill(room);
-    CHECK(i2t_ASN1_OBJECT(room, sizeof room, object) == -1);
-    CHECK(room[0] == '\0');
+    buffer_fill(buffer);
+    CHECK(i2t_ASN1_OBJECT(buffer, sizeof buffer, object) == -1);
+    CHECK(buffer[0] == '\0');
     ERR_clear_error();
     CHECK(BIO_puts(bio, "kept") == 4);
     CHECK(i2a_ASN1_OBJECT(bio, object) == -1);
@@ -197,17 +197,17 @@ static void check_object_refused(const ASN1_OBJECT *object) {
 static void test_object_text_refusals(void) {
     own_subject wide = own_subject_of("text_arcs_wide_chain.pem", "text_key.pem");
     own_subject names = own_subject_of("names_chain.pem", "names_key.pem");
-    char room[OBJECT_TEXT_ROOM];
+    char buffer[OBJECT_TEXT_CAP];
     BIO *bio = BIO_new(BIO_s_mem());
     BIO *fixed = BIO_new_mem_buf("abc", 3);
     REQUIRE(bio != NULL && fixed != NULL);
     check_object_refused(type_at(&wide, 0));
     check_object_refused(type_at(&wide, 2));
-    room_fill(room);
-    CHECK(OBJ_obj2txt(room, sizeof room, NULL, 0) == 0);
-    CHECK(room[0] == '\0' && room[1] == 'x');
+    buffer_fill(buffer);
+    CHECK(OBJ_obj2txt(buffer, sizeof buffer, NULL, 0) == 0);
+    CHECK(buffer[0] == '\0' && buffer[1] == 'x');
     CHECK(OBJ_obj2txt(NULL, 0, NULL, 1) == 0);
-    CHECK(i2t_ASN1_OBJECT(room, sizeof room, NULL) == 0);
+    CHECK(i2t_ASN1_OBJECT(buffer, sizeof buffer, NULL) == 0);
     CHECK(ERR_peek_error() == 0);
     CHECK(i2a_ASN1_OBJECT(bio, NULL) == 4);
     CHECK(bio_holds(bio, "NULL"));

@@ -63,7 +63,7 @@
 #define AES_256_ROUNDS 14     // FIPS 197 Table 3, Nr for Nk = 8
 #define AES_256_ROUND_KEYS 15 // Nr + 1 round keys, AES_BLOCK bytes each
 
-// How many round keys one aes_key_schedule holds: room for AES-256 in a
+// How many round keys one aes_key_schedule holds: space for AES-256 in a
 // build that has it, and AES-128's eleven in every other build, so the
 // public-key frames of a build without AES-256 keep the size INV-19
 // measured.
@@ -129,7 +129,7 @@
 // select to a branch shows. lib-check keeps every aes_ and gcm_ symbol
 // out of the packaged object's exports, so no caller reuses this cipher
 // on something else. INV-26 in docs/invariants.md states what each one
-// reads and what review still owes.
+// reads and what review still has to check.
 // The expanded round keys, forward-declared so the entries below can name
 // one without the body. aes_schedule.h completes it, and only the two key
 // headers include that, so only the files tools/quic-footprint.py admits

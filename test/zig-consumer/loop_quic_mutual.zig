@@ -23,8 +23,8 @@ var server: quic.Server(receive_len, .{}) = undefined;
 var sni_buf: [255]u8 = undefined;
 var client_peer: [1024]u8 = undefined;
 var server_peer: [1024]u8 = undefined;
-var client_room: [receive_len]u8 = undefined;
-var server_room: [receive_len]u8 = undefined;
+var client_buffer: [receive_len]u8 = undefined;
+var server_buffer: [receive_len]u8 = undefined;
 
 const transport_params = [_]u8{ 0x01, 0x02 };
 const client_alpn = [_][]const u8{ "hq-interop", "h3" };
@@ -59,7 +59,7 @@ fn start() !void {
     server_values.choose_alpn = chooseH3;
     server_values.client_auth = .required;
     server_values.client_anchors = fixture.clientAnchors();
-    server_values.peer_chain = &server_room;
+    server_values.peer_chain = &server_buffer;
     try server.init(&server_values, &transport_params, &server_peer, &sni_buf);
     const values: chapulin.ClientOptions = .{
         .trust = fixture.trust(.root, null),
@@ -68,7 +68,7 @@ fn start() !void {
         .random = fixture.clientRandom(),
         .cpu = fixture.cpuAnswer(),
         .ecdsa_p256 = fixture.r2Identity(),
-        .peer_chain = &client_room,
+        .peer_chain = &client_buffer,
     };
     try client.init(&values, &transport_params, &client_peer);
     try client.initial_keys(&dcid);

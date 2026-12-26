@@ -6,6 +6,6 @@ reason: The flight's records carry 512 bytes of plaintext whatever the peer's
   section 4) reads records over it and fails the handshake.
 
 --- old
-    o.room = h->t->peer_limit < HSF_RECORD_PT ? h->t->peer_limit : HSF_RECORD_PT;
+    o.record_max = h->t->peer_limit < HSF_RECORD_PT ? h->t->peer_limit : HSF_RECORD_PT;
 --- new
-    o.room = HSF_RECORD_PT;
+    o.record_max = HSF_RECORD_PT;

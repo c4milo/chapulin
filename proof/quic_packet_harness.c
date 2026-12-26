@@ -88,7 +88,7 @@ int aead_open(uint8_t widemul, const uint8_t key[AEAD_KEY], const uint8_t nonce[
 // The packet buffer both open calls work in and the seal call writes
 // into. It has to hold one packet the §5.4.2 check admits -- pn_off +
 // QUIC_PN_MAX_LEN + QUIC_HP_SAMPLE_LEN bytes at least -- and a few more
-// so pkt_len can run on both sides of that bound. 40 is that with room.
+// so pkt_len can run on both sides of that bound. 40 is that with space to spare.
 #ifndef CH_PROOF_PKT_LEN
 #define CH_PROOF_PKT_LEN 40
 #endif

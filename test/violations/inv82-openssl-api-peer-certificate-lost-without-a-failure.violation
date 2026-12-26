@@ -9,5 +9,5 @@ reason: An allocation fails while the layer copies the server's certificates,
     if (failed) {
         // chapulin's walk takes
 --- new
-    if (failed && s->peer_room != NULL) {
+    if (failed && s->peer_buffer != NULL) {
         // chapulin's walk takes

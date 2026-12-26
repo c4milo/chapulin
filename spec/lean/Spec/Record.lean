@@ -318,7 +318,7 @@ Structural checks: header is `17 03 03`, its length field is
 that length, and the §5.3 nonce construction XORs the sequence number
 into the low 8 IV bytes. Deprotection is checked against protection —
 the round trip, the §5.4 padding strip, and one case per refusal
-`open?` owes the RFC. Record protection has no external
+the RFC asks of `open?`. Record protection has no external
 known-answer test; its functional coverage comes from the
 differential run against the C implementation.
 -/

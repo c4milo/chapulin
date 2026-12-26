@@ -83,8 +83,8 @@ static size_t seed_pkcs8(uint8_t out[64], const uint8_t *seed, size_t seed_len) 
 // The key a case signs under: the seed's expansion or the suite's key.
 // Returns 1 and points *sk at it, or 0 when the case's key must be refused
 // before it signs, which is then the verdict the case requires.
-static int case_key(size_t i, const uint8_t *key, const uint8_t *pk, uint8_t room[MLDSA87_SK_LEN],
-                    uint8_t pk_room[MLDSA87_PK_LEN], const uint8_t **sk, size_t *sk_len) {
+static int case_key(size_t i, const uint8_t *key, const uint8_t *pk, uint8_t buffer[MLDSA87_SK_LEN],
+                    uint8_t pk_buffer[MLDSA87_PK_LEN], const uint8_t **sk, size_t *sk_len) {
     if (wp_mldsa_library[i].suite == 1) {
         *sk = key;
         *sk_len = wp_mldsa_library[i].key_len;
@@ -97,12 +97,13 @@ static int case_key(size_t i, const uint8_t *key, const uint8_t *pk, uint8_t roo
         size_t der_len = seed_pkcs8(der, key, wp_mldsa_library[i].key_len);
         return x509_pem_read_mldsa87_pkcs8(der, der_len, seed, &expanded) == 1;
     }
-    if (!KEYGEN(room, pk_room, key)) {
+    if (!KEYGEN(buffer, pk_buffer, key)) {
         return 0;
     }
-    *sk = room;
+    *sk = buffer;
     *sk_len = MLDSA87_SK_LEN;
-    return wp_mldsa_library[i].pk_len != MLDSA87_PK_LEN || memcmp(pk_room, pk, MLDSA87_PK_LEN) == 0;
+    return wp_mldsa_library[i].pk_len != MLDSA87_PK_LEN ||
+           memcmp(pk_buffer, pk, MLDSA87_PK_LEN) == 0;
 }
 
 static int sign_case(size_t i, uint8_t sig[MLDSA87_SIG_LEN], const uint8_t *sk, size_t sk_len,
@@ -123,8 +124,8 @@ static int sign_case(size_t i, uint8_t sig[MLDSA87_SIG_LEN], const uint8_t *sk, 
 
 int main(int argc, char **argv) {
     test_take_cpu(argc, argv);
-    static uint8_t room[MLDSA87_SK_LEN];
-    static uint8_t pk_room[MLDSA87_PK_LEN];
+    static uint8_t buffer[MLDSA87_SK_LEN];
+    static uint8_t pk_buffer[MLDSA87_PK_LEN];
     int failures = 0;
     size_t refused = 0;
     for (size_t i = 0; i < COUNT(wp_mldsa_library); i++) {
@@ -139,7 +140,7 @@ int main(int argc, char **argv) {
         uint8_t sig[MLDSA87_SIG_LEN];
         memset(sig, 0xa5, sizeof sig);
         int ok;
-        if (!case_key(i, key, pk, room, pk_room, &sk, &sk_len)) {
+        if (!case_key(i, key, pk, buffer, pk_buffer, &sk, &sk_len)) {
             ok = !wp_mldsa_library[i].valid;
         } else {
             int signed_ok = sign_case(i, sig, sk, sk_len, pk, rnd, msg, ctx);

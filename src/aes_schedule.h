@@ -25,7 +25,7 @@
 // schedule or the cipher assumes host endianness.
 //
 // A build without AES-256 holds AES-128's eleven round keys and nothing
-// else. A build with it (CH_AES_256, aes.h) holds room for fifteen
+// else. A build with it (CH_AES_256, aes.h) holds space for fifteen
 // and records which cipher the schedule drives, AES_128_ROUNDS or
 // AES_256_ROUNDS, because one aes_encrypt_schedule serves both.
 //

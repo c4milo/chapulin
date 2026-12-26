@@ -1,12 +1,12 @@
 // Proves: pem_blocks_init and pem_blocks_next (pem_blocks.c) are
-// memory-safe and UB-free under the text rule, for every room, every
+// memory-safe and UB-free under the text rule, for every buffer, every
 // label and every text up to CH_PROOF_BLOCKS_LEN bytes. The driver makes the calls
 // a caller makes, until the text ends or a rule breaks. They honour their
 // contract:
 //
 //   - PEM_BLOCKS_READ names the DER this call appended, 1 byte or more.
 //     The DER runs from the writer's length before the call to its length
-//     after, inside its room, with its sticky error clear;
+//     after, inside its buffer, with its sticky error clear;
 //   - PEM_BLOCKS_END appends nothing and leaves the reader empty;
 //   - every call returns one of the three values, and hands pem_read_block
 //     the label its caller named.
@@ -57,8 +57,8 @@ int nondet_int(void);
 #ifndef CH_PROOF_BLOCKS_LEN
 #define CH_PROOF_BLOCKS_LEN 64
 #endif
-// The room the writer may have: any capacity up to this many bytes.
-#define PROOF_ROOM 8
+// The buffer the writer may have: any capacity up to this many bytes.
+#define PROOF_CAP 8
 
 // The stub's smallest block: a BEGIN CERTIFICATE line alone.
 #define STUB_BEGIN_LEN 27
@@ -129,11 +129,11 @@ int main(void) {
     proof_label = nondet_u8();
     __CPROVER_assume(proof_label < PEM_LABEL_COUNT);
 
-    uint8_t room[PROOF_ROOM];
+    uint8_t buffer[PROOF_CAP];
     size_t cap = nondet_size_t();
-    __CPROVER_assume(cap <= sizeof room);
+    __CPROVER_assume(cap <= sizeof buffer);
     wbuf der;
-    wb_init(&der, room, cap);
+    wb_init(&der, buffer, cap);
     pem_blocks blocks;
     pem_blocks_init(&blocks, pem, pem_len);
 
@@ -167,9 +167,9 @@ int main(void) {
                              "text: a scan that asked about no byte had no text");
         }
         if (next == PEM_BLOCKS_READ) {
-            __CPROVER_assert(block == room + before && block_len >= 1 &&
+            __CPROVER_assert(block == buffer + before && block_len >= 1 &&
                                  block_len == der.len - before && der.len <= der.cap && !der.err,
-                             "read: the block is the DER this call appended, inside the room");
+                             "read: the block is the DER this call appended, inside the buffer");
             continue;
         }
         if (next == PEM_BLOCKS_END) {

@@ -200,7 +200,7 @@ int failure_record(SSL *s, int rc) {
     }
     // A client whose handshake failed holds a failed verdict already. The
     // alert names a nearer one where it judges the peer's certificate,
-    // and the verify callback hears that one. A server chooses such an
+    // and the verify callback gets that one. A server chooses such an
     // alert for the certificate of its client alone.
     if (verdict != 0) {
         s->verify_result = verdict;

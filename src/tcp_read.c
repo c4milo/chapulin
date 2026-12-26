@@ -30,7 +30,7 @@
 
 // One call's record, at the front of the caller's p. opened counts the
 // bytes of p that this call opened, which a failure wipes. alert is what
-// the failure owes.
+// the failure requires.
 typedef struct {
     uint8_t *p;
     size_t n;
@@ -97,7 +97,7 @@ static int in_parts(const ch_tls_priv *t) {
     return t->held_fill != 0 || t->skip_left != 0;
 }
 
-// Reads past the bytes a ticket too long to hold still owes, at the front
+// Reads past the bytes a ticket too long to hold still has to send, at the front
 // of a record's pt_len handshake bytes. Returns how many it read past.
 static size_t skip_ticket(ch_tls_priv *t, size_t pt_len) {
     size_t skip = t->skip_left < pt_len ? t->skip_left : pt_len;
@@ -116,7 +116,7 @@ static void wipe_held(ch_tls_priv *t) {
 // The header of the message in parts, whole in tx: HSPOST_HEADER_LEN bytes
 // that the handshake bytes at pt just finished. hspost_part says whether
 // the session holds the message or reads past it. A ticket to read past
-// leaves tx, and the bytes it still owes start at pt + took.
+// leaves tx, and the bytes it still has to send start at pt + took.
 static int take_header(ch_tls_priv *t, read_call *c, size_t pt_len, size_t *took) {
     size_t total = 0;
     int skip = 0;
@@ -323,7 +323,7 @@ static int read_record(ch_tls_priv *t, read_call *c, ch_read_result *result) {
 // into the caller's reply. Every byte the call opened in p is wiped first,
 // so no plaintext of a record that failed stays there, and tlsi_wipe wipes
 // the bytes of a message in parts with the session. After the peer's fatal
-// alert this side owes none (RFC 9846 §6.2, rfc9846.txt:3890-3893), and
+// alert this side sends none (RFC 9846 §6.2, rfc9846.txt:3890-3893), and
 // alert_sent records nothing.
 static void fail_into(ch_tls_priv *t, const read_call *c, uint8_t *reply, ch_read_result *result) {
     if (c->opened > 0) {

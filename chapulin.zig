@@ -137,7 +137,7 @@ pub const Limits = struct {
     /// Certificate revocation lists a TRUST=webpki server checks its clients against, and the
     /// most Crls.from_pem decodes.
     crls_max: usize = 16,
-    /// Whether a server session holds srv.client_leaf, the room of its client's leaf: 2,616
+    /// Whether a server session holds srv.client_leaf, the buffer of its client's leaf: 2,616
     /// bytes in a host object. Without it init answers error.Invalid for a ServerOptions that
     /// names client_ca_key or client_pins (docs/decisions.md 324).
     client_auth: bool = false,

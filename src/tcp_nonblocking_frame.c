@@ -3,7 +3,7 @@
 // the contract; this file is quic_fail.c's counterpart on the transport
 // that keeps its records, and
 // it holds no protocol rule beyond what one record is allowed to be and
-// which key protects the alert a failure owes. It also holds
+// which key protects the alert a failure requires. It also holds
 // ch_tcp_record_len and ch_tcp_whole_len, the public calls that tell a
 // caller of either role how long one inbound record is and where it ends
 // (tcp_nonblocking.h).
@@ -108,7 +108,7 @@ static size_t alert_record(ch_tcp_priv *r, uint8_t description, uint8_t rec[CH_A
     return sizeof clear;
 }
 
-// After the peer's fatal alert this side owes none (RFC 9846 §6.2,
+// After the peer's fatal alert this side sends none (RFC 9846 §6.2,
 // rfc9846.txt:3890-3893), so no record is written and alert_sent records
 // nothing, as tlsi_fail does on the record layer. The seal runs before
 // the wipe because it needs the write key, and the wipe then clears that

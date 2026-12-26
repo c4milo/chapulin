@@ -2,7 +2,7 @@
 // TRANSPORT=tcp-blocking transport: ch_write, ch_write_parts,
 // ch_writable_len and ch_fail, whose contracts tls.h states, and the
 // KeyUpdate ch_write sends before a data record, as the answer the peer's
-// request owes or as the last record an AES-GCM write key seals
+// request requires or as the last record an AES-GCM write key seals
 // (record.h). tls.c holds the other public calls tls.h declares.
 // tls_write_rules.h holds the rules this file shares with tcp_seal.c, the
 // send path of TRANSPORT=tcp-nonblocking, which seals in the caller's
@@ -26,7 +26,7 @@
 // because its read direction moved to that key when it read the KeyUpdate.
 // The KeyUpdate asks for no answer. Two causes make it due, and one
 // KeyUpdate serves both when they fall due at one record:
-//   - an answer is owed: the peer asked for one (handshake_post.c), and RFC
+//   - an answer is pending: the peer asked for one (handshake_post.c), and RFC
 //     9846 §4.7.3 sends it before the next data record
 //     (rfc9846.txt:3367-3370). One answer serves every request read since
 //     the last KeyUpdate this side sent (rfc9846.txt:3370-3373).
@@ -36,7 +36,7 @@
 //     the key's last sequence number, REC_AES_GCM_RECORDS_MAX - 1.
 //
 // RFC 9846 §4.7.3 lets a sender send HSPOST_SEND_EPOCHS_MAX KeyUpdates. No
-// answer is owed at that cap (handle_key_update), and a key at its ceiling
+// answer is pending at that cap (handle_key_update), and a key at its ceiling
 // after that many cannot be replaced, so the session closes: tlsi_fail
 // seals internal_error at that last sequence number and wipes the keys,
 // and ch_write returns CH_ECAP, its code for a record it cannot seal
@@ -51,7 +51,7 @@
 //     the keys are wiped.
 // After every record ch_write seals, an AES-GCM key has at least its last
 // sequence number left, and each of those two takes at most that one.
-// Neither sends an owed answer first, because §4.7.3 owes it before
+// Neither sends a pending answer first, because §4.7.3 requires it before
 // application data alone, and no data record follows either of them.
 static int key_update_before_record(ch_tls_priv *t) {
     if (records_before_key_update(t) != 0) {
@@ -94,8 +94,8 @@ static void parts_copy_record(parts_cursor *c, wbuf *w, size_t limit) {
     while (w->len < limit && c->index < c->part_count) {
         const ch_part *part = &c->parts[c->index];
         size_t left = part->pt_len - c->offset;
-        size_t room = limit - w->len;
-        size_t take = left < room ? left : room;
+        size_t space = limit - w->len;
+        size_t take = left < space ? left : space;
         wb_bytes(w, part->pt + c->offset, take);
         c->offset += take;
         parts_skip_empty(c);
@@ -145,9 +145,9 @@ int tls_write(ch_tls_priv *t, const uint8_t *p, size_t n) {
 }
 
 // What ch_writable_len returns when the records cap carries are more than
-// the room records the write key has left (records_before_key_update).
-// ch_write sends room whole records under that key, then the KeyUpdate
-// record, then the rest under the next key. So it returns room records
+// the records the write key has left (records_before_key_update).
+// ch_write sends `before` whole records under that key, then the KeyUpdate
+// record, then the rest under the next key. So it returns `before` records
 // of plaintext and what cap carries after them and after the KeyUpdate's
 // CH_KEY_UPDATE_RECORD_LEN bytes. It counts one KeyUpdate and no second:
 // under the next key it counts at most the per_key records that go out
@@ -156,17 +156,17 @@ int tls_write(ch_tls_priv *t, const uint8_t *p, size_t n) {
 //
 // No sum or product here wraps a size_t, whatever its width:
 // spec/lean/Spec/TlsWrite.lean's fillAcrossKeyUpdate_fits proves each is at
-// most cap. The records cap carries are more than room, and every one but
-// the last is whole, so room whole records fit in cap.
-static size_t fill_across_key_update(size_t cap, size_t limit, size_t room, size_t per_key) {
-    size_t left = cap - room * (limit + REC_OVERHEAD);
+// most cap. The records cap carries are more than `before`, and every one but
+// the last is whole, so `before` whole records fit in cap.
+static size_t fill_across_key_update(size_t cap, size_t limit, size_t before, size_t per_key) {
+    size_t left = cap - before * (limit + REC_OVERHEAD);
     size_t rest = left > CH_KEY_UPDATE_RECORD_LEN ? left - CH_KEY_UPDATE_RECORD_LEN : 0;
     size_t records = 0;
     size_t after = records_fill(rest, limit, &records);
     if (records > per_key) {
         after = per_key * limit;
     }
-    return room * limit + after;
+    return before * limit + after;
 }
 
 // tls.h states the contract. spec/lean/Spec/TlsWrite.lean models this
@@ -180,9 +180,9 @@ size_t tls_writable_len(const ch_tls_priv *t, size_t cap) {
     }
     size_t records = 0;
     size_t fill = records_fill(cap, limit, &records);
-    size_t room = records_before_key_update(t);
-    if (records > room) {
-        return fill_across_key_update(cap, limit, room, records_per_key(t));
+    size_t before = records_before_key_update(t);
+    if (records > before) {
+        return fill_across_key_update(cap, limit, before, records_per_key(t));
     }
     return fill;
 }

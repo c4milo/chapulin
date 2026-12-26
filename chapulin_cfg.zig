@@ -41,7 +41,7 @@ pub fn Lists(comptime limits: chapulin.Limits) type {
         rsa_chain: if (has_rsa_identity) [limits.chain_max]c.ch_cert else void,
         mldsa_chain: if (has_mldsa_server or has_client_mldsa87) [limits.chain_max]c.ch_cert else void,
         crls: if (has_client_anchors) [limits.crls_max]c.ch_crl else void,
-        /// The room where the C device arm keeps the key of the client's leaf, srv.client_leaf,
+        /// The buffer where the C device arm keeps the key of the client's leaf, srv.client_leaf,
         /// in a session type whose Limits.client_auth is true (docs/decisions.md 324).
         client_leaf: if (has_client_auth and limits.client_auth) c.ch_client_leaf else void,
     };
@@ -150,10 +150,10 @@ fn set_classic_identities(cfg: *c.ch_cfg, options: *const chapulin.ServerOptions
 }
 
 /// The ch_identity of an ECDSA P-256 identity, a server's or a client's, with its chain copied
-/// into room.
-fn ecdsa_identity_of(id: chapulin.EcdsaP256Identity, room: []c.ch_cert) error{Invalid}!c.ch_identity {
+/// into buffer.
+fn ecdsa_identity_of(id: chapulin.EcdsaP256Identity, buffer: []c.ch_cert) error{Invalid}!c.ch_identity {
     return .{
-        .chain = try fill([]const u8, c.ch_cert, room, id.chain, cert_of),
+        .chain = try fill([]const u8, c.ch_cert, buffer, id.chain, cert_of),
         .chain_count = @intCast(id.chain.len),
         .priv = id.private_key,
         .priv_len = id.private_key.len,
@@ -163,9 +163,9 @@ fn ecdsa_identity_of(id: chapulin.EcdsaP256Identity, room: []c.ch_cert) error{In
 }
 
 /// The ch_identity of an RSA-PSS identity, as ecdsa_identity_of.
-fn rsa_identity_of(id: chapulin.RsaPssIdentity, room: []c.ch_cert) error{Invalid}!c.ch_identity {
+fn rsa_identity_of(id: chapulin.RsaPssIdentity, buffer: []c.ch_cert) error{Invalid}!c.ch_identity {
     return .{
-        .chain = try fill([]const u8, c.ch_cert, room, id.chain, cert_of),
+        .chain = try fill([]const u8, c.ch_cert, buffer, id.chain, cert_of),
         .chain_count = @intCast(id.chain.len),
         .priv = id.private_key.c_key(),
         .priv_len = @sizeOf(c.ch_rsa_priv),
@@ -175,9 +175,9 @@ fn rsa_identity_of(id: chapulin.RsaPssIdentity, room: []c.ch_cert) error{Invalid
 }
 
 /// The ch_identity of an ML-DSA-87 identity, a server's or a client's, as ecdsa_identity_of.
-fn mldsa_identity_of(id: chapulin.MlDsa87Identity, room: []c.ch_cert) error{Invalid}!c.ch_identity {
+fn mldsa_identity_of(id: chapulin.MlDsa87Identity, buffer: []c.ch_cert) error{Invalid}!c.ch_identity {
     return .{
-        .chain = try fill([]const u8, c.ch_cert, room, id.chain, cert_of),
+        .chain = try fill([]const u8, c.ch_cert, buffer, id.chain, cert_of),
         .chain_count = @intCast(id.chain.len),
         .priv = id.private_key,
         .priv_len = id.private_key.len,
@@ -187,9 +187,9 @@ fn mldsa_identity_of(id: chapulin.MlDsa87Identity, room: []c.ch_cert) error{Inva
 }
 
 /// A server's request for its client's certificate: the key of the clients' CA and the pins of
-/// every server, with the room of lists.client_leaf beside either one, and under TRUST=webpki the
+/// every server, with the buffer of lists.client_leaf beside either one, and under TRUST=webpki the
 /// anchors, which the session borrows, and the CRLs, copied into lists.crls. error.Invalid for a
-/// CA key or pins in a session type without the room.
+/// CA key or pins in a session type without the buffer.
 fn set_client_auth(cfg: *c.ch_cfg, options: *const chapulin.ServerOptions, comptime limits: chapulin.Limits, lists: *Lists(limits)) error{Invalid}!void {
     cfg.srv.client_auth = @intFromEnum(options.client_auth);
     if (options.client_ca_key) |ca_key| set_client_ca_key(cfg, ca_key);
@@ -237,17 +237,17 @@ fn set_client_ca_key(cfg: *c.ch_cfg, ca_key: chapulin.ClientCaKey) void {
     if (!has_client_mldsa) cfg.srv.client_ca_algorithm = algorithm;
 }
 
-fn set_peer_chain(cfg: *c.ch_cfg, room: []u8) void {
-    cfg.peer_chain = if (room.len == 0) null else room.ptr;
-    cfg.peer_chain_cap = room.len;
+fn set_peer_chain(cfg: *c.ch_cfg, buffer: []u8) void {
+    cfg.peer_chain = if (buffer.len == 0) null else buffer.ptr;
+    cfg.peer_chain_cap = buffer.len;
 }
 
-/// Each item through convert into room, or error.Invalid when room holds fewer. An empty list is
+/// Each item through convert into buffer, or error.Invalid when buffer holds fewer. An empty list is
 /// null, as ch_cfg takes it.
-fn fill(comptime Item: type, comptime Entry: type, room: []Entry, items: []const Item, comptime convert: fn (Item) Entry) error{Invalid}!?[*]const Entry {
-    if (items.len > room.len) return error.Invalid;
-    for (items, room[0..items.len]) |item, *entry| entry.* = convert(item);
-    return if (items.len == 0) null else room.ptr;
+fn fill(comptime Item: type, comptime Entry: type, buffer: []Entry, items: []const Item, comptime convert: fn (Item) Entry) error{Invalid}!?[*]const Entry {
+    if (items.len > buffer.len) return error.Invalid;
+    for (items, buffer[0..items.len]) |item, *entry| entry.* = convert(item);
+    return if (items.len == 0) null else buffer.ptr;
 }
 
 /// The C array an Anchors value holds, which the session borrows. An empty one is null, as

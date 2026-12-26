@@ -187,7 +187,7 @@ static void test_own_stack(void) {
     STACK_OF(GENERAL_NAME) *own = sk_GENERAL_NAME_new_null();
     REQUIRE(given != NULL && own != NULL);
     CHECK(sk_GENERAL_NAME_num(own) == 0 && sk_GENERAL_NAME_value(own, 0) == NULL);
-    // More items than a new stack has room for, so it grows.
+    // More items than a new stack has space for, so it grows.
     for (int i = 0; i < ALT_NAMES; i++) {
         CHECK(sk_GENERAL_NAME_push(own, sk_GENERAL_NAME_value(given, i)) == i + 1);
     }

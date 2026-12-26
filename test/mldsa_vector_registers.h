@@ -121,10 +121,10 @@ static void avx2_registers_cases(void) {
     }
     avx2_row_registers_cases(&c);
 #if MLD_VECTOR_ETA_PASSES
-    // mld_vector_eta_coefficients takes an array of MLD_VECTOR_ETA_ROOM entries, longer than
+    // mld_vector_eta_coefficients takes an array of MLD_VECTOR_ETA_CAP entries, longer than
     // a polynomial (docs/decisions.md 319).
-    static uint16_t entries_eta[MLD_VECTOR_ETA_ROOM];
-    for (size_t i = 0; i < MLD_VECTOR_ETA_ROOM; i++) {
+    static uint16_t entries_eta[MLD_VECTOR_ETA_CAP];
+    for (size_t i = 0; i < MLD_VECTOR_ETA_CAP; i++) {
         entries_eta[i] = (uint16_t)rng_next();
     }
     c.call = (avx2_function)mld_vector_eta_coefficients;

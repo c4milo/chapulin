@@ -14,7 +14,7 @@
 // The buffer sizes are the smallest that reach both answers. A packet
 // has to hold pn_off plus QUIC_PN_MAX_LEN plus QUIC_HP_SAMPLE_LEN bytes
 // before §5.4.2 admits it, which is 24 bytes at pn_off 4, so 28 bytes of
-// packet leaves room either side of that bound. The seal's output buffer
+// packet leaves space either side of that bound. The seal's output buffer
 // holds a whole packet of the header and payload below.
 //
 // Four properties beside memory safety. First, a refusal writes neither

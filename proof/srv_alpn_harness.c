@@ -30,7 +30,7 @@
 
 #include "srv_alpn.c"
 
-// Room for the two entries "h2" and "http/1.1", as test/srv_parser_hello.h's
+// Space for the two entries "h2" and "http/1.1", as test/srv_parser_hello.h's
 // hello lists them, or for up to 12 entries of no byte.
 #define LIST_MAX 12
 
@@ -38,7 +38,7 @@ static uint8_t list[LIST_MAX];
 static size_t list_len;
 
 // The caller's protocol: any name bytes, and any length the caller
-// states. A length past the name's room is the caller's breach of
+// states. A length past the name's buffer is the caller's breach of
 // srv_cfg.h, which choice_ok refuses before it reads, where it is past
 // CH_ALPN_NAME_MAX.
 static uint8_t name[CH_ALPN_NAME_MAX + 1];

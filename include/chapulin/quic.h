@@ -1,6 +1,6 @@
 // chapulin's public API under TRANSPORT=quic-nonblocking, beside tls.h: the same TLS 1.3 client,
 // run over QUIC's CRYPTO frames and used to protect QUIC packets. RFC 9001 §4.1.3 and §4.1.4 define
-// the interface a TLS stack owes QUIC, and §5 defines the packet protection that interface feeds.
+// the interface a TLS stack gives QUIC, and §5 defines the packet protection that interface feeds.
 // This header covers both and stops there.
 //
 // It is not a QUIC client. chapulin owns every key and every packet's protection; the caller owns
@@ -116,7 +116,7 @@ int CH_MUST_USE ch_quic_initial_keys(ch_quic *q, const uint8_t *dcid, size_t dci
 //
 // Returns CH_OK when it consumed all n bytes: either the driver needs more bytes at this
 // level, or it finished the ones it got. The caller then checks ch_quic_crypto_out for a
-// message it owes and ch_quic_state for completion. Returns CH_EINVAL, and consumes and
+// message it needs and ch_quic_state for completion. Returns CH_EINVAL, and consumes and
 // changes nothing, when level is above CH_LEVEL_APPLICATION, when q->tx_len is not 0
 // because the caller has not taken the staged message yet, or when level is above
 // q->rx_level while no byte sits unconsumed. That last one is no peer error: §4.1.3 leaves
@@ -137,13 +137,13 @@ int CH_MUST_USE ch_quic_initial_keys(ch_quic *q, const uint8_t *dcid, size_t dci
 // than a call to retry.
 int CH_MUST_USE ch_quic_crypto_in(ch_quic *q, uint8_t level, const uint8_t *p, size_t n);
 
-// Hands out the one handshake message the client owes at that level, whole or not at all.
+// Hands out the one handshake message the client has to send at that level, whole or not at all.
 // The caller frames it into CRYPTO frames and keeps the bytes for retransmission, which
 // RFC 9001 §4.9 leaves to QUIC. Refusing a partial drain keeps an offset out of the saved
 // state: no field says how much of a message has gone out. Requires: q is initialized and
 // live; level is a CH_LEVEL_ value; out points at cap writable bytes; out_len is not NULL.
 //
-// Returns CH_OK and writes 0 to *out_len when nothing is owed at that level, which is
+// Returns CH_OK and writes 0 to *out_len when nothing is pending at that level, which is
 // every level while q->tx_len is 0. Returns CH_OK and writes the whole message and its
 // length when level is q->tx_level, and then clears q->tx_len, so the next call at that
 // level answers 0. When the bytes handed out are the client Finished, q->t.state becomes
@@ -223,7 +223,7 @@ uint32_t ch_quic_negotiated_version(const ch_quic *q);
 // RFC 9001 §9.5 makes pn and pn_len secret bytes here (rfc9001.txt:2114-2116). The length
 // refusals above are the only reads of pn_len that decide a branch, they run before any
 // byte is sealed, and they reveal only a length the caller passed; quic_packet.h states
-// what the steps that produce bytes owe.
+// what the steps that produce bytes need.
 //
 // At CH_LEVEL_INITIAL, and at the other two levels under an AES-GCM suite, the call counts
 // what it seals under one key set and refuses the 2^23rd packet, §6.6's confidentiality

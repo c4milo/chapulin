@@ -35,7 +35,7 @@
 #include "srv_resume.h"
 #include "tcp_nonblocking_frame.h"
 
-// Everything the server owes once a hello is accepted, whether it was the
+// Everything the server has to send once a hello is accepted, whether it was the
 // first or the one that answered a HelloRetryRequest. Every record of it
 // leaves through cfg.srv.on_record_out before this call returns. The
 // read key changes after the ServerHello, so the hello must end its
@@ -328,8 +328,8 @@ int srv_tcp_init(ch_tcp_priv *r, const ch_cfg *cfg) {
     // srv_store_selection lowers t->peer_limit to the client's own limit
     // once the hello has been read, and drops this value to 0 when the
     // hello offered none.
-    size_t room = r->t.cfg.buf_len - REC_HDR - AEAD_TAG;
-    r->hs.record_size_limit = room > 0x4001 ? 0x4001 : (uint16_t)room;
+    size_t space = r->t.cfg.buf_len - REC_HDR - AEAD_TAG;
+    r->hs.record_size_limit = space > 0x4001 ? 0x4001 : (uint16_t)space;
     r->t.peer_limit = CH_TX_PT;
     // 0 is the first protocol in ch_cfg.alpn_protocols, so the
     // no-selection value has to be written before the parser reports one.

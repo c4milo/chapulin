@@ -92,7 +92,7 @@ One record's plaintext must stay at or under `buf_len - 22`: the
 5-byte record header, the 1-byte inner content type, and the 16-byte
 Poly1305 tag. With the 2048-byte buffer the e2e suite uses, that is
 2026 bytes. Record padding, if the server adds any, counts toward the
-same 22 bytes of room.
+same 22 bytes of space.
 
 - OpenSSL: `-max_send_frag N` on `s_server`, or
   `SSL_CTX_set_max_send_fragment` in a program. It caps the plaintext

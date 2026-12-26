@@ -1,7 +1,7 @@
 invariant: INV-82
 file: openssl/ssl_handshake.c
 catches: test/openssl-api-check.sh
-reason: The info callback hears SSL_CB_HANDSHAKE_DONE for a handshake that
+reason: The info callback gets SSL_CB_HANDSHAKE_DONE for a handshake that
   failed at its end, and none for one that completed.
 
 --- old

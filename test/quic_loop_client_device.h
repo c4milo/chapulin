@@ -5,14 +5,14 @@
 // that the vectors' intermediate signed, then the intermediate. It
 // presents them through client_crypto_sink.
 //
-// Included by test/quic_loop_client_auth.h, whose room, sink and
+// Included by test/quic_loop_client_auth.h, whose buffer, sink and
 // run_presenting it uses.
 #ifndef CH_TEST_QUIC_LOOP_CLIENT_DEVICE_H
 #define CH_TEST_QUIC_LOOP_CLIENT_DEVICE_H
 
 #include "x509_client_vectors.h"
 
-// The room where the server keeps the key of its client's leaf (srv_cfg.h).
+// The buffer where the server keeps the key of its client's leaf (srv_cfg.h).
 static ch_client_leaf quic_device_client_leaf;
 
 static ch_cert quic_device_chain[2];
@@ -34,13 +34,13 @@ static void quic_device_client(ch_cfg *ccfg) {
     ccfg->on_crypto_out = client_crypto_sink;
 }
 
-// The server of quic_loop_webpki.h, which asks under mode with a room for
+// The server of quic_loop_webpki.h, which asks under mode with a buffer for
 // the client's path and no field of either arm.
 static void quic_device_server(ch_cfg *scfg, uint8_t mode) {
     webpki_server(scfg, ticket_key);
     scfg->srv.client_auth = mode;
-    scfg->peer_chain = quic_client_room;
-    scfg->peer_chain_cap = sizeof quic_client_room;
+    scfg->peer_chain = quic_client_buffer;
+    scfg->peer_chain_cap = sizeof quic_client_buffer;
 }
 
 // What the server reports of the client it connected: what matched, the

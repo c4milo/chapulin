@@ -337,7 +337,8 @@ static void drive_crypto_out(void) {
     }
     if (rc == CH_OK) {
         __CPROVER_assert(out_len <= cap, "the message fits the caller's buffer");
-        __CPROVER_assert(q.tx_len == 0 || level != q.tx_level, "a drained level owes nothing");
+        __CPROVER_assert(q.tx_len == 0 || level != q.tx_level,
+                         "a drained level has to send nothing");
     }
     assert_window();
 }

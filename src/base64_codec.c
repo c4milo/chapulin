@@ -39,7 +39,7 @@ static void encode_group(int alphabet, uint8_t text[4], const uint8_t in[3]) {
 }
 
 // Writes the text of in_len bytes with no padding, and returns its
-// length. The caller has held the room to that length.
+// length. The caller has held the buffer to that length.
 static size_t encode_text(int alphabet, const uint8_t *in, size_t in_len, uint8_t *text) {
     // Whole groups of 3 bytes, counted by subtraction. A division by 3
     // compiles to a widening multiply, which lint-wide-multiply counts in
@@ -141,20 +141,20 @@ static int decode_text(int alphabet, const uint8_t *text, size_t text_len, uint8
 
 #include "jws.h"
 
-// Whether a room of text_cap characters holds the text of in_len bytes.
+// Whether a buffer of text_cap characters holds the text of in_len bytes.
 // The text is CH_BASE64URL_LEN(in_len) characters, the least whole number
-// at or above 4 * in_len / 3, so the room holds it when 3 * text_cap is
+// at or above 4 * in_len / 3, so the buffer holds it when 3 * text_cap is
 // at least 4 * in_len. The compare divides by 3 nowhere, for the reason
 // encode_text gives. The caller has held in_len to
 // CH_BASE64URL_IN_LEN_MAX, so 4 * in_len does not wrap, and a text_cap
 // whose triple would wrap is above every such product.
-static int room_holds(size_t text_cap, size_t in_len) {
+static int text_fits(size_t text_cap, size_t in_len) {
     return text_cap > SIZE_MAX / 3 || 3 * text_cap >= 4 * in_len;
 }
 
 int base64url_encode(const uint8_t *in, size_t in_len, uint8_t *text, size_t text_cap,
                      size_t *text_len) {
-    if (in_len > CH_BASE64URL_IN_LEN_MAX || !room_holds(text_cap, in_len)) {
+    if (in_len > CH_BASE64URL_IN_LEN_MAX || !text_fits(text_cap, in_len)) {
         return CH_ECAP;
     }
     // Section 3.2 permits text with no padding, and RFC 7515 section 2
@@ -172,18 +172,18 @@ int base64url_decode(const uint8_t *text, size_t text_len, uint8_t *out, size_t 
 
 #ifdef CH_SCRAM
 
-// Whether a room of text_cap characters holds the padded text of in_len
+// Whether a buffer of text_cap characters holds the padded text of in_len
 // bytes. The text is 4 characters for each 3 bytes or part of 3, so a
-// room of text_cap characters holds text_cap / 4 groups, which take up
+// buffer of text_cap characters holds text_cap / 4 groups, which take up
 // to 3 * (text_cap / 4) bytes. The division by 4 is a shift, the product
 // does not wrap, and nothing divides by 3.
-static int padded_room_holds(size_t text_cap, size_t in_len) {
+static int padded_text_fits(size_t text_cap, size_t in_len) {
     return in_len <= 3 * (text_cap / 4);
 }
 
 int base64_encode(const uint8_t *in, size_t in_len, uint8_t *text, size_t text_cap,
                   size_t *text_len) {
-    if (!padded_room_holds(text_cap, in_len)) {
+    if (!padded_text_fits(text_cap, in_len)) {
         return CH_ECAP;
     }
     size_t written = encode_text(STANDARD, in, in_len, text);

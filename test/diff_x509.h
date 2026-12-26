@@ -78,7 +78,7 @@ static const char *const certd_exts_both_hex =
     "301d0603551d250416301406082b0601050507030206082b06010505070301";
 
 // Largest CertificateEntry list a chain row builds: two certificates
-// plus framing, with room for a third-entry mutant.
+// plus framing, with space for a third-entry mutant.
 // The largest certificate the spec ever mints (an RSA-3072 leaf or
 // intermediate), independent of the build's own CH_X509_MAX: in the
 // ECDSA build the RSA rows still mint and run spec-side, and their

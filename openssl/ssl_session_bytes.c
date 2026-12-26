@@ -107,7 +107,7 @@ int i2d_SSL_SESSION(const SSL_SESSION *in, unsigned char **pp) {
     }
     uint8_t *out = *pp;
     if (out == NULL) {
-        // As an i2d call of OpenSSL, the call allocates the room, which
+        // As an i2d call of OpenSSL, the call allocates the buffer, which
         // the program frees with OPENSSL_free.
         out = OPENSSL_malloc(len);
         if (out == NULL) {

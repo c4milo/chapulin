@@ -36,11 +36,11 @@ fn key_to_pem_of(cpu: chapulin.Cpu, private_key: *const [32]u8, pem: *[key_pem_l
     return chapulin.from_code(error{Invalid}, c.ch_p256_key_to_pem(chapulin.cpu_bits(cpu), private_key, pem));
 }
 
-/// CH_CERTIFICATE_REQUEST_ROOM: the bytes that hold a request of names_count names, names_len bytes
+/// CH_CERTIFICATE_REQUEST_LEN_MAX: the bytes that hold a request of names_count names, names_len bytes
 /// together.
-pub const room = if (has_requests) room_of else @compileError("chapulin.certificate_request.room needs CERTIFICATE_REQUEST=on");
-fn room_of(names_len: usize, names_count: usize) usize {
-    return c.CH_CERTIFICATE_REQUEST_ROOM(names_len, names_count);
+pub const request_len_max = if (has_requests) request_len_max_of else @compileError("chapulin.certificate_request.request_len_max needs CERTIFICATE_REQUEST=on");
+fn request_len_max_of(names_len: usize, names_count: usize) usize {
+    return c.CH_CERTIFICATE_REQUEST_LEN_MAX(names_len, names_count);
 }
 
 /// What write takes: the private key, noise_len random bytes that the caller drew for this call
@@ -52,8 +52,8 @@ pub const WriteOptions = if (has_requests) struct {
 } else @compileError("chapulin.certificate_request.WriteOptions needs CERTIFICATE_REQUEST=on");
 
 /// ch_certificate_request_write: the DER of a request for a certificate of the key and the names,
-/// signed with the key. It is the start of der that the call filled, and room gives a length that
-/// fits. error.Cap for a der that is too short. error.Invalid for a Cpu the object refuses, a key
+/// signed with the key. It is the start of der that the call filled, and request_len_max
+/// gives a length that fits. error.Cap for a der that is too short. error.Invalid for a Cpu the object refuses, a key
 /// out of range, a noise of zeros alone, no name, more than names_max, or a name
 /// certificate_request.h refuses.
 pub const write = if (has_requests) write_of else @compileError("chapulin.certificate_request.write needs CERTIFICATE_REQUEST=on");

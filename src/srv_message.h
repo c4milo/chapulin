@@ -39,7 +39,7 @@
 // which CLAUDE.md forbids; the fix is to move the constant to a file
 // both roles compile, the treatment docs/server.md gives
 // hrr_transcript and the CertificateVerify signed-content builder. The
-// move is owed and is not this header's to make.
+// move is still needed and is not this header's to make.
 extern const uint8_t srv_hrr_random[SRV_RANDOM];
 
 // The legacy_version both the ServerHello and the HelloRetryRequest

@@ -17,7 +17,7 @@
 #include "error_queue.h"
 #include "evp_digest.h"
 
-// The room a context's first update asks for, in bytes. Each next
+// The buffer a context's first update asks for, in bytes. Each next
 // allocation is twice the last, or the message's length where that is
 // more.
 #define MESSAGE_FIRST_CAP 256
@@ -111,7 +111,7 @@ int HMAC_Init_ex(HMAC_CTX *ctx, const void *key, int len, const EVP_MD *md, ENGI
     return 1;
 }
 
-// Gives ctx's message room for len more bytes. Returns 0 when the sum
+// Gives ctx's message space for len more bytes. Returns 0 when the sum
 // does not fit a size_t or the allocation fails. A larger block is a new
 // one, so that the old one is wiped before it is freed.
 static int message_reserve(HMAC_CTX *ctx, size_t len) {

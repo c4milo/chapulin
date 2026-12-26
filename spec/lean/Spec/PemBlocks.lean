@@ -28,7 +28,7 @@ The run reads a block of the label it expects there or refuses the text.
 every other line as text, before, between and after the blocks. Each END
 line ends its line.
 
-The blocks' DER together is at most `roomMax` bytes, the room the
+The blocks' DER together is at most `derCap` bytes, the cap the
 caller's writer has. The count of blocks is the caller's rule
 (`Spec.PemFiles`), as it is in C, where `pem_blocks_next` reads one block
 a call and the caller counts them.
@@ -136,7 +136,7 @@ def derTotal (done : List ByteArray) : Nat := (done.map ByteArray.size).sum
 /-- The loop over blocks: `done` holds the DER of the blocks read, the
 last first. `fuel` bounds the blocks, and `cs.length + 1` is always
 enough, since a block is a byte or more. -/
-def certificatesLoop (roomMax : Nat) :
+def certificatesLoop (derCap : Nat) :
     Nat → List UInt8 → List ByteArray → Option (List ByteArray)
   | 0, _, _ => none
   | fuel + 1, cs, done =>
@@ -145,34 +145,34 @@ def certificatesLoop (roomMax : Nat) :
     | .ended => if done.isEmpty then none else some done.reverse
     | .block rest => do
       let (der, after) ← readBlock? labelCertificate rest
-      guard (derTotal done + der.size ≤ roomMax)
-      certificatesLoop roomMax fuel after (der :: done)
+      guard (derTotal done + der.size ≤ derCap)
+      certificatesLoop derCap fuel after (der :: done)
 
 /-- `pem_blocks_next` called until the text ends. A run of no block is
 refused, as its callers refuse it: one or more CERTIFICATE blocks, all of
-their DER together at most `roomMax` bytes. -/
-def readCertificates? (roomMax : Nat) (input : ByteArray) : Option (List ByteArray) :=
-  certificatesLoop roomMax (input.size + 1) input.toList []
+their DER together at most `derCap` bytes. -/
+def readCertificates? (derCap : Nat) (input : ByteArray) : Option (List ByteArray) :=
+  certificatesLoop derCap (input.size + 1) input.toList []
 
 /-- The loop of `pem_files.c`'s `read_blocks`: one block of each label of
-`blocks`, in order, each block's DER at most its room, and then the text
+`blocks`, in order, each block's DER at most its cap, and then the text
 to its end. -/
 def labelsLoop : List (List UInt8 × Nat) → Bool → List UInt8 → Option (List ByteArray)
   | [], first, cs =>
     match nextBlock first cs with
     | .ended => some []
     | _ => none
-  | (label, room) :: rest, first, cs =>
+  | (label, cap) :: rest, first, cs =>
     match nextBlock first cs with
     | .block bs => do
       let (der, after) ← readBlock? label bs
-      guard (der.size ≤ room)
+      guard (der.size ≤ cap)
       let ders ← labelsLoop rest false after
       some (der :: ders)
     | _ => none
 
 /-- `read_blocks`: a key file's blocks, one of each label of `blocks` in
-order with its room, and no block after them. -/
+order with its cap, and no block after them. -/
 def readLabels? (blocks : List (List UInt8 × Nat)) (input : ByteArray) : Option (List ByteArray) :=
   labelsLoop blocks true input.toList
 
@@ -182,7 +182,7 @@ def readLabels? (blocks : List (List UInt8 × Nat)) (input : ByteArray) : Option
 CERTIFICATE label at `pemMax`, so the round trip and soundness theorems
 `Spec.Pem` proves of the first hold of the second. `readCertificates?_bounds`
 is the run's contract: an accepted text holds one or more blocks, all of
-their DER together at most `roomMax` bytes.
+their DER together at most `derCap` bytes.
 
 `skipText_ended_clear` and `skipText_block_clear` state the bundle's text
 rule of 2026-10-13 for one stretch of text. The text a bundle skips holds
@@ -396,12 +396,12 @@ theorem readBlock?_begins (label cs : List UInt8) (block : ByteArray × List UIn
   obtain ⟨_, h_guard, -⟩ := h
   exact of_guard_eq_some h_guard
 
-/-- What the loop keeps: the blocks read so far hold at most `roomMax`
+/-- What the loop keeps: the blocks read so far hold at most `derCap`
 bytes of DER together. -/
-private theorem certificatesLoop_bounds (roomMax : Nat) :
+private theorem certificatesLoop_bounds (derCap : Nat) :
     ∀ (fuel : Nat) (cs : List UInt8) (done ders : List ByteArray),
-      derTotal done ≤ roomMax → certificatesLoop roomMax fuel cs done = some ders →
-      1 ≤ ders.length ∧ derTotal ders ≤ roomMax
+      derTotal done ≤ derCap → certificatesLoop derCap fuel cs done = some ders →
+      1 ≤ ders.length ∧ derTotal ders ≤ derCap
   | 0, _, _, _, _, h => by simp [certificatesLoop] at h
   | fuel + 1, cs, done, ders, h_total, h => by
     unfold certificatesLoop at h
@@ -421,16 +421,16 @@ private theorem certificatesLoop_bounds (roomMax : Nat) :
     · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
       obtain ⟨⟨der, after⟩, -, _, h_fits, h_rest⟩ := h
       have h_fits' := of_guard_eq_some h_fits
-      refine certificatesLoop_bounds roomMax fuel after (der :: done) ders ?_ h_rest
+      refine certificatesLoop_bounds derCap fuel after (der :: done) ders ?_ h_rest
       simp only [derTotal, List.map_cons, List.sum_cons] at h_fits' ⊢
       omega
 
 /-- A text `readCertificates?` accepts holds one or more blocks, all of
-their DER together at most `roomMax` bytes. -/
-theorem readCertificates?_bounds (roomMax : Nat) (input : ByteArray)
-    (ders : List ByteArray) (h : readCertificates? roomMax input = some ders) :
-    1 ≤ ders.length ∧ derTotal ders ≤ roomMax :=
-  certificatesLoop_bounds roomMax _ _ [] ders (by simp [derTotal]) h
+their DER together at most `derCap` bytes. -/
+theorem readCertificates?_bounds (derCap : Nat) (input : ByteArray)
+    (ders : List ByteArray) (h : readCertificates? derCap input = some ders) :
+    1 ≤ ders.length ∧ derTotal ders ≤ derCap :=
+  certificatesLoop_bounds derCap _ _ [] ders (by simp [derTotal]) h
 
 /-! ## The bundle's BEGIN lines over a whole run
 
@@ -604,9 +604,9 @@ private theorem skipped_start (first : Bool) (cs rest : List UInt8)
 
 /-- After a block, a run that the loop accepts goes on past the end of the
 END line's line. -/
-private theorem loop_lineEnds (roomMax fuel : Nat) (cs : List UInt8) (der : ByteArray)
+private theorem loop_lineEnds (derCap fuel : Nat) (cs : List UInt8) (der : ByteArray)
     (done ders : List ByteArray)
-    (h : certificatesLoop roomMax fuel cs (der :: done) = some ders) :
+    (h : certificatesLoop derCap fuel cs (der :: done) = some ders) :
     ∃ rest, lineEnds? cs = some rest := by
   cases fuel with
   | zero => simp [certificatesLoop] at h
@@ -619,8 +619,8 @@ private theorem loop_lineEnds (roomMax fuel : Nat) (cs : List UInt8) (der : Byte
 /-- The loop's invariant under the bundle's rule: wherever "-----BEGIN "
 starts in the text it accepts, it starts a line, and CERTIFICATE's BEGIN
 line starts there. Only the first block may open at the first byte. -/
-private theorem loop_begins (roomMax : Nat) : ∀ (fuel : Nat) (cs : List UInt8)
-    (done ders : List ByteArray), certificatesLoop roomMax fuel cs done = some ders →
+private theorem loop_begins (derCap : Nat) : ∀ (fuel : Nat) (cs : List UInt8)
+    (done ders : List ByteArray), certificatesLoop derCap fuel cs done = some ders →
       ∀ k, beginPrefix.isPrefixOf (cs.drop k) = true →
         ((k = 0 ∧ done = []) ∨ cs[k - 1]? = some 10) ∧ beginLine.isPrefixOf (cs.drop k) = true
   | 0, _, _, _, h, _, _ => by simp [certificatesLoop] at h
@@ -652,7 +652,7 @@ private theorem loop_begins (roomMax : Nat) : ∀ (fuel : Nat) (cs : List UInt8)
         obtain ⟨n, h_opened, h_opens, h_n_line, h_n_clear⟩ :=
           skipText_block_clear _ rest opened h_skip
         obtain ⟨eol, body, h_eol, h_body, h_shape⟩ := readBlock?_shape opened after der h_read
-        obtain ⟨ends, h_ends⟩ := loop_lineEnds roomMax fuel after der done ders h_rec
+        obtain ⟨ends, h_ends⟩ := loop_lineEnds derCap fuel after der done ders h_rec
         have h_after : after = [] ∨ ∃ c rest, (c = 10 ∨ c = 13) ∧ after = c :: rest := by
           rcases lineEnds?_shape after ends h_ends with ⟨rfl, -⟩ | rfl | rfl
           · exact Or.inl rfl
@@ -696,7 +696,7 @@ private theorem loop_begins (roomMax : Nat) : ∀ (fuel : Nat) (cs : List UInt8)
               rw [← h_after_at, List.drop_drop, Nat.add_sub_cancel' (Nat.le_of_not_lt h_inside)]
             rw [h_later] at h_k ⊢
             obtain ⟨h_pos, h_begins⟩ :=
-              loop_begins roomMax fuel after (der :: done) ders h_rec _ h_k
+              loop_begins derCap fuel after (der :: done) ders h_rec _ h_k
             refine ⟨Or.inr ?_, h_begins⟩
             rcases h_pos with ⟨-, h_nil⟩ | h_lf
             · cases h_nil
@@ -714,12 +714,12 @@ private theorem loop_begins (roomMax : Nat) : ∀ (fuel : Nat) (cs : List UInt8)
 the start of a line, and there CERTIFICATE's BEGIN line starts. So a
 BEGIN line of any other label refuses the bundle, and so does
 "-----BEGIN " inside a line. -/
-theorem readCertificates?_begins (roomMax : Nat) (input : ByteArray) (ders : List ByteArray)
-    (h : readCertificates? roomMax input = some ders) (k : Nat)
+theorem readCertificates?_begins (derCap : Nat) (input : ByteArray) (ders : List ByteArray)
+    (h : readCertificates? derCap input = some ders) (k : Nat)
     (h_k : beginPrefix.isPrefixOf (input.toList.drop k) = true) :
     (k = 0 ∨ input.toList[k - 1]? = some 10) ∧
       beginLine.isPrefixOf (input.toList.drop k) = true := by
-  obtain ⟨h_line, h_begins⟩ := loop_begins roomMax _ _ [] ders h k h_k
+  obtain ⟨h_line, h_begins⟩ := loop_begins derCap _ _ [] ders h k h_k
   exact ⟨h_line.imp_left And.left, h_begins⟩
 
 end Spec.PemBlocks

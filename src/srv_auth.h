@@ -162,7 +162,7 @@ const ch_identity *srv_identity_for(const ch_cfg *cfg, uint16_t sigalg);
 // hsa_hash_signed_content (handshake_auth.h), which every client trust
 // mode calls. docs/server.md requires that construction to move to a
 // file both roles compile, so one rule the RFC states once exists once.
-// The move is owed and is not this header's to make; until it is made
+// The move is still needed and is not this header's to make; until it is made
 // this is a second copy of the assembly.
 //
 // cpu is the session's ch_cfg.cpu, which a host object hands to

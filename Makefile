@@ -279,7 +279,7 @@ STACK_BUDGET_MLDSA_SIGN_HOST := 106496
 # four-way Keccak (docs/decisions.md 178), so two frames hold four
 # polynomials where they held one, and each takes a ceiling of its own
 # there, set from its measured frame. mldsa.c's challenge holds the four in
-# the room of the one it held: 13,784 bytes with clang 23 and 13,856 with
+# the buffer of the one it held: 13,784 bytes with clang 23 and 13,856 with
 # gcc 13.3, at -O2, where both held 10,768 at most. 14.5 kB keeps a margin
 # of about 7%. mldsa_sign_steps.c's mlds_matrix_row_avx2 holds them alone:
 # 4,152 bytes with clang 23 and 4,224 with gcc 13.3, so 4.5 kB keeps about
@@ -294,7 +294,7 @@ STACK_BUDGET_MLDSA_SIGN_HOST := 106496
 # of them, in a frame of 3,112 bytes with Apple clang 21 for x86-64, inside
 # STACK_BUDGET_MLDSA_ROW_AVX2. An x86-64 host object now samples the seven
 # entries of a row in one call, on the eight-way Keccak under CH_CPU_AVX512
-# (docs/decisions.md 318), so the rooms hold seven polynomials: challenge
+# (docs/decisions.md 318), so the buffers hold seven polynomials: challenge
 # holds 16,824 bytes with clang 23 at -O2, its row's sums in registers
 # (docs/decisions.md 349), and mlds_expand 7,336. 18 kB and 8 kB keep
 # margins of about 9% and 10%.
@@ -950,7 +950,7 @@ LINT_C := $(filter-out src/softmul.c,$(SRCS)) src/handshake_groups.c src/drbg.c 
 
 # Test-local headers: prerequisites for every binary that includes them,
 # so a header edit rebuilds the binaries it changes.
-TESTH := test/xchacha20_host_cpu.h test/certificate_request_vectors.h test/certificate_sign_vectors.h test/x509_fields_extensions.h test/x509_fields_extension_names.h test/x509_fields_extension_values.h test/x509_fields_shapes.h test/x509_fields_lists.h test/x509_fields_content.h test/x509_fields_values.h test/x509_fields_keys.h test/x509_fields_public_keys.h test/x509_fields_times.h test/x509_fields_arcs.h test/x509_fields_integers.h test/x509_fields_characters.h test/test_read.h test/test_write.h test/tcp_nonblocking_seal_tests.h test/tcp_nonblocking_client_auth_tests.h test/tcp_nonblocking_parts_tests.h test/tcp_nonblocking_address_tests.h test/tcp_nonblocking_input_end_tests.h test/tcp_nonblocking_seal_room_tests.h test/tcp_nonblocking_exact_fit_tests.h test/tcp_nonblocking_loop_keylog.h test/tcp_nonblocking_loop_send.h test/srv_tcp_nonblocking_extension_tests.h test/srv_tcp_nonblocking_groups_tests.h test/srv_flight_groups_tests.h test/srv_tcp_nonblocking_ccs_tests.h test/srv_quic_alpn_tests.h test/tcp_blocking_ccs_tests.h test/srv_flight_cookie_tests.h test/tcp_nonblocking_buffer_tests.h test/hash_host_cpu.h test/ghash_powers_soft.h test/ghash_equiv_stored.h test/ghash_powers_tests.h test/ct_taint.h test/ct_taint_cases.h test/wycheproof_mlkem.h test/wycheproof_mldsa.h test/session_report_tests.h test/session_ticket_tests.h test/test_ticket.h test/test_clock.h test/pem_fixtures.h test/pem_files_der.h test/pem_files_key_tests.h test/pem_files_chain_tests.h \
+TESTH := test/xchacha20_host_cpu.h test/certificate_request_vectors.h test/certificate_sign_vectors.h test/x509_fields_extensions.h test/x509_fields_extension_names.h test/x509_fields_extension_values.h test/x509_fields_shapes.h test/x509_fields_lists.h test/x509_fields_content.h test/x509_fields_values.h test/x509_fields_keys.h test/x509_fields_public_keys.h test/x509_fields_times.h test/x509_fields_arcs.h test/x509_fields_integers.h test/x509_fields_characters.h test/test_read.h test/test_write.h test/tcp_nonblocking_seal_tests.h test/tcp_nonblocking_client_auth_tests.h test/tcp_nonblocking_parts_tests.h test/tcp_nonblocking_address_tests.h test/tcp_nonblocking_input_end_tests.h test/tcp_nonblocking_seal_len_max_tests.h test/tcp_nonblocking_exact_fit_tests.h test/tcp_nonblocking_loop_keylog.h test/tcp_nonblocking_loop_send.h test/srv_tcp_nonblocking_extension_tests.h test/srv_tcp_nonblocking_groups_tests.h test/srv_flight_groups_tests.h test/srv_tcp_nonblocking_ccs_tests.h test/srv_quic_alpn_tests.h test/tcp_blocking_ccs_tests.h test/srv_flight_cookie_tests.h test/tcp_nonblocking_buffer_tests.h test/hash_host_cpu.h test/ghash_powers_soft.h test/ghash_equiv_stored.h test/ghash_powers_tests.h test/ct_taint.h test/ct_taint_cases.h test/wycheproof_mlkem.h test/wycheproof_mldsa.h test/session_report_tests.h test/session_ticket_tests.h test/test_ticket.h test/test_clock.h test/pem_fixtures.h test/pem_files_der.h test/pem_files_key_tests.h test/pem_files_chain_tests.h \
          test/pem_files_bundle_tests.h test/pem_files_parameters_tests.h \
          test/diff_pem_files_calls.h test/timing_pem.h test/timing_mldsa.h test/pem_fixtures_mldsa.h \
          test/diff_webpki_chain_anchors.h \
@@ -1009,7 +1009,7 @@ TESTH := test/xchacha20_host_cpu.h test/certificate_request_vectors.h test/certi
          test/quic_loop_ticket_versions.h \
          test/srv_flight_keys_tests.h test/srv_identity_tests.h test/srv_parser_hello.h test/srv_parser_tests.h test/srv_parser_reader_tests.h \
          test/lib_pair.h test/rand_session.h test/rand_session_cases.h test/tcp_nonblocking_session_tests.h \
-         test/tcp_blocking_session_tests.h test/quic_loop_session.h test/key_limit_cases.h test/key_limit_seal_room_cases.h \
+         test/tcp_blocking_session_tests.h test/quic_loop_session.h test/key_limit_cases.h test/key_limit_seal_len_max_cases.h \
          test/webpki_loop_order.h test/aes_runtime_count.h test/quic_v1_vectors.h test/quic_loop_runtime.h \
          test/webpki_loop_runtime.h test/tcp_blocking_loop_runtime.h test/widemul_runtime_count.h \
          test/widemul_count_names.h test/tcp_blocking_loop_widemul.h test/tcp_nonblocking_loop_widemul.h \
@@ -1298,7 +1298,7 @@ TRANSPORT_ADD := src/tcp_nonblocking.c src/tcp_entry.c src/tcp_nonblocking_frame
                  src/tcp_read.c src/tcp_seal.c
 PUBLIC_TRANSPORT := ch_tcp_init ch_tcp_in ch_tcp_out ch_tcp_state ch_tcp_tls ch_tcp_close \
                     ch_tcp_whole_len ch_tcp_record_len ch_read_in_place ch_seal_in_place ch_writable_len \
-                    ch_close_out ch_fail_out ch_close_in ch_seal_room ch_ticket_obfuscated_age \
+                    ch_close_out ch_fail_out ch_close_in ch_seal_len_max ch_ticket_obfuscated_age \
                     ch_alert_sent ch_alert_received
 else ifeq ($(TRANSPORT),tcp-blocking)
 TRANSPORT_DEF :=
@@ -1425,7 +1425,7 @@ ROLE_ADD    := $(filter-out src/srv_handshake.c,$(ROLE_ADD)) src/srv_tcp_nonbloc
 PUBLIC_ROLE := ch_srv_tcp_init ch_srv_tcp_in ch_srv_check \
                ch_tcp_state ch_tcp_tls ch_tcp_close ch_tcp_whole_len ch_tcp_record_len \
                ch_read_in_place ch_seal_in_place ch_writable_len ch_close_out ch_fail_out ch_close_in \
-               ch_seal_room ch_alert_sent ch_alert_received
+               ch_seal_len_max ch_alert_sent ch_alert_received
 else
 PUBLIC_ROLE := ch_srv_accept ch_srv_check ch_read ch_write ch_write_parts ch_writable_len ch_close ch_fail \
                ch_alert_sent ch_alert_received
@@ -3237,7 +3237,7 @@ LIB_HOOKS = ch_assert_fail $(if $(filter extern,$(RAND)),ch_rand_bytes) \
 DECLARES_tls.h := ch_connect ch_read ch_write ch_write_parts ch_writable_len ch_close ch_fail ch_export
 DECLARES_tcp_nonblocking.h := ch_tcp_init ch_tcp_in ch_tcp_out ch_tcp_state ch_tcp_tls \
                               ch_tcp_close ch_tcp_whole_len ch_tcp_record_len ch_read_in_place \
-                              ch_seal_in_place ch_close_out ch_fail_out ch_close_in ch_seal_room
+                              ch_seal_in_place ch_close_out ch_fail_out ch_close_in ch_seal_len_max
 DECLARES_quic.h := ch_quic_init ch_quic_initial_keys ch_quic_crypto_in ch_quic_crypto_out \
                    ch_quic_switch_version ch_quic_negotiated_version ch_quic_seal \
                    ch_quic_seal_close ch_quic_open ch_quic_retry_ok ch_quic_key_update \
@@ -4178,7 +4178,7 @@ bin/quic_driver_test: test/quic_driver_test.c $(QUIC_DRIVER_SRCS) $(HDRS) $(TEST
 # Appendix A for the Initial keys, the header protection masks and the
 # Retry key. AES_256_TEST_DEF turns on the AES-256 rows, which a library
 # object has only under SUITE=aesgcm. Same shape and same reason as
-# bin/quic_driver_test above, and docs/quic.md, "Verification owed", names
+# bin/quic_driver_test above, and docs/quic.md, "Verification pending", names
 # both the file and this binary. aes.c and the AES implementation this
 # build picked are both on the line: the cipher moved out of aes.c into
 # the three sources the AES axis chooses among, and test/quic_vectors.c reaches
@@ -5852,7 +5852,7 @@ bin/certificate_request_test: test/certificate_request_test.c $(CERTIFICATE_REQU
 # ch_certificate_sign (docs/decisions.md 364): the signed part of two
 # certificates OpenSSL wrote, byte for byte, the walk of a session over each
 # certificate, a request and an authority with a byte changed, each length
-# of a name, each room and each other refusal.
+# of a name, each buffer and each other refusal.
 CERTIFICATE_SIGN_TEST_SRCS := $(sort $(CERTIFICATE_REQUEST_TEST_SRCS) $(call host_srcs,$(sort src/certificate_sign.c \
                               src/certificate_sign_read.c $(WEBPKI_CHAIN_TEST_SRC))))
 bin/certificate_sign_test: $(SHA512_AVX2_UNIT)
@@ -6570,7 +6570,7 @@ bin/diff: test/diff_test.c $(DIFF_SRCS) $(CLIENT_SIGN_SRCS) $(HDRS) $(TESTH)
 run-%: bin/%
 	./bin/$*
 
-.PHONY: check check-slow ci lint lint-tidy lint-format lint-cppcheck lint-docs lint-conflict-markers lint-invariants lint-violation-builds lint-violation-anchors lint-impact lint-stamp lint-fuzz-budget lint-codegen-partition lint-runtime-symbols lint-wide-multiply lint-commit-citations lint-issue-links lint-doc-citations lint-rfcs lint-shellcheck lint-bench-numbers lint-stack-walk lint-spec lint-p256-wide lint-x25519-wide lint-mlkem-zetas-lanes lint-residue-cover lint-frame-align lint-schedule-order prove diff fmt clean
+.PHONY: check check-slow ci lint lint-tidy lint-format lint-cppcheck lint-docs lint-conflict-markers lint-invariants lint-violation-builds lint-violation-anchors lint-impact lint-stamp lint-standard-terms lint-fuzz-budget lint-codegen-partition lint-runtime-symbols lint-wide-multiply lint-commit-citations lint-issue-links lint-doc-citations lint-rfcs lint-shellcheck lint-bench-numbers lint-stack-walk lint-spec lint-p256-wide lint-x25519-wide lint-mlkem-zetas-lanes lint-residue-cover lint-frame-align lint-schedule-order prove diff fmt clean
 # check is the inner loop and holds a one-minute budget, so it runs what
 # answers "did I break the build or a contract": the linters, every unit
 # and strict-parser binary, the packaged-object export check, the
@@ -9162,7 +9162,7 @@ endif
 
 # Checks and thresholds live in .clang-tidy; every disable carries a reason
 # there (fix-or-drop, never NOLINT in code).
-lint: lint-toolchain lint-pins lint-workflow-tokens lint-proof-cover lint-size-floor lint-pinned-checkers lint-rfcs lint-exact-fill lint-analyzers lint-format lint-commits lint-docs lint-conflict-markers lint-invariants lint-stack lint-size lint-tracked-ignored lint-matrix lint-nightly-report lint-violation-builds lint-violation-anchors lint-impact lint-stamp lint-fuzz-budget lint-codegen-partition lint-runtime-symbols lint-wide-multiply lint-commit-citations lint-issue-links lint-doc-citations lint-shellcheck lint-bench-numbers lint-stack-walk lint-spec lint-trust-separation lint-quic-partition lint-quic-surface lint-zig-build lint-p256-wide lint-x25519-wide lint-mlkem-zetas-lanes lint-residue-cover lint-frame-align lint-schedule-order lint-prove-status
+lint: lint-toolchain lint-pins lint-workflow-tokens lint-proof-cover lint-size-floor lint-pinned-checkers lint-rfcs lint-exact-fill lint-analyzers lint-format lint-commits lint-docs lint-conflict-markers lint-invariants lint-stack lint-size lint-tracked-ignored lint-matrix lint-nightly-report lint-violation-builds lint-violation-anchors lint-impact lint-stamp lint-standard-terms lint-fuzz-budget lint-codegen-partition lint-runtime-symbols lint-wide-multiply lint-commit-citations lint-issue-links lint-doc-citations lint-shellcheck lint-bench-numbers lint-stack-walk lint-spec lint-trust-separation lint-quic-partition lint-quic-surface lint-zig-build lint-p256-wide lint-x25519-wide lint-mlkem-zetas-lanes lint-residue-cover lint-frame-align lint-schedule-order lint-prove-status
 
 # The Zig build a Zig project depends on (build.zig, docs/decisions.md 69),
 # held to make's, and the Zig API its module carries (docs/zig.md). zig
@@ -10981,6 +10981,13 @@ lint-impact:
 	+@python3 tools/stamp.py lint-impact --content . --output 'git --version' \
 	  --output 'make --version' --output 'python3 --version' -- python3 test/impact_test.py
 
+# Every name in the code uses the term that programmers know: a buffer, a
+# pending answer. tools/standard-terms.py holds the words it refuses.
+.PHONY: lint-standard-terms
+lint-standard-terms:
+	@python3 test/standard_terms_test.py
+	@python3 tools/standard-terms.py
+
 # tools/stamp.py's reader of MAKEFLAGS, held to the forms GNU Make 3.81
 # and 4 write, and run through the make on PATH. Under -n, -q or -t, make
 # still runs a recipe line that holds $(MAKE), and a stamp written then
@@ -11106,8 +11113,8 @@ lint-stamp:
 #     TRUST=webpki. It hashes a server's public key and compares the
 #     hash with the caller's pins, which are hashes of public keys too.
 #   peer_chain.c: the copy of the certificates a session verified to
-#     the caller's room, and its reader. Every byte it reads is a
-#     certificate from the wire or the room's own lengths.
+#     the caller's buffer, and its reader. Every byte it reads is a
+#     certificate from the wire or the buffer's own lengths.
 #   srv_parser.c, srv_parser_ext.c, srv_message.c, srv_cookie.c,
 #     srv_ticket.c, srv_auth.c, srv_resume.c, srv_kex.c, srv_alpn.c,
 #     srv_client_auth.c, srv_client_auth_device.c,
@@ -12750,7 +12757,7 @@ DIVIDE_CEILING_SPEC := mips32r2-gcc-O2/src/tls_write.c:3
 # aes.c, quic_aes_soft.c, aes_extern.c and gcm.c joined the
 # list on the commit that wrote the -DCH_SUITE_AES_GCM rules into ct.h,
 # for the build whose AES key is a traffic secret. INV-26 said what that
-# build would owe -- these files sat in WIDEMUL_PUBLIC, so no codegen
+# build would need -- these files sat in WIDEMUL_PUBLIC, so no codegen
 # gate compiled them and no count held their masked selects to a
 # branchless lowering. gcm.c's multiply_by_subkey is the select that
 # matters: under a secret key the accumulator bit and the shifted-out bit
@@ -12947,7 +12954,7 @@ BRANCH_SRCS := src/ct.c src/ct_wipe.c src/sha256.c src/sha3.c src/hkdf.c src/cha
 # 34 under Ubuntu 24.04's mips gcc 12.4, and rv32imac-gcc and rv32ic-gcc
 # from 22 to 24 under the Bootlin gcc 14.3.
 # The new branches were read. shake_absorb compares the bytes with the
-# room left in the block, and shake_squeeze the bytes with the bytes left
+# space left in the block, and shake_squeeze the bytes with the bytes left
 # in the block; gcc writes the second as an IT block or a set and a test of
 # its result. Each reads a length and the position in the block, which are
 # public. x86-64's host entry runs no wipe and did not move.
@@ -12956,7 +12963,7 @@ BRANCH_SRCS := src/ct.c src/ct_wipe.c src/sha256.c src/sha3.c src/hkdf.c src/cha
 # shake128_init_public started began to skip that wipe (docs/decisions.md
 # 236): m3 from 40 to 43, mips32r2 from 27 to 29 and rv32imac from 34 to
 # 36. The new branches were read. On each spec shake_absorb tests the
-# context's wipes_below after its test of the bytes against the room left
+# context's wipes_below after its test of the bytes against the space left
 # in the block, and on m3 shake_squeeze does the same after its test of the
 # bytes left. shake128_init_public holds the loop over the 25 lanes it
 # zeroes, as shake128_init and shake256_init do. arm64's host entry rose

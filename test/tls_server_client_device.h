@@ -21,7 +21,7 @@
 
 #include "session_report.h"
 
-// The room where the server keeps the key of its client's leaf (srv_cfg.h).
+// The buffer where the server keeps the key of its client's leaf (srv_cfg.h).
 static ch_client_leaf device_client_leaf;
 
 // The most pins this server holds, the length of a pin, the longest CA key

@@ -10,12 +10,12 @@
 #include "stack_free_thunk.h"
 #include "stack_trim.h"
 
-// The items a new stack has room for, which doubles when it is full.
-#define STACK_ROOM_FIRST 4
+// The items a new stack has space for, which doubles when it is full.
+#define STACK_CAPACITY_INITIAL 4
 
 struct stack_st {
     int count;
-    int room;
+    int capacity;
     const void **items;
     stack_free_thunk free_thunk;
 };
@@ -66,23 +66,23 @@ OPENSSL_STACK *OPENSSL_sk_set_copy_thunks(OPENSSL_STACK *st, OPENSSL_sk_copyfunc
 }
 #endif
 
-// Makes room for one more item. Returns 0 when the stack holds INT_MAX
+// Makes space for one more item. Returns 0 when the stack holds INT_MAX
 // items or the allocation fails.
 static int grow(OPENSSL_STACK *st) {
-    if (st->count < st->room) {
+    if (st->count < st->capacity) {
         return 1;
     }
-    if (st->room > INT_MAX / 2) {
+    if (st->capacity > INT_MAX / 2) {
         return 0;
     }
-    int room = st->room == 0 ? STACK_ROOM_FIRST : st->room * 2;
+    int capacity = st->capacity == 0 ? STACK_CAPACITY_INITIAL : st->capacity * 2;
     const void **items =
-        (const void **)OPENSSL_realloc((void *)st->items, (size_t)room * sizeof st->items[0]);
+        (const void **)OPENSSL_realloc((void *)st->items, (size_t)capacity * sizeof st->items[0]);
     if (items == NULL) {
         return 0;
     }
     st->items = items;
-    st->room = room;
+    st->capacity = capacity;
     return 1;
 }
 

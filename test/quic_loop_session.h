@@ -21,7 +21,7 @@
 #define SESSION_SERVER_RANDOM_DRAW 1
 #define SESSION_RANDOM_OFF 6
 
-// The message the client owes at level, into out's client-to-server
+// The message the client has to send at level, into out's client-to-server
 // direction and then into the server.
 static int session_to_server(uint8_t level, crossed *out) {
     static uint8_t message[4096];

@@ -566,12 +566,12 @@ boundary, whatever follows them.
   bundle without that root. OpenSSL and LibreSSL also read no root from
   such a block.
 
-The caller gives two rooms and their sizes: a DER room of `der_len`
+The caller gives two buffers and their sizes: a DER buffer of `der_len`
 bytes and an array of `anchor_max` entries. The call writes each
-certificate's DER into the room and points `name`, `spki` and
+certificate's DER into the buffer and points `name`, `spki` and
 `certificate` into it. It
-refuses a bundle that does not fit either room, and it does not cut the
-bundle short. A room of `pem_len / 4 * 3` bytes holds the DER of any
+refuses a bundle that does not fit either buffer, and it does not cut the
+bundle short. A buffer of `pem_len / 4 * 3` bytes holds the DER of any
 bundle. It reads each certificate's outer fields as far as its key and
 judges nothing else: no signature, date, extension or key algorithm.
 Homebrew's `ca-certificates` bundle of 192 roots decodes whole, and so
@@ -878,14 +878,14 @@ caller sets up to `CH_SPKI_PIN_MAX` (4) of them in `ch_cfg.spki_pins`.
 
 A session keeps no certificate: it hashes the Certificate message and
 reads the leaf's key. A caller that reads the certificates after the
-handshake gives the session a room for them (`docs/decisions.md` 259,
+handshake gives the session a buffer for them (`docs/decisions.md` 259,
 INV-84).
 
 ```c
-static uint8_t chain_room[CH_MIN_RXBUF]; /* at least cfg.buf_len bytes */
+static uint8_t chain_buffer[CH_MIN_RXBUF]; /* at least cfg.buf_len bytes */
 
-cfg.peer_chain = chain_room;
-cfg.peer_chain_cap = sizeof chain_room;
+cfg.peer_chain = chain_buffer;
+cfg.peer_chain_cap = sizeof chain_buffer;
 /* ... the handshake ... */
 const uint8_t *der = NULL;
 size_t der_len = 0;
@@ -894,23 +894,23 @@ for (size_t i = 0; ch_peer_certificate(&session, i, &der, &der_len) == CH_OK; i+
 }
 ```
 
-- **What the room holds.** The certificates of the path the walk
+- **What the buffer holds.** The certificates of the path the walk
   verified, the leaf first, each as the server sent it. An entry that
   the server sent after the path is not there. Under pins alone the
-  session read the leaf alone, so the room holds that one.
+  session read the leaf alone, so the buffer holds that one.
 - **When the call answers.** Only for a connected session. It answers
   `CH_EINVAL` for a session that resumed with a ticket, and for one
   whose server sent a raw public key: neither read a certificate. A
   caller that resumes keeps what it read on the full handshake.
-- **The room's size.** At least `cfg.buf_len` bytes, which the init call
+- **The buffer's size.** At least `cfg.buf_len` bytes, which the init call
   checks. A Certificate message that the session takes then always
   fits.
-- **Whose bytes.** The room is the caller's. `ch_peer_certificate` gives
-  pointers into it, and the caller keeps the room while it reads them. A
-  caller reads the room through the call alone: the session writes it
+- **Whose bytes.** The buffer is the caller's. `ch_peer_certificate` gives
+  pointers into it, and the caller keeps the buffer while it reads them. A
+  caller reads the buffer through the call alone: the session writes it
   before the server's CertificateVerify verified, and the call answers
   only after.
-- **Servers.** A server's configuration refuses a room, because this
+- **Servers.** A server's configuration refuses a buffer, because this
   server reads no certificate.
 
 A host object built with `X509_FIELDS=on` reads a certificate's fields
@@ -939,7 +939,7 @@ while ((got = ch_x509_name_next(&names, &attributes)) == 1) {
 ```
 
 A seventh call, `ch_x509_integer_read`, reads an INTEGER's content as a
-sign and an absolute value. It writes the absolute value to a room of
+sign and an absolute value. It writes the absolute value to a buffer of
 the caller's, which holds as many bytes as the content:
 
 ```c
@@ -1330,7 +1330,7 @@ does, and why.
 What is proved, what is tested, and at what bounds. The rule
 [`docs/verification.md`](verification.md) follows holds here: never overclaim.
 
-- **Wycheproof.** Eight suites the new code owes, all present at the pinned
+- **Wycheproof.** Eight suites the new code needs, all present at the pinned
   `WYCHEPROOF_COMMIT`, so no new fetched input needs a hash:
   `rsa_signature_2048_sha256` (259 cases), `_3072_sha256` (259),
   `_4096_sha256` (258), `_2048_sha384` (258), `_4096_sha384` (259),

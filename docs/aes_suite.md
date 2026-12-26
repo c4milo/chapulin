@@ -170,7 +170,7 @@ carries this suite and `ct.h:95-100` at `6cc367f` is what stops one from trying.
 `AES=runtime` needs an arm64 or x86-64 target for the same three files, and
 stops at the same `#error` on those lanes.
 
-## Verification owed
+## Verification pending
 
 - RFC 8448 carries `TLS_AES_128_GCM_SHA256` traces. The record layer gets
   those vectors beside the ChaCha20 ones it holds.

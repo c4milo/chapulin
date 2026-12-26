@@ -37,7 +37,7 @@
 // RSA-3072's 48 words, and 27 above, which only the 512-byte bound of
 // TRUST=webpki admits. A lane of the product sums up to 2n digit products
 // below 2^(2D) and one carry below 2^(64 - D), which must stay below 2^64:
-// RSA-3072's 110 digits of 28 bits leave room, and RSA-4096's 147 would
+// RSA-3072's 110 digits of 28 bits leave space, and RSA-4096's 147 would
 // not, where its 152 digits of 27 bits do (rsa_avx2.c).
 #define RSA_AVX2_DIGIT_BITS(words) ((words) <= 48 ? 28U : 27U)
 

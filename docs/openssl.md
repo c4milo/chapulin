@@ -237,7 +237,7 @@ an error that names the setting.
 | `EVP_PKEY_get_bits`, `EVP_PKEY_get_security_bits` and `EVP_PKEY_get_bn_param` of an RSA private key, and of the RSA key that `SSL_get_privatekey` gives | Give the key's numbers | Return 0 with `ERR_R_UNSUPPORTED`. The key of the identity's certificate gives them ("A key's names and numbers" below). |
 | `EVP_PKEY_get_security_bits` of an RSA key of more than 17,320 bits | 280 bits from 17,321 bits, and more for a longer key | 272 bits, the strength of 16,384 bits, the longest key OpenSSL verifies a signature under |
 | `EVP_PKEY_get_bn_param` of an ECDSA key's `p`, `qx` and `qy` | Gives the number | Returns 0 and queues nothing. The layer gives an RSA key's `n` and `e`. |
-| `EVP_PKEY_get_group_name` with a room of the name's length, or of 0 | Returns 0. Writes the name with no terminator, and reads a room of 0 as one of the name's length. | Returns 0 with `ERR_R_PASSED_INVALID_ARGUMENT` and writes nothing |
+| `EVP_PKEY_get_group_name` with a buffer of the name's length, or of 0 | Returns 0. Writes the name with no terminator, and reads a buffer of 0 as one of the name's length. | Returns 0 with `ERR_R_PASSED_INVALID_ARGUMENT` and writes nothing |
 | `EVP_PKEY_get0_type_name`, `EVP_PKEY_get_default_digest_name`, `BN_num_bits` and `BN_print` with a NULL key or number | Stop the program | Return NULL or 0 |
 | `RSA_flags` | `RSA_FLAG_FIPS_METHOD` for a key of the default provider | 0. Neither sets `RSA_METHOD_FLAG_NO_CHECK`, so curl checks its key against its certificate under both. |
 | `ASN1_TIME_print` of a Time with a fraction of a second or an offset from UTC, which a program writes at line 3 | Prints it | Writes `Bad time value` and returns 0. DER forbids both in a certificate (RFC 5280 section 4.1.2.5). |
@@ -257,7 +257,7 @@ an error that names the setting.
 | `SSL_CTX_set1_sigalgs_list` and `SSL_set1_sigalgs_list` | Set the signature schemes a side offers and takes | Return 0 with `ERR_R_UNSUPPORTED`. chapulin's schemes are fixed. |
 | Early data | A client sends it under a ticket that allows it | None is sent. `SSL_SESSION_get_max_early_data` returns 0, `SSL_write_early_data` returns 0 with `ERR_R_UNSUPPORTED`, and `SSL_get_early_data_status` gives `SSL_EARLY_DATA_NOT_SENT`. |
 | `SSL_CTX_set_post_handshake_auth` | The client offers a certificate after the handshake, when the server asks | The client offers nothing. chapulin's client sends no post_handshake_auth extension, so a server asks inside the handshake alone. |
-| `SSL_CTX_set_read_ahead` and `SSL_CTX_set_default_read_buffer_len` | Read records ahead into a buffer of that length | A new `SSL` takes the read-ahead value, and reads ahead into a room of 17 KiB when it is set ("Input and output" below). The layer keeps nothing of the length. |
+| `SSL_CTX_set_read_ahead` and `SSL_CTX_set_default_read_buffer_len` | Read records ahead into a buffer of that length | A new `SSL` takes the read-ahead value, and reads ahead into a buffer of 17 KiB when it is set ("Input and output" below). The layer keeps nothing of the length. |
 | `CRYPTO_get_ex_new_index` | Registers an index of any class, and copies an object's pointers through `dup_func` | Registers 31 indexes a class, for the classes of the layer's objects alone. Another class returns -1. The layer copies no object, so it calls no `dup_func` ("A program's own pointers" below). |
 | A verify callback's `X509_STORE_CTX` | Lives for the verification of a chain | Lives for one call of the callback, and runs its class's callbacks for that call |
 | `BIO_get_mem_ptr` | Gives the BIO's own `BUF_MEM`, which lives on under `BIO_NOCLOSE` | Gives a `BUF_MEM` that the call writes: it names the bytes the BIO holds at the call, and belongs to the BIO. The layer has no `BUF_MEM_` call. |
@@ -563,13 +563,13 @@ A block that `realloc` grows counts once, at its last size:
 | Its key file | 1 | 242: the file, which the call frees |
 | `SSL_new` | 1 | 42,710: 8,864 for the session, 17,408 for its input and 16,438 for its output |
 | The handshake | 1, freed when the handshake ends | 16,645 |
-| A client's room for the server's certificates | 1, freed when the handshake ends | 16,645 |
+| A client's buffer for the server's certificates | 1, freed when the handshake ends | 16,645 |
 | The server's certificates, for one of 510 bytes | 9 | 2,003: 32 for the list, 56 for the stack `SSL_get_peer_cert_chain` gives, 1,536 for the certificate with its fields and its extensions, 99 and 172 for its two names, 20 for its serial number, and 88 for the stack of its extensions |
 | `SSL_get1_peer_certificate` | 0 | 0 |
 | `SSL_read`, `SSL_write`, `SSL_shutdown` | 0 | 0 |
 | A read that receives a ticket | 1 | 480: the ticket's session |
 | `SSL_get1_session` | 0 | 0 |
-| `i2d_SSL_SESSION` into a room it allocates | 1 | 756, for a ticket and a certificate of 510 bytes |
+| `i2d_SSL_SESSION` into a buffer it allocates | 1 | 756, for a ticket and a certificate of 510 bytes |
 | `d2i_SSL_SESSION` | 10 | 2,483: 480 for the session and 2,003 for its certificate, as in the row of the server's certificates |
 | The first `CRYPTO_set_ex_data` of an object | 1 | 256: the object's 32 pointers |
 
@@ -604,7 +604,7 @@ chapulin does no input or output. Every byte enters or leaves the layer through 
 
 A read copies the plaintext once: chapulin opens each record where the layer read it, and
 `SSL_read` copies the bytes to the program's buffer. A write copies once too: `SSL_write` copies
-the program's bytes into the layer's buffer, behind room for a record header, and chapulin seals
+the program's bytes into the layer's buffer, behind space for a record header, and chapulin seals
 them there.
 
 A connection reads one record at a time, as OpenSSL does by default. It reads the record's
@@ -612,7 +612,7 @@ A connection reads one record at a time, as OpenSSL does by default. It reads th
 reads the rest of the record (decision 294). So a record that the layer has not opened stays in
 the BIO. libpq and curl rely on that: when `SSL_pending` is 0, they wait for the socket, and the
 socket shows each record that the program has not read. With `SSL_CTX_set_read_ahead` set
-before `SSL_new`, the connection reads what the BIO gives, as far as its room of 17 KiB, and
+before `SSL_new`, the connection reads what the BIO gives, as far as its buffer of 17 KiB, and
 `SSL_has_pending` tells a program what it holds.
 
 ## The CPU
@@ -665,7 +665,7 @@ handshake, under `SSL_VERIFY_NONE` too. So a program that sets `SSL_VERIFY_NONE`
 server whose chain does not verify gets a failed handshake, and a client with no root or no
 name still fails before it sends a byte.
 
-A client's verify callback hears chapulin's verdict, in one call for one handshake. The
+A client's verify callback gets chapulin's verdict, in one call for one handshake. The
 callback is the `SSL`'s, or else its store's ("A store's objects, callback and parameters"
 below):
 
@@ -684,7 +684,7 @@ the peer's own certificate for a peer that chapulin verified, and NULL for one i
 chapulin hands its caller no certificate of a chain it did not verify.
 `X509_STORE_CTX_get_error_depth` gives 0, because chapulin reports no place in the chain.
 `X509_STORE_CTX_get0_store` gives the store of the connection ("A store's objects, callback and
-parameters" below). A callback that reads a chain fails to compile. A server's callback hears the
+parameters" below). A callback that reads a chain fails to compile. A server's callback gets the
 verdict on its client's certificate the same way ("Client certificates" below).
 
 Each root keeps its certificate, so chapulin checks a root's dates, its profile and its
@@ -824,8 +824,8 @@ X509_STORE_set_verify_cb(store, verify_callback);
   queued, and the next call goes on from there.
 - **The store's callback.** `X509_STORE_set_verify_cb` sets a callback that a connection runs
   when its `SSL` holds none, as OpenSSL does. An `SSL` takes its context's callback at
-  `SSL_new`, and `SSL_set_verify` sets its own. The store's callback hears what an `SSL`'s
-  hears ("Verification" above), and a NULL callback removes it. `X509_STORE_CTX_get0_store`
+  `SSL_new`, and `SSL_set_verify` sets its own. The store's callback gets what an `SSL`'s
+  gets ("Verification" above), and a NULL callback removes it. `X509_STORE_CTX_get0_store`
   gives the store of the connection, where a program keeps its own pointers ("A program's own
   pointers" below).
 - **The parameters.** `X509_VERIFY_PARAM_set_flags` takes the flags that
@@ -897,7 +897,7 @@ sent it. `i2d_X509` gives the bytes and `X509_digest` their hash, under SHA-256,
 SHA-512.
 
 - **What it is.** The leaf of the chain that chapulin verified. chapulin copies the
-  certificates of the path it verified to a room the layer gives it, and reports them only once
+  certificates of the path it verified to a buffer the layer gives it, and reports them only once
   the session is connected (decision 259, INV-84). The layer copies them when the handshake
   completes. It reads no byte of a certificate itself.
 - **A resumed connection** read no certificate. It reports the one of the handshake that gave
@@ -965,7 +965,7 @@ X509 *client = SSL_get1_peer_certificate(ssl);
   `keyUsage = critical, digitalSignature` and `extendedKeyUsage = clientAuth`. The roots of
   a server's clients take no `CH_ANCHOR_RFC5280`, so these rules hold under every root
   (decision 296).
-- **The callback** hears one verdict in one call, as a client's does. For a client that
+- **The callback** gets one verdict in one call, as a client's does. For a client that
   chapulin verified, `preverify_ok` is 1 and `X509_STORE_CTX_get_current_cert` gives the
   client's certificate. For one that chapulin refused, `preverify_ok` is 0, the error is the
   verdict of the table in "Verification", and the certificate is NULL. PostgreSQL's callback
@@ -1083,7 +1083,7 @@ and the layer copies the places they give. It reads no byte of a certificate its
   layer holds a copy of each for that byte. A program such as curl calls `strlen` on such a
   string and compares the result with its length. The other strings, such as a serial number
   and an extension's value, are the certificate's bytes with no byte of 0 after them.
-- **`X509_NAME_get_text_by_NID`** copies the first value of a type, cut to the room, with a
+- **`X509_NAME_get_text_by_NID`** copies the first value of a type, cut to the buffer, with a
   terminator. OpenSSL 4 marks it deprecated, because a byte of 0 in a value ends the text early.
 - **Object identifiers.** `openssl/obj_mac.h` holds the `NID_`, `SN_` and `LN_` macros of 61
   identifiers: 25 attributes of a name, 14 extensions, 14 signature algorithms, 6 digests and
@@ -1237,11 +1237,11 @@ those calls (decision 285).
   `id-ecPublicKey` or `id-ml-dsa-87`, and the identifier's arcs. It answers 0 for the name
   of a curve or of a signature.
 - **The curve.** `EVP_PKEY_get_group_name` writes `prime256v1`, `secp384r1` or `secp521r1`
-  and its length, and returns 0 with nothing queued for a key with no curve. A room must
+  and its length, and returns 0 with nothing queued for a key with no curve. A buffer must
   hold the name and its terminator, or the call writes nothing.
 - **The digest.** `EVP_PKEY_get_default_digest_name` returns 1 with `SHA256` for an RSA and
   an ECDSA key, and 2 with `UNDEF` for an Ed25519 and an ML-DSA-87 key, whose signatures
-  take no digest. It cuts the name to the room, as OpenSSL does.
+  take no digest. It cuts the name to the buffer, as OpenSSL does.
 - **The length and the strength.** `EVP_PKEY_get_bits` and `EVP_PKEY_get_security_bits`
   give OpenSSL's two numbers for each key:
 
@@ -1275,7 +1275,7 @@ those calls (decision 285).
   `EVP_PKEY_get_bn_param` with `EVP_R_INVALID_KEY`, as in OpenSSL.
 
 The checks: `test/openssl_api_key_info_tests.h` reads each answer for eight certificates'
-keys, each name of each type, each room, and a key after its certificate is freed.
+keys, each name of each type, each buffer, and a key after its certificate is freed.
 `test/openssl_api_key_numbers_tests.h` writes RSA certificates in memory and reads the
 strength at each of the 34 lengths and at the length before it, and each number in
 hexadecimal. `test/openssl-api.sh` holds three keys' length, curve, modulus and exponent to
@@ -1366,7 +1366,7 @@ curl describes each certificate of a server's chain for `CURLOPT_CERTINFO`, and 
 key by the hash of its SubjectPublicKeyInfo. The layer has the calls of both (decision 284).
 Each part belongs to its `X509` and lives as long as it. chapulin's readers found each one when
 the certificate was read (decision 259), so no call here reads a byte of the certificate, and
-none allocates but `i2d_X509_PUBKEY` for a NULL room and `PEM_write_bio_X509` for its text.
+none allocates but `i2d_X509_PUBKEY` for a NULL buffer and `PEM_write_bio_X509` for its text.
 
 - **The signature.** `X509_get0_signature` gives signatureValue as a BIT STRING, whose bytes
   are the signature, and signatureAlgorithm as an `X509_ALGOR`.
@@ -1614,7 +1614,7 @@ if (X509_check_private_key(leaf, key) != 1)
   a secp256k1 key, has no public key ("A key's names and numbers" above). The call then fails
   with `X509_R_UNABLE_TO_GET_CERTS_PUBLIC_KEY`, where OpenSSL compares the keys. The key that
   `SSL_get_privatekey` gives holds its kind alone, so the call fails with `ERR_R_UNSUPPORTED`.
-  A room that cannot be allocated fails it with `ERR_R_MALLOC_FAILURE`. None of these answers
+  A buffer that cannot be allocated fails it with `ERR_R_MALLOC_FAILURE`. None of these answers
   1.
 
 The checks: `test/openssl_api_cert_and_key_tests.h` builds identities in one call, with each
@@ -1652,7 +1652,7 @@ and a later connection reads them back and offers the session (decision 273).
 ```c
 static int new_session(SSL *ssl, SSL_SESSION *session) {
     int len = i2d_SSL_SESSION(session, NULL);
-    /* keep len bytes, written by i2d_SSL_SESSION(session, &room) */
+    /* keep len bytes, written by i2d_SSL_SESSION(session, &buffer) */
     return 0; /* the program keeps no reference */
 }
 

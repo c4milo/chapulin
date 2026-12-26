@@ -44,7 +44,7 @@
 // The longest TBS a row signs: one byte over the 3072-byte cap.
 #define DIFF_WEBPKI_TBS_MAX (CH_WEBPKI_CERT_MAX + 1)
 // The largest SPKI (RSA-4096, 550 bytes) and signature (512 bytes), with
-// room for one trailing byte.
+// space for one trailing byte.
 #define DIFF_WEBPKI_SPKI_MAX 560
 #define DIFF_WEBPKI_SIG_MAX 520
 // Line buffers: every byte argument crosses as two hex characters.

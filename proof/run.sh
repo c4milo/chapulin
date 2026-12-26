@@ -1393,7 +1393,7 @@ launch fast full record_whole_len 2 "" -DCH_TRANSPORT_TCP_NONBLOCKING src/buf.c
 # write_parts: ch_write_parts over three parts of up to nine bytes in all,
 # at record limits of 1 to 4, with wb_bytes as a byte loop: the
 # records hold the parts joined, every record but the last is full, and
-# the owed KeyUpdate goes first (the harness states why those bounds).
+# the pending KeyUpdate goes first (the harness states why those bounds).
 # tls_write_parts.1 turns once a record, nine times at most, and
 # parts_copy_record.0 and parts_skip_empty.0 three times at most, and
 # wb_bytes.0 four. tls_write_parts.0 is CH_ASSERT's do-while.
@@ -1404,7 +1404,7 @@ launch fast full record_whole_len 2 "" -DCH_TRANSPORT_TCP_NONBLOCKING src/buf.c
 launch fast full write_parts 2 "tls_write_parts.1:10,parts_copy_record.0:4,parts_skip_empty.0:4,rec_seal.0:5,main.0:10,fill_nondet.0:10,wb_bytes.0:5" proof/wbuf_byte_stub.c
 # writable_len: ch_writable_len over any peer_limit and any cap, then its
 # answer written through the real ch_write at caps up to 1,630 bytes and a
-# peer_limit from 63, with and without an owed KeyUpdate answer, with
+# peer_limit from 63, with and without a pending KeyUpdate answer, with
 # rec_seal, hspost_send_key_update and io_send_all stubbed to their
 # contracts. Its record loop, ch_write.1 then and tls_write_parts.1 now,
 # turns at most 20 times there. Measured the same way (PROVE_ONLY=writable_len PROVE_NO_CACHE=1):
@@ -1412,7 +1412,7 @@ launch fast full write_parts 2 "tls_write_parts.1:10,parts_copy_record.0:4,parts
 # longer. With the send path in tls_write.c, which the harness includes in
 # place of tls.c: 71 properties, 77 s, 200 MB at a load average near 25.
 # The 349 that went were tls.c's calls, which no path here reaches. With
-# the owed answer (docs/decisions.md 138), measured on 2026-10-18 on an
+# the pending answer (docs/decisions.md 138), measured on 2026-10-18 on an
 # ubuntu-24.04 runner (PROVE_ONLY=writable_len PROVE_NO_CACHE=1
 # /usr/bin/time -v, cbmc 6.11.0, kissat): 118 properties, 210 s, 0.11 GB
 # peak. With ch_write as ch_write_parts over one part and wb_bytes as
@@ -1437,7 +1437,7 @@ launch fast full writable_len 2 "tls_write_parts.1:21" proof/wbuf_length_stub.c
 # In the host object (-DCH_CPU_RUNTIME, docs/decisions.md 89), which gets no
 # -DCH_NATIVE_WIDEMUL, measured the same way on 2026-10-03
 # (PROVE_ONLY=writable_len_suite PROVE_NO_CACHE=1 /usr/bin/time -l, M1 Pro):
-# 143 properties, 44 s, 0.07 GB peak. With the owed answer
+# 143 properties, 44 s, 0.07 GB peak. With the pending answer
 # (docs/decisions.md 138), measured on 2026-10-18 on an ubuntu-24.04 runner
 # (PROVE_ONLY=writable_len_suite PROVE_NO_CACHE=1 /usr/bin/time -v):
 # 169 properties, 45 s, 0.04 GB peak. With ch_write as ch_write_parts and
@@ -1447,7 +1447,7 @@ launch fast full writable_len_suite 2 "tls_write_parts.1:5" -DCH_SUITE_AES_GCM -
 # In the host object (-DCH_CPU_RUNTIME, docs/decisions.md 89), which gets no
 # -DCH_NATIVE_WIDEMUL, measured the same way on 2026-10-03
 # (PROVE_ONLY=writable_len_suite_any PROVE_NO_CACHE=1 /usr/bin/time -l, M1 Pro):
-# 72 properties, 1 s, 0.02 GB peak. With any key_update_owed, measured on
+# 72 properties, 1 s, 0.02 GB peak. With any key_update_pending, measured on
 # 2026-10-18 on an ubuntu-24.04 runner the same way: 78 properties, under
 # a second, 0.02 GB peak.
 launch fast full writable_len_suite_any 2 "" -DCH_SUITE_AES_GCM -DCH_CPU_RUNTIME
@@ -1788,16 +1788,16 @@ launch fast full hello_build_suite 400 "fill_nondet.0:321,main.0:9,main.1:4,writ
 # of 43 to 80: pem 553, 242 s, 2.2 GB; pem_ecdsa 553, 96 s, 2.4 GB.
 #
 # pem_one drives pem_decode_one over the three labels of a key file, at
-# the same bound. It writes into the key's room or into the EC
-# PARAMETERS block's room of 10 bytes. The bound covers EC PRIVATE KEY.
+# the same bound. It writes into the key's buffer or into the EC
+# PARAMETERS block's buffer of 10 bytes. The bound covers EC PRIVATE KEY.
 # Its boundary lines are 30 and 28 bytes, and the END line needs no
 # terminator. So the shortest input that the decoder accepts is 63
 # bytes. An assertion of 0 in the CH_OK arm, with the label held to EC
 # PRIVATE KEY, fails (138 s, 1.3 GB). So that arm is reached. Measured:
 # 551 properties, 127 s, 2.0 GB at a load average near 25. With the EC
-# PARAMETERS label and its room (docs/decisions.md 131), on 2026-10-13
+# PARAMETERS label and its buffer (docs/decisions.md 131), on 2026-10-13
 # at a load average near 15: 551 properties, 79 s, 3.0 GB. An assertion
-# that no EC PARAMETERS block is accepted in its own room fails (91 s,
+# that no EC PARAMETERS block is accepted in its own buffer fails (91 s,
 # 2.0 GB). So that arm is reached too.
 #
 # pem_blocks proves pem_blocks_init and pem_blocks_next over 64 bytes of
@@ -1810,9 +1810,9 @@ launch fast full hello_build_suite 400 "fill_nondet.0:321,main.0:9,main.1:4,writ
 # objects. It had a loop over lines around a loop over a line's bytes,
 # and a copy of the reader per byte. The next form had one loop over the
 # bytes and one copy per gap. That was pem_read_certificates, the run's
-# reader before the caller sized its rooms: 478 properties, 187 s,
+# reader before the caller sized its buffers: 478 properties, 187 s,
 # 3.3 GB at a load average near 17. As pem_blocks_next, one block a call
-# into a room of up to 8 bytes (docs/decisions.md 131), on 2026-10-13 at
+# into a buffer of up to 8 bytes (docs/decisions.md 131), on 2026-10-13 at
 # a load average near 16: 504 properties, 164 s, 1.9 GB. A driver of
 # four calls took 184 s and 4.7 GB for the same verdict. An assertion
 # that no call after the first reads a block fails under each rule (30 s
@@ -1854,12 +1854,12 @@ launch fast full hello_build_suite 400 "fill_nondet.0:321,main.0:9,main.1:4,writ
 # call up to twelve entries. Each pass made the four locals that
 # is_certificate passes by address. So the unwindset held the loops over
 # the blocks to 13: 894 properties, 235 s, 1.4 GB at a load average near
-# 26. Now the caller sizes the rooms (docs/decisions.md 131). The harness
+# 26. Now the caller sizes the buffers (docs/decisions.md 131). The harness
 # gives up to 4 entries and 16 bytes of DER. The unwindset holds the loops
 # to 6, one past the fifth block that a call refuses. pem_files_host
 # runs the same harness in a host object, where the cpu value picks the
 # multiply. The stub of x509_pem_parameters_are_p256 requires the DER
-# that pem_read_block wrote, and no other byte of its room
+# that pem_read_block wrote, and no other byte of its buffer
 # (inv05-pem-key-parameters-length-unchecked). On 2026-10-13 at a load
 # average near 33: pem_files 1006 properties, 30 s, 0.73 GB;
 # pem_files_host 1006 properties, 21 s, 0.74 GB.
@@ -1872,7 +1872,7 @@ launch fast full hello_build_suite 400 "fill_nondet.0:321,main.0:9,main.1:4,writ
 # on 2026-10-31 on an ubuntu-24.04 runner (PROVE_ONLY=<name>
 # PROVE_NO_CACHE=1 /usr/bin/time -v): pem_files 900 properties, 341 s,
 # 3.7 GB peak; pem_files_host 900 properties, 339 s, 3.6 GB peak.
-# With the key call's leaf NULL or a room (docs/decisions.md 275),
+# With the key call's leaf NULL or a buffer (docs/decisions.md 275),
 # measured on 2026-12-04 on an x86-64 Linux container at a load average
 # near 1, peak from getrusage of the children: pem_files 1128 properties,
 # 281 s, 2.56 GB peak; pem_files_host 1128 properties, 335 s, 2.55 GB.
@@ -2274,18 +2274,18 @@ launch fast full webpki_leaf_pin 6 "fill_nondet.0:129,ct_memeq.0:33,memcmp.0:33"
 # assert of 0 at the tail fails, and so does one that no two extensions
 # pass, so the tail is reached with two extensions taken.
 launch fast full webpki_values 10 "fill_nondet.0:17,extensions_ok.0:10" -DCH_TRUST_WEBPKI src/webpki_values.c
-# peer_chain: the copy of a verified path to the caller's room, its
+# peer_chain: the copy of a verified path to the caller's buffer, its
 # reader and ch_peer_certificate (peer_chain.c, docs/decisions.md 259),
-# over any list of up to 30 bytes, any path_entries, any room of up to 34
+# over any list of up to 30 bytes, any path_entries, any buffer of up to 34
 # bytes, any index and any session. It proves the three calls' memory
 # accesses and peer_chain.h's contracts: a refusal leaves no certificate,
 # each kept certificate reads back byte for byte, a certificate the
-# reader gives lies inside the room, and a session reports one only when
+# reader gives lies inside the buffer, and a session reports one only when
 # it is connected, read a chain and selected no PSK.
 launch fast full peer_chain 8 "fill_nondet.0:35,memcmp.0:31,peer_chain_certificate.0:11" -DCH_TRUST_WEBPKI src/buf.c src/ct.c proof/ct_wipe_stub.c
 # peer_chain_keep_none, the call of a server whose client sent no
 # certificate (docs/decisions.md 257), which exists in a build with a
-# server role: over any room of up to 34 bytes it writes the count and no
+# server role: over any buffer of up to 34 bytes it writes the count and no
 # other byte, and the reader then reports no certificate at any index.
 # Measured on 2026-12-01 through proof/prove-one.sh with PROVE_NO_CACHE=1, on 4 x86-64 cores
 # (cbmc 6.11.0, kissat): 500 properties, 1 s.
@@ -2329,7 +2329,7 @@ launch slow:2 full x509_client_parse_mldsa 260 "fill_nondet.0:257" src/buf.c pro
 launch fast full x509_client_mldsa 2594 ""
 # x509_client_host proves the same call in a host server, which holds the
 # three copies (docs/decisions.md 297), over a stub of each. Each stub
-# now leaves the leaf's key room as one unknown slice, and one index
+# now leaves the leaf's key buffer as one unknown slice, and one index
 # stands for each byte of it: a loop of a byte at a time over 2,592
 # bytes made x509_client_host peak at 4.8 GB. Measured on 2026-12-07
 # through proof/prove-one.sh with PROVE_NO_CACHE=1, on an Apple M1 Pro
@@ -2697,7 +2697,7 @@ launch fast full srv_auth 385 "" src/ct.c proof/ct_wipe_stub.c -DCH_ROLE_SERVER
 launch fast full srv_auth_mldsa 385 "" src/ct.c proof/ct_wipe_stub.c -DCH_ROLE_SERVER -DCH_SIGN_MLDSA
 # A TRUST=webpki client's own certificate, handshake_client_auth.c
 # (docs/decisions.md 257): the scheme for every offer and the
-# CertificateVerify in every room, with the signers stubbed as in
+# CertificateVerify in every buffer, with the signers stubbed as in
 # srv_auth (hca); the slot and sink rule over two unconstrained slots of
 # up to 255 certificates (hca_chain); and the Certificate message's head,
 # then any entry's prefix once a head is written (hca_head). The global
@@ -2730,7 +2730,7 @@ launch fast full hca_chain_ecdsa 521 "" src/ct.c proof/ct_wipe_stub.c -DCH_TRANS
 # ML-DSA-87 slot alone, with the signer and the signed content stubbed
 # (hca_mldsa), and the slot and sink rule (hca_chain_mldsa). The global
 # unwind covers a chain of 255 certificates. hca_mldsa links its own
-# contract of ct_wipe, since the loop over a refused room of up to 4,635
+# contract of ct_wipe, since the loop over a refused buffer of up to 4,635
 # bytes did not fit 12 GB. Measured on x86-64 Linux with the pinned CBMC
 # and kissat on 2026-12-06, one at a time: hca_mldsa 542 properties, 7 s,
 # 0.35 GB; hca_chain_mldsa 543, 8 s, 0.37 GB.
@@ -2992,7 +2992,7 @@ launch fast full srv_client_auth_device 34 "fill_nondet.0:385,pin_names.0:4,firs
 # defines, where the arm takes ML-DSA-87 beside the other two algorithms
 # (docs/decisions.md 297): a CA key of 2,592 bytes, mldsa87 first beside
 # pins, and a verifier that takes the signed content whole. fill_nondet
-# writes the leaf's 2,592-byte key room. Measured on 2026-12-07 through
+# writes the leaf's 2,592-byte key buffer. Measured on 2026-12-07 through
 # proof/prove-one.sh with PROVE_NO_CACHE=1, on an Apple M1 Pro (cbmc
 # 6.11.0, kissat 4.0.4): srv_client_auth_device 1336 properties, 6 s, 178
 # MB; srv_client_auth_device_host 1407 properties, 19 s, 3.4 GB, which
@@ -3044,7 +3044,7 @@ launch fast full srv_parser_ext_cnsa2_share 3 "fill_nondet.0:1580" src/buf.c src
 launch fast full srv_parser_ext_mlkem1024_share 3 "fill_nondet.0:1580" src/buf.c src/ct.c proof/ct_wipe_stub.c -DCH_ROLE_SERVER
 # The walk half, proof/srv_parser_walk_harness.c: srv_parser.c real with
 # srv_read_extension stubbed to its contract, over any message up to 64
-# bytes, which leaves room for five empty extensions after the head.
+# bytes, which leaves space for five empty extensions after the head.
 #
 # It had no launch line before docs/decisions.md 59, and the cause was the
 # SHA-256 contract stub in harness.h, not the walk. That stub havocs a
@@ -3490,7 +3490,7 @@ launch slow full tcp_read_joined 2 "fill_held.1:9,any_session.0:5" -DCH_TRANSPOR
 launch fast full tcp_seal 2 "fill_nondet.0:73,seal_records.0:4,seal_records.1:4,is_error_alert.0:27" -DCH_TRANSPORT_TCP_NONBLOCKING src/tcp_seal.c
 launch fast full tcp_seal_suite 2 "fill_nondet.0:73,seal_records.0:4,seal_records.1:4,is_error_alert.0:27" -DCH_TRANSPORT_TCP_NONBLOCKING -DCH_SUITE_AES_GCM src/tcp_seal.c
 launch fast full tcp_seal_rest 2 "fill_nondet.0:73,seal_records.0:4,seal_records.1:4,is_error_alert.0:27" -DCH_TRANSPORT_TCP_NONBLOCKING src/tcp_seal.c
-# tcp_seal_room and tcp_seal_room_suite prove ch_seal_room's answer
+# tcp_seal_len_max and tcp_seal_len_max_suite prove ch_seal_len_max's answer
 # (docs/decisions.md 253): the most plaintext whose records and the
 # KeyUpdate a seal of it writes first fit cap together, at any record limit
 # and a cap of 11 bits, and at most ch_writable_len's answer. The suite line
@@ -3499,11 +3499,11 @@ launch fast full tcp_seal_rest 2 "fill_nondet.0:73,seal_records.0:4,seal_records
 # call holds no loop; the unwind bounds are tcp_seal_harness.c's. Measured
 # on 2026-12-02 in an amd64 Linux container of 4 cores, three formulas at
 # once, cbmc 6.11.0 with --sat-solver cadical, where kissat was not to be
-# had: tcp_seal_room 456 properties in 99 s, tcp_seal_room_suite 486 in
-# 137 s. Under the built-in solver tcp_seal_room took 450 s alone, and
+# had: tcp_seal_len_max 456 properties in 99 s, tcp_seal_len_max_suite 486 in
+# 137 s. Under the built-in solver tcp_seal_len_max took 450 s alone, and
 # 211 s without the check against ch_writable_len, its costliest division.
-launch fast full tcp_seal_room 2 "fill_nondet.0:73,seal_records.0:4,seal_records.1:4,is_error_alert.0:27" -DCH_TRANSPORT_TCP_NONBLOCKING src/tcp_seal.c
-launch fast full tcp_seal_room_suite 2 "fill_nondet.0:73,seal_records.0:4,seal_records.1:4,is_error_alert.0:27" -DCH_TRANSPORT_TCP_NONBLOCKING -DCH_SUITE_AES_GCM src/tcp_seal.c
+launch fast full tcp_seal_len_max 2 "fill_nondet.0:73,seal_records.0:4,seal_records.1:4,is_error_alert.0:27" -DCH_TRANSPORT_TCP_NONBLOCKING src/tcp_seal.c
+launch fast full tcp_seal_len_max_suite 2 "fill_nondet.0:73,seal_records.0:4,seal_records.1:4,is_error_alert.0:27" -DCH_TRANSPORT_TCP_NONBLOCKING -DCH_SUITE_AES_GCM src/tcp_seal.c
 # hspost_seal_key_update's body (handshake_post.c), the KeyUpdate that
 # ch_seal_in_place writes into side, with rec_seal and rec_dir_update
 # contract stubs. The rec_seal stub writes any length when it refuses, as
@@ -4206,7 +4206,7 @@ launch fast full dnssec_hash 6 "fill_nondet.0:217,all_zero.0:217,ct_wipe.0:217" 
 launch fast full jws 10 "fill_nondet.0:268" -DCH_CPU_RUNTIME -DCH_JWS -DCH_TRUST_WEBPKI src/jws.c src/buf.c src/base64_codec.c src/base64.c src/ct.c proof/ct_wipe_stub.c
 # base64_codec.c, base64url's encoder and decoder, at 0 to 7 bytes and 0
 # to 10 characters: each is the other's inverse there, accepted text is
-# canonical, and the encoder's test of the room is jws.h's compare at
+# canonical, and the encoder's test of the buffer is jws.h's compare at
 # every length. Measured in the same container: 389 properties, 10 s,
 # 0.13 GB. With the decoder's test of the last group's spare bits
 # removed, or its wipe after a refusal, one property fails. With
@@ -4263,7 +4263,7 @@ launch fast full x509_end_point 12 "fill_nondet.0:65,main.0:65,main.1:65" -DCH_C
 # differential.
 launch fast full x509_fields 12 "fill_nondet.0:81,ct_memeq.0:81,oid_minimal.0:17" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields.c src/x509_fields_calls.c src/x509_der.c src/buf.c src/ct.c proof/x509_fields_content_stub.c
 # ch_x509_integer_read, the seventh call of x509_fields.c, over any content
-# of up to 24 bytes and any room for it: its memory accesses, its three
+# of up to 24 bytes and any buffer for it: its memory accesses, its three
 # results, that a refusal writes nothing, and, for content of up to 8
 # bytes, that the sign and the absolute value are those of the two's
 # complement value in one 64-bit word. Measured with the stub as
@@ -4423,7 +4423,7 @@ launch fast full xchacha20 33 "ct_wipe.0:65" -DCH_CPU_RUNTIME -DCH_XCHACHA20 -DC
 launch fast full p256_key_pem 131 "ct_wipe.0:242" -DCH_CPU_RUNTIME -DCH_CERTIFICATE_REQUEST -DCH_TRUST_WEBPKI src/base64.c src/buf.c src/ct.c proof/ct_wipe_stub.c
 # certificate_request.c over stubs of the key pair, the signer, SHA-256 and
 # the writer (docs/decisions.md 363): the rule for names against a second
-# statement of it, each refusal, and the room of any names. Measured the
+# statement of it, each refusal, and the buffer of any names. Measured the
 # same way: 724 properties, 25 s.
 launch fast full certificate_request 7 "fill_nondet.0:114,ct_wipe.0:33,main.1:33,p256_sign_hedged_cpu.0:33,ct_memeq.0:33" -DCH_CPU_RUNTIME -DCH_CERTIFICATE_REQUEST -DCH_TRUST_WEBPKI src/webpki_name.c src/ct.c proof/ct_wipe_stub.c
 # certificate_sign.c over stubs of its two readers, the dates, the key pair,

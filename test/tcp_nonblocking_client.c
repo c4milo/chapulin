@@ -8,7 +8,7 @@
 // session the blocking one does, over the same wire.
 //
 // The loop below is what a caller with an event loop writes, minus the
-// event loop: collect what chapulin owes, send it, read what arrives,
+// event loop: collect what chapulin has to send, send it, read what arrives,
 // feed it back, and stop when the state says connected. Nothing in it
 // blocks inside chapulin. Once connected, the program keeps the bytes it
 // reads in in_buf, and ch_read_in_place opens each record there. It
@@ -92,7 +92,7 @@ static int from_hex(const char *hex, uint8_t *out, size_t cap, size_t *len) {
 }
 
 // Sends everything chapulin has staged. It returns 0 once ch_tcp_out
-// answers that nothing is owed, and 1 when it answers anything else, which
+// answers that nothing is pending, and 1 when it answers anything else, which
 // after a failure comes right after the alert record has gone out.
 static int send_staged(ch_tcp_priv *r, int fd) {
     uint8_t out_buf[4096];
@@ -189,12 +189,12 @@ static int read_reply(ch_tcp_priv *r, int fd, size_t have) {
 }
 
 // Where the program writes its line, at REC_HDR, and the call seals it
-// into records: room for the longest line at the least record_size_limit
+// into records: space for the longest line at the least record_size_limit
 // a peer may set, 64 bytes (RFC 8449 §4), which takes nine records.
 static uint8_t out_buf[1024];
 
 // Seals the n bytes of line where they lie in out_buf and sends the
-// records, a KeyUpdate the session owes first. Returns 0, or 1 when the
+// records, a KeyUpdate the session has to send first. Returns 0, or 1 when the
 // records do not fit out_buf, the seal fails or the socket refuses them.
 static int write_line(ch_tcp_priv *r, int fd, const char *line, size_t n) {
     ch_tls *t = ch_tcp_tls(tcp_public(r));

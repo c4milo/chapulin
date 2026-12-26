@@ -65,7 +65,7 @@
 
 // Chooses how this handshake authenticates the server: with a ticket the
 // client offered, or else with the certificate identity sel->sigalg
-// names. srv_select calls it once no retry is owed, and
+// names. srv_select calls it once no retry is pending, and
 // srv_check_retry_hello calls it for the second hello, whose binders
 // cover the HelloRetryRequest.
 //

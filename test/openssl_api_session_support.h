@@ -24,7 +24,7 @@
 // The most sessions the callback below keeps.
 #define KEPT_SESSIONS_MAX 8
 
-// What the new-session callback heard: how many calls, from which side,
+// What the new-session callback received: how many calls, from which side,
 // the sessions it kept, and whether it keeps the next one.
 static struct {
     int calls;
@@ -35,25 +35,25 @@ static struct {
     SSL_SESSION *last;
     SSL_SESSION *kept[KEPT_SESSIONS_MAX];
     int kept_count;
-} session_heard;
+} session_log;
 
-static int hear_session(SSL *ssl, SSL_SESSION *session) {
-    session_heard.calls++;
-    session_heard.server_calls += ssl == session_heard.server;
-    session_heard.last_ssl = ssl;
-    session_heard.last = session;
-    if (!session_heard.keep || session_heard.kept_count == KEPT_SESSIONS_MAX) {
+static int log_session(SSL *ssl, SSL_SESSION *session) {
+    session_log.calls++;
+    session_log.server_calls += ssl == session_log.server;
+    session_log.last_ssl = ssl;
+    session_log.last = session;
+    if (!session_log.keep || session_log.kept_count == KEPT_SESSIONS_MAX) {
         return 0;
     }
-    session_heard.kept[session_heard.kept_count++] = session;
+    session_log.kept[session_log.kept_count++] = session;
     return 1;
 }
 
 static void forget_sessions(void) {
-    for (int i = 0; i < session_heard.kept_count; i++) {
-        SSL_SESSION_free(session_heard.kept[i]);
+    for (int i = 0; i < session_log.kept_count; i++) {
+        SSL_SESSION_free(session_log.kept[i]);
     }
-    memset(&session_heard, 0, sizeof session_heard);
+    memset(&session_log, 0, sizeof session_log);
 }
 
 // The server context of every pair here, since a ticket resumes on a
@@ -81,9 +81,9 @@ static void close_pair(test_pair *pair) {
 // connects it.
 static void start_session_pair(test_pair *pair) {
     session_contexts(pair, SSL_SESS_CACHE_CLIENT);
-    SSL_CTX_sess_set_new_cb(pair->client_ctx, hear_session);
+    SSL_CTX_sess_set_new_cb(pair->client_ctx, log_session);
     join_pair(pair, 0);
-    session_heard.server = pair->server;
+    session_log.server = pair->server;
     connect_pair(pair);
 }
 

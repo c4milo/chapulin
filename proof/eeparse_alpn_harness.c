@@ -35,7 +35,7 @@
 int main(void) {
     // The extension_data of one ALPN extension. 40 bytes holds the
     // longest body the arm can accept — 2 list-length bytes, 1 name
-    // length byte and a name of CH_ALPN_NAME_MAX — with room for the
+    // length byte and a name of CH_ALPN_NAME_MAX — with space for the
     // trailing bytes it must refuse.
     uint8_t body[40];
     fill_nondet(body, sizeof body);

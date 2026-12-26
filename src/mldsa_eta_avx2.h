@@ -5,7 +5,7 @@
 // mldsa_vector.c alone includes this file, in an x86-64 host object, after the pragma that turns
 // AVX2 on, so every function here carries the target attribute.
 //
-// The array is mldsa_sign_pack.c's padded form (mldsa_vector.h): MLD_VECTOR_ETA_ROOM 16-bit
+// The array is mldsa_sign_pack.c's padded form (mldsa_vector.h): MLD_VECTOR_ETA_CAP 16-bit
 // entries, of which the first MLD_VECTOR_ETA_HALVES come from the half-bytes of the stream and
 // the rest are 0. An entry holds the code of a kept half-byte in bits 0 to 2 and its move from
 // bit 3 up. Each pass writes the entry mldsa_sign_pack.c's pass writes at each position, so
@@ -108,7 +108,7 @@ static inline __m256i eta_choose_narrow_lanes(__m256i here, __m256i above, __m25
 // loop. The highest read is position MLD_VECTOR_ETA_SPAN - 16 + 16 + 15, the last of the
 // array. Positions MLD_VECTOR_ETA_HALVES and up hold 0, and a pass writes 0
 // there, so a read from them gives the 0 that the C's second loop uses.
-_Static_assert(MLD_VECTOR_ETA_SPAN % 16 == 0 && MLD_VECTOR_ETA_SPAN + 16 <= MLD_VECTOR_ETA_ROOM,
+_Static_assert(MLD_VECTOR_ETA_SPAN % 16 == 0 && MLD_VECTOR_ETA_SPAN + 16 <= MLD_VECTOR_ETA_CAP,
                "every read of a pass on 16-bit entries stays in the array");
 static inline void eta_pass_wide_lanes(uint16_t *entries, unsigned bit) {
     const __m256i mask = _mm256_set1_epi16((short)(1U << (MLD_VECTOR_ETA_MOVE_AT + bit)));
@@ -147,9 +147,9 @@ static inline void eta_pass_narrow_lanes(uint8_t *narrow, unsigned bit, size_t f
 // ETA_NARROW_END - 32 + 128 + 31, and the passes for bits 8 and 9 read below it.
 #define ETA_NARROW_ZERO_END (ETA_NARROW_END + 128U)
 _Static_assert(ETA_NARROW_END % 32 == 0 && ETA_NARROW_END >= MLD_VECTOR_ETA_SPAN &&
-                   ETA_NARROW_END <= MLD_VECTOR_ETA_ROOM,
+                   ETA_NARROW_END <= MLD_VECTOR_ETA_CAP,
                "the conversion reads the 16-bit entries inside the array");
-_Static_assert(ETA_NARROW_ZERO_END <= 2 * MLD_VECTOR_ETA_ROOM,
+_Static_assert(ETA_NARROW_ZERO_END <= 2 * MLD_VECTOR_ETA_CAP,
                "the bytes past the span lie in the 16-bit entries");
 static inline uint8_t *eta_entries_narrow_lanes(uint16_t *entries) {
     uint8_t *narrow = (uint8_t *)entries;

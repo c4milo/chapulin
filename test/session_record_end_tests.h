@@ -51,7 +51,7 @@ static void check_refused(record_end_case *c, int rc) {
 // update_not_requested under the write key the session started with,
 // before the write's one data record under the next key.
 static void check_one_answer(record_end_case *c) {
-    CHECK(c->m.tx_len == 0 && c->t.key_update_owed == 1);
+    CHECK(c->m.tx_len == 0 && c->t.key_update_pending == 1);
     CHECK(ch_write(tls_public(&c->t), (const uint8_t *)"ok", 2) == CH_OK);
     uint8_t pt[16];
     size_t pt_len = 0;

@@ -248,6 +248,6 @@ int main(void) {
         return 1;
     }
     (void)printf("pem_files_mldsa_test: OpenSSL's both and seed forms expand to one key, every "
-                 "refusal zeroes the rooms, the stack holds no seed: ok\n");
+                 "refusal zeroes the buffers, the stack holds no seed: ok\n");
     return 0;
 }

@@ -19,7 +19,7 @@
 #define SESSION_SERVER_RANDOM_DRAW 2
 #define SESSION_RANDOM_OFF 11
 
-// Everything the client owes, into out's client-to-server direction and
+// Everything the client has to send, into out's client-to-server direction and
 // then into the server.
 static int session_client_turn(ch_tcp_priv *client, ch_tcp_priv *server, crossed *out) {
     uint8_t wire[WIRE_MAX];

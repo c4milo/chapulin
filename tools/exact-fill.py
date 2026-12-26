@@ -90,13 +90,13 @@ ALLOWED = {
         "verifier accepted, and the verifier framed that list to its end "
         "first. The entries after the path stay unread on purpose, because "
         "the session verified none of them (peer_chain.h), and a framing "
-        "failure here returns CH_EPROTO with the room's count 0"
+        "failure here returns CH_EPROTO with the buffer's count 0"
     ),
     ("peer_chain.c", "peer_chain_certificate", "r"): (
-        "its reader runs over the caller's whole room, room_cap bytes, and "
+        "its reader runs over the caller's whole buffer, buffer_cap bytes, and "
         "not over what peer_chain_keep wrote there: it reads the count and "
         "the certificates up to the index, and the bytes after them are the "
-        "next certificates or unwritten room on purpose. The count bounds "
+        "next certificates or unwritten buffer on purpose. The count bounds "
         "the index, and a framing failure returns CH_EINVAL"
     ),
     ("webpki_crl.c", "webpki_crl_lists", "entry"): (

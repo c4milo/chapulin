@@ -301,7 +301,7 @@ static int print_issuer(ext_writer *w, ch_x509_range list, int *first) {
 }
 
 // The absolute value of an authorityCertSerialNumber, which OpenSSL
-// writes with no sign. The reader refuses a content longer than the room.
+// writes with no sign. The reader refuses a content longer than the buffer.
 static int put_serial(ext_writer *w, const ch_x509_range *content) {
     uint8_t abs[AKI_SERIAL_CONTENT_LEN_MAX];
     size_t len = 0;

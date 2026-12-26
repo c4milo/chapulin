@@ -89,7 +89,7 @@ static const parts_case parts_cases[] = {
 static const int parts_not_written = 0;
 
 static int object_has_arcs(const ASN1_OBJECT *object, const char *arcs) {
-    char text[OBJECT_TEXT_ROOM];
+    char text[OBJECT_TEXT_CAP];
     return object != NULL && OBJ_obj2txt(text, sizeof text, object, 1) == (int)strlen(arcs) &&
            strcmp(text, arcs) == 0;
 }
@@ -252,20 +252,20 @@ static void test_key_info_pointers(void) {
     X509_free(x);
 }
 
-// i2d_X509_PUBKEY gives the length for no room, writes to a room and
-// moves past the bytes, and allocates where the room is NULL.
+// i2d_X509_PUBKEY gives the length for no buffer, writes to a buffer and
+// moves past the bytes, and allocates where the buffer is NULL.
 static void test_key_info_bytes(void) {
     X509 *x = pem_fixture_certificate("chain.pem");
     const X509_PUBKEY *info = X509_get_X509_PUBKEY(x);
-    unsigned char room[PARTS_INFO_LEN_MAX + 1];
-    unsigned char *at = room;
+    unsigned char buffer[PARTS_INFO_LEN_MAX + 1];
+    unsigned char *at = buffer;
     unsigned char *copy = NULL;
     int len = i2d_X509_PUBKEY(info, NULL);
     REQUIRE(len == 91);
-    memset(room, 'x', sizeof room);
-    CHECK(i2d_X509_PUBKEY(info, &at) == len && at == room + len && room[len] == 'x');
+    memset(buffer, 'x', sizeof buffer);
+    CHECK(i2d_X509_PUBKEY(info, &at) == len && at == buffer + len && buffer[len] == 'x');
     CHECK(i2d_X509_PUBKEY(info, &copy) == len);
-    CHECK(copy != NULL && memcmp(copy, room, (size_t)len) == 0);
+    CHECK(copy != NULL && memcmp(copy, buffer, (size_t)len) == 0);
     OPENSSL_free(copy);
     copy = NULL;
     allocations_before_failure = 0;

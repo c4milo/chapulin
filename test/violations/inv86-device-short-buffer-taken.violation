@@ -6,6 +6,6 @@ reason: A server names a CA key beside a buffer that cannot hold the longest
   then fails the handshake on the buffer.
 
 --- old
-    return ca_key_len_ok(srv) && cfg->buf_len >= client_chain_room(srv->client_ca_algorithm);
+    return ca_key_len_ok(srv) && cfg->buf_len >= client_chain_len_max(srv->client_ca_algorithm);
 --- new
-    return ca_key_len_ok(srv) && cfg->buf_len + 1 >= client_chain_room(srv->client_ca_algorithm);
+    return ca_key_len_ok(srv) && cfg->buf_len + 1 >= client_chain_len_max(srv->client_ca_algorithm);

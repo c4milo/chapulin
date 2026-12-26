@@ -1,13 +1,13 @@
 // Proves: the calls of handshake_client_auth.c read and write only inside
 // their own buffers and commit no undefined behavior, over the
 // unconstrained identity slots the object holds, either value of the sink, every offer,
-// every transcript hash length a client derives, and every room for the
+// every transcript hash length a client derives, and every buffer for the
 // CertificateVerify. It also proves four facts:
 //   - hca_certificate_head answers 0 or 1, and a head it writes states a
 //     length that its 3-byte field holds;
 //   - hca_select names a scheme only when the request offered it and its
 //     slot is provisioned, and the ECDSA slot first;
-//   - a CertificateVerify that is written fits the room and states the
+//   - a CertificateVerify that is written fits the buffer and states the
 //     scheme and the length of the signature;
 //   - a refused CertificateVerify leaves *out_len 0 and internal_error.
 //
@@ -315,7 +315,7 @@ static void check_select(const ch_cfg *cfg) {
                      "hca_select names an offered, provisioned slot the object holds, ECDSA first");
 }
 
-// The CertificateVerify of the slot of sigalg, in any room.
+// The CertificateVerify of the slot of sigalg, in any buffer.
 static void check_verify(const ch_cfg *cfg, uint16_t sigalg) {
     uint8_t hash[HKDF_HASH_MAX];
     fill_nondet(hash, sizeof hash);

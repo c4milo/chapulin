@@ -5,7 +5,7 @@
 //
 // It also proves the writer's wipes: rand_draw writes zero to rnd before
 // it draws, the signer wipes rnd and then the content it signed, and a
-// refusal wipes the room, after them or alone when the room is short.
+// refusal wipes the buffer, after them or alone when the buffer is short.
 #define CH_PIN_MLDSA 1
 
 #include <stddef.h>
@@ -23,10 +23,10 @@ static void check_wipes(int rc, size_t cap);
 
 // ct_wipe's contract, in place of proof/ct_wipe_stub.c's loop: the bytes
 // are writable, and the call leaves them unknown. A refused
-// CertificateVerify wipes any room up to HCA_CERTIFICATE_VERIFY_MAX, 4,635
-// bytes, and the loop over a room of unknown length did not fit 12 GB.
+// CertificateVerify wipes any buffer up to HCA_CERTIFICATE_VERIFY_MAX, 4,635
+// bytes, and the loop over a buffer of unknown length did not fit 12 GB.
 // proof/ct_wipe_harness.c proves the loop's contract. What this gives up:
-// the zeros of a refused room, which bin/cnsa2_test_mldsa checks.
+// the zeros of a refused buffer, which bin/cnsa2_test_mldsa checks.
 void ct_wipe(void *p, size_t n) {
     __CPROVER_assert(n == 0 || __CPROVER_w_ok(p, n), "ct_wipe: the bytes are writable");
     if (hca_wipe_count < HCA_WIPES_MAX) {
@@ -40,19 +40,19 @@ void ct_wipe(void *p, size_t n) {
 
 // The wipes of one hca_write_certificate_verify call, the first wipes of
 // the run. When the signer ran: rnd's 32 bytes before the draw and after
-// the signature, then the content's room. When the call refused: the cap
-// bytes of the room.
+// the signature, then the content's buffer. When the call refused: the cap
+// bytes of the buffer.
 static void check_wipes(int rc, size_t cap) {
     size_t signer = rc == CH_ECAP ? 0 : 3;
     __CPROVER_assert(hca_wipe_count == signer + (rc != CH_OK),
-                     "the writer wipes rnd and the content, and a refused room");
+                     "the writer wipes rnd and the content, and a refused buffer");
     if (signer != 0) {
         __CPROVER_assert(hca_wipe_lens[0] == MLDSA87_RND_LEN &&
                              hca_wipe_lens[1] == MLDSA87_RND_LEN &&
                              hca_wipe_lens[2] == HSA_SIGNED_CONTENT_MAX,
-                         "the signer's wipes cover rnd and the content's room");
+                         "the signer's wipes cover rnd and the content's buffer");
     }
     if (rc != CH_OK) {
-        __CPROVER_assert(hca_wipe_lens[signer] == cap, "a refusal wipes the whole room");
+        __CPROVER_assert(hca_wipe_lens[signer] == cap, "a refusal wipes the whole buffer");
     }
 }

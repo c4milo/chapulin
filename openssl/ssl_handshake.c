@@ -22,9 +22,9 @@ static size_t collect_staged(SSL *s) {
         return 0;
     }
     for (;;) {
-        size_t room = s->output_cap - s->output_len;
+        size_t space = s->output_cap - s->output_len;
         size_t n = 0;
-        if (room == 0 || ch_tcp_out(&s->session, s->output + s->output_len, room, &n) != CH_OK ||
+        if (space == 0 || ch_tcp_out(&s->session, s->output + s->output_len, space, &n) != CH_OK ||
             n == 0) {
             return moved;
         }
@@ -55,24 +55,24 @@ static int feed(SSL *s) {
 // client's did, in every handshake. A server's did where it asked and
 // its client presented one: chapulin then reports the client
 // (session_report.h, ch_client_auth). A server that asked for none has
-// no room, and a client that presented none leaves the room unread.
+// no buffer, and a client that presented none leaves the buffer unread.
 static int peer_was_verified(SSL *s) {
     ch_client_auth_info client;
     if (s->role == SSL_ROLE_CLIENT) {
         return 1;
     }
-    if (s->peer_room != NULL && ch_client_auth(s->report, &client) == CH_OK) {
+    if (s->peer_buffer != NULL && ch_client_auth(s->report, &client) == CH_OK) {
         return 1;
     }
-    OPENSSL_free(s->peer_room);
-    s->peer_room = NULL;
+    OPENSSL_free(s->peer_buffer);
+    s->peer_buffer = NULL;
     return 0;
 }
 
 // The handshake is complete: chapulin gave the handshake buffer back
 // wiped. A client's session verified the server's chain and name, and a
 // server's that asked verified the chain its client presented. The
-// verify callback hears that verdict here, and may refuse the peer.
+// verify callback gets that verdict here, and may refuse the peer.
 // Returns 1, or -1 after such a refusal.
 static int complete(SSL *s) {
     OPENSSL_free(s->handshake);

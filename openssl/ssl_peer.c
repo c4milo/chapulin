@@ -2,9 +2,9 @@
 // SSL_get1_peer_certificate. Contracts in openssl/ssl.h and ssl_calls.h.
 //
 // chapulin's session verified the certificates and copied them to the
-// room the layer gave it (webpki_cfg.h, peer_chain): a server's for a
+// buffer the layer gave it (webpki_cfg.h, peer_chain): a server's for a
 // client, and a client's for a server that asked for them. The layer
-// copies them once, when the handshake is complete, and reads the room
+// copies them once, when the handshake is complete, and reads the buffer
 // no more.
 #include "ssl_calls.h"
 
@@ -29,10 +29,10 @@ static int failure_alert_of(const SSL *s) {
 int peer_take(SSL *s) {
     int failed = 0;
     peer_chain *chain = peer_chain_read(s->report, &failed);
-    // No call reads the room after this one: the session's copy of the
+    // No call reads the buffer after this one: the session's copy of the
     // pointer stays, and ch_peer_certificate is called nowhere else.
-    OPENSSL_free(s->peer_room);
-    s->peer_room = NULL;
+    OPENSSL_free(s->peer_buffer);
+    s->peer_buffer = NULL;
     if (failed) {
         // chapulin's walk takes a few certificates that OpenSSL's decoder
         // refuses (x509_from_der), and the connection ends where

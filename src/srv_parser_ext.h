@@ -31,7 +31,7 @@ typedef struct {
     sha256 frozen;
 } hello_parse;
 
-// Writes the description a refusal owes and returns the refusal, so
+// Writes the description a refusal requires and returns the refusal, so
 // every refusal in either file is one line that names its alert.
 static inline int srv_refuse(uint8_t *alert, uint8_t description) {
     *alert = description;

@@ -328,7 +328,7 @@ static void level_ready(void *io, uint8_t level, uint8_t direction) {
     __CPROVER_assert(direction == CH_KEY_READ || direction == CH_KEY_WRITE,
                      "ready: one direction per call");
     __CPROVER_assert((q.levels_ready & CH_QUIC_LEVEL_BIT(level, direction)) != 0,
-                     "ready: the bit is set before the caller hears about it");
+                     "ready: the bit is set before the caller learns about it");
     ready_calls++;
 }
 

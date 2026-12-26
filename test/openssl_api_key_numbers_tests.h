@@ -21,7 +21,7 @@
 #include "openssl_api_text_tests.h"
 
 // The longest modulus a test writes, in bits and in the bytes of its
-// INTEGER, and the room of a certificate that holds it.
+// INTEGER, and the buffer of a certificate that holds it.
 #define RSA_CASE_BITS_MAX 32768
 #define RSA_CASE_MODULUS_MAX (RSA_CASE_BITS_MAX / 8 + 1)
 #define RSA_CASE_DER_MAX (RSA_CASE_MODULUS_MAX + 512)

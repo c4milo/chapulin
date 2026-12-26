@@ -97,7 +97,7 @@ _Static_assert(CH_TX_PT >= 512 && CH_TX_PT <= 16384, "CH_TX_PT runs from 512 to 
 // Smallest receive buffer ch_connect accepts. The profile's control flights fit in 512
 // bytes. A raw-pin server's Certificate message has no fixed size, so raw-pin deployments
 // size the buffer for their server's chain (the e2e suite uses 2048). A build that needs
-// more room raises the floor, so a too-small buffer fails at setup with CH_EINVAL, not
+// more space raises the floor, so a too-small buffer fails at setup with CH_EINVAL, not
 // mid-handshake with CH_ECAP. See docs/decisions.md 23. The per-algorithm defaults, named
 // so the mirrors derive from one definition: the differential driver and the mutation kit
 // size their material from these, and spec/lean/Spec/X509.lean pins the same two numbers as the

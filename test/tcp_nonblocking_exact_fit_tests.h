@@ -141,22 +141,22 @@ static void fit_read_failure(ch_tcp_priv *client, ch_tcp_priv *server) {
 
 // One write of n bytes into heap of the exact length of its records, with
 // a side of one KeyUpdate record. The server reads the records where the
-// seal left them, so the last one ends the heap. owed is whether the
-// client owes a KeyUpdate, which then goes into side and to the server
+// seal left them, so the last one ends the heap. pending is whether the
+// client has to send a KeyUpdate, which then goes into side and to the server
 // first.
-static void fit_seal(ch_tcp_priv *client, ch_tcp_priv *server, size_t n, int owed) {
+static void fit_seal(ch_tcp_priv *client, ch_tcp_priv *server, size_t n, int pending) {
     size_t cap = n + seal_records_for(client, n) * REC_OVERHEAD;
     uint8_t *buf = fit_copy(NULL, cap);
     uint8_t *side = fit_copy(NULL, CH_KEY_UPDATE_RECORD_LEN);
     memcpy(buf + REC_HDR, fit_plain, n);
-    client->t.key_update_owed = (uint8_t)owed;
+    client->t.key_update_pending = (uint8_t)pending;
     CHECK(ch_writable_len(tls_public(&client->t), cap) == n);
     ch_seal_result result;
     int rc = ch_seal_in_place(tls_public(&client->t), buf, cap, n, side, CH_KEY_UPDATE_RECORD_LEN,
                               &result);
     CHECK(rc == CH_OK && result.records_len == cap);
-    CHECK(result.side_len == (owed ? CH_KEY_UPDATE_RECORD_LEN : 0));
-    if (rc == CH_OK && owed) {
+    CHECK(result.side_len == (pending ? CH_KEY_UPDATE_RECORD_LEN : 0));
+    if (rc == CH_OK && pending) {
         ch_read_result read;
         CHECK(fit_read(server, side, CH_KEY_UPDATE_RECORD_LEN, &read) == CH_OK);
         CHECK(read.consumed == CH_KEY_UPDATE_RECORD_LEN && read.pt_len == 0);

@@ -183,7 +183,7 @@ static int step_certificate_verify(ch_tcp_priv *r) {
     return CH_OK;
 }
 
-// The server Finished, then everything the handshake owes after it: the
+// The server Finished, then everything the handshake has to send after it: the
 // client Finished sealed under the handshake write key, both directions
 // switched to the application keys, and r->hs wiped. The wipe is INV-17's
 // rule that handshake secrets die at CONNECTED. It clears hs.t with the

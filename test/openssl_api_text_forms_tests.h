@@ -29,8 +29,8 @@
 #define FORM_SEP_MULTILINE (4UL << 16)
 #define FORM_FN_LN (1UL << 21)
 #define FORM_FN_ALIGN (1UL << 25)
-// The room for a wanted text behind two spaces.
-#define FORM_TEXT_ROOM 512
+// The buffer for a wanted text behind two spaces.
+#define FORM_TEXT_CAP 512
 
 // The subject of text_chain.pem on one line, and as curl prints it.
 #define FORM_SUBJECT                                                                               \
@@ -56,7 +56,7 @@ static void check_subject_form(const char *chain, const char *key, unsigned long
     SSL *ssl = text_server(chain, key, &ctx);
     const X509_NAME *subject = X509_get_subject_name(SSL_get_certificate(ssl));
     BIO *bio = BIO_new(BIO_s_mem());
-    char indented[FORM_TEXT_ROOM];
+    char indented[FORM_TEXT_CAP];
     int len = (int)strlen(wanted);
     REQUIRE(subject != NULL && bio != NULL && (size_t)len + 3 <= sizeof indented);
     (void)snprintf(indented, sizeof indented, "  %s", wanted);
@@ -244,14 +244,14 @@ static void test_utf8_refusals(void) {
 }
 
 #if CH_OPENSSL_API == 3
-// The room for a string that a test writes.
-#define UTF8_BYTES_ROOM 16
+// The buffer for a string that a test writes.
+#define UTF8_BYTES_CAP 16
 
 // Whether a string of type over the len bytes at bytes converts to the
 // wanted_len bytes at wanted, or is refused where wanted is NULL.
 // OpenSSL 3 shows the struct, so a program can write a string.
 static int utf8_of(int type, const char *bytes, int len, const char *wanted, int wanted_len) {
-    unsigned char held[UTF8_BYTES_ROOM] = {0};
+    unsigned char held[UTF8_BYTES_CAP] = {0};
     unsigned char kept = 0;
     unsigned char *text = &kept;
     REQUIRE(len <= (int)sizeof held);

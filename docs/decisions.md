@@ -267,7 +267,7 @@ does nothing more.
     and where the record then outgrows the hello, the record wins.
 23. **The receive-buffer floor is a build constant.** `ch_connect`
     checks `buf_len` against `CH_MIN_RXBUF` before anything is sent.
-    A feature that needs more room raises the constant, so a
+    A feature that needs more space raises the constant, so a
     too-small buffer fails at setup with `CH_EINVAL`, not
     mid-handshake with `CH_ECAP`, where it would read like an attack.
     The floor covers only what the build can know: a raw-pin server's
@@ -540,7 +540,7 @@ does nothing more.
     them. docs/quic.md states the interface, the suspendable driver
     step by step with the state each step leaves behind, the measured
     reuse per build, the bounds that still need measuring, and the
-    verification owed.
+    verification pending.
 
 39. **A `TRUST=webpki` caller offers both key exchange groups and the
     server picks one.** This is the mode's third exception to the rule
@@ -1788,7 +1788,7 @@ does nothing more.
     one's own (rfc9846.txt:3857-3864). Until this entry `ch_read` kept
     the TLS 1.2 rule: on the peer's close_notify it called `ch_close`,
     which sent this side's close_notify and wiped both directions. The
-    caller could not send what it still owed, because `ch_write` refused
+    caller could not send what it still had to send, because `ch_write` refused
     the closed session. Under `TRANSPORT=tcp-nonblocking` the reply went through
     `cfg.send` from inside `ch_read`, which colibri's adapter does not
     expect, so the alert was lost, and the caller's own `ch_close` sent
@@ -4018,7 +4018,7 @@ does nothing more.
       block) * r^2, two steps of Horner's rule over every other block, as
       five sums of 32x32->64 products, and carry the sums back into words.
       The last group multiplies lane 1 by r^3 and r instead, the powers
-      its blocks are owed, and the two lanes' sums add up to the
+      its blocks need, and the two lanes' sums add up to the
       accumulator. Each call computes r^2, r^3 and r^4 from `p->r` with
       three scalar multiplies, so the `poly1305` context gains no field.
     - **`poly1305.c` stays the reference and chooses in one place.**
@@ -4173,7 +4173,7 @@ does nothing more.
       refusal.
     - **`CH_ECAP` from the two non-blocking entries.** A non-blocking
       call that returns `CH_ECAP` leaves its session live (INV-13), and
-      a peer that has read no byte is owed no alert.
+      a peer that has read no byte gets no alert.
     - **Holding a longer identity.** A larger `ch_tls.tx` would carry
       more than `CH_TICKET_ID_MAX` bytes of identity, at an SRAM cost in
       every build, for an identity no ticket this tree takes can have.
@@ -9686,7 +9686,7 @@ does nothing more.
       conversions to and from words.
     - **28 bits, and 27 above RSA-3072.** A lane of the sum holds at most
       2n products of two digits and two carries below 2^(64 - D). At 28
-      bits RSA-3072's 110 digits leave room and RSA-4096's 147 would not,
+      bits RSA-3072's 110 digits leave space and RSA-4096's 147 would not,
       where its 152 digits of 27 bits do. 29-bit digits would need a pass
       of carries every few groups, which the ruling left out.
     - **The square.** Row r multiplies a's digits above its own by 2 a_r,
@@ -11697,11 +11697,11 @@ does nothing more.
     which the second review left open.
 
     - **The calls.** `ch_chain_from_pem` writes the certificates into a DER
-      room that the caller gives. It reads the outer fields of each one and
+      buffer that the caller gives. It reads the outer fields of each one and
       points a `ch_cert` array at them. `ch_p256_key_from_pem` writes the
       scalar and its point, and refuses a key whose point is not the point
       of the end-entity certificate. `ch_anchors_from_pem` writes the roots
-      into a DER room and points a `ch_trust_anchor` array at the subject
+      into a DER buffer and points a `ch_trust_anchor` array at the subject
       and the key of each root. Each call returns `CH_OK` or `CH_EINVAL`,
       does no I/O and keeps no pointer (`pem_files.h`).
     - **Which objects.** Camilo ruled that every object with a server role
@@ -11748,20 +11748,20 @@ does nothing more.
       output holds none of the trust fields that OpenSSL adds. A chain file
       and a key file stay as strict as `pem_decode_certificate`: CR and LF
       alone outside the blocks.
-    - **The rooms are the caller's.** Camilo ruled that the caller gives
-      each room and its size. The size of a DER room is its length in
+    - **The buffers are the caller's.** Camilo ruled that the caller gives
+      each buffer and its size. The size of a DER buffer is its length in
       bytes. The size of an array is its number of `ch_cert` or
-      `ch_trust_anchor` entries. A call fills the rooms to their sizes and
+      `ch_trust_anchor` entries. A call fills the buffers to their sizes and
       refuses a file that does not fit. It does not cut the file short. The
-      blocks of a file share its DER room, so one certificate may fill it.
+      blocks of a file share its DER buffer, so one certificate may fill it.
       No compile-time cap remains. `CH_PEM_CHAIN_MAX`,
       `CH_PEM_CHAIN_DER_MAX`, `CH_PEM_BUNDLE_DER_MAX`, the text caps of a
       chain and a bundle, and the cap of one block, `CH_PEM_CERT_MAX`, are
-      gone. The text caps came from the fixed rooms. Now the rooms bound
+      gone. The text caps came from the fixed buffers. Now the buffers bound
       each write, and `rbuf` bounds each read. A text cap from the caller's
       sizes would be a computation that can overflow. It would refuse no
-      file that the rooms take. A file's DER is at most three quarters of
-      its text. So a room of `pem_len / 4 * 3` bytes holds the DER of any
+      file that the buffers take. A file's DER is at most three quarters of
+      its text. So a buffer of `pem_len / 4 * 3` bytes holds the DER of any
       file, as `pem_files.h` says. The QUIC Interop Runner's
       `amplificationlimit` test gives a server a chain of nine
       certificates, 9,661 bytes. Its leaf of 5,515 bytes carries 24 names.
@@ -11787,7 +11787,7 @@ does nothing more.
       sizes. `bin/diff_webpki_chain` adds a row of 40 anchors, in which the
       anchor that verifies sits past index 12. colibri sizes its array of
       anchors by `CH_WEBPKI_ANCHOR_MAX` (`src/tls/config.zig`), so its
-      build fails against this tree. Its configuration must take a room
+      build fails against this tree. Its configuration must take a buffer
       that its caller sizes. For example, it can point `ch_cfg.anchors`
       at the entries that `chapulin.Anchors` filled.
     - **What the chain walk costs.** At each step the walk compares each
@@ -11937,14 +11937,14 @@ does nothing more.
       modules are `Spec/PemBlocks.lean` and `Spec/PemFiles.lean`.
       `decode?_eq_decodeOne?` carries `Spec.Pem`'s theorems to the
       certificate label. `readCertificates?_bounds` holds a run's count and
-      room. `chainFromPem?_bounds`, `anchorsFromPem?_bounds` and
+      buffer. `chainFromPem?_bounds`, `anchorsFromPem?_bounds` and
       `keyFromPem?_sound` hold the calls. `readCertificates?_begins` and
       `anchorsFromPem?_begins` hold the bundle's BEGIN lines over a whole
       bundle. In a bundle that the model accepts, `-----BEGIN ` starts
       only at the start of a line, and CERTIFICATE's BEGIN line starts
       there. `skipText_ended_clear`, `skipText_block_clear` and
       `readBlock?_begins` hold the steps. `bin/diff_pem_files` holds the C
-      to them, under random rooms and at each limit and one past it.
+      to them, under random buffers and at each limit and one past it.
       `bin/pem_files_test` decodes real files and checks each limit at its
       boundary. The files are the r2 chain, its key as three openssl
       commands wrote it, and a fresh key from `openssl ecparam -genkey`.
@@ -11958,7 +11958,7 @@ does nothing more.
       file that holds a key holds nothing else.
     - **A search of the certificate for the expected key's bytes.** It
       reads no grammar, and the same bytes in an extension would match.
-    - **Fixed rooms.** The first form gave each call arrays sized by
+    - **Fixed buffers.** The first form gave each call arrays sized by
       compile-time caps. A chain took twelve certificates in 12,288 bytes,
       and a bundle took twelve roots of 3,072 bytes each. A system bundle
       of 150 roots or more did not fit. The cap of 12 on
@@ -12290,7 +12290,7 @@ does nothing more.
 
     - **The type.** `ticket.h` declares `ch_saved_ticket`: the `ch_ticket`
       on_ticket received, with its identity pointer NULL, and the identity
-      bytes, `CH_TICKET_ID_MAX` of room. `ch_ticket_save` writes one. It is
+      bytes, `CH_TICKET_ID_MAX` of buffer. `ch_ticket_save` writes one. It is
       static inline, so no object exports it, and it copies byte by byte,
       so the header needs no `<string.h>`. The Zig API's `Ticket` was this
       shape already. It is now an extern struct with the C type's layout,
@@ -12541,7 +12541,7 @@ does nothing more.
 
     Rejected:
 
-    - **Refuse a header with the wrong bit.** The caller still owes the
+    - **Refuse a header with the wrong bit.** The caller still has to set the
       bit, and the only gain is a CH_EINVAL in place of a lost packet.
     - **A copy of the header in `quic.c`.** It needs a cap on the header
       length, a new refusal and 25 more bytes of stack.
@@ -12559,36 +12559,36 @@ does nothing more.
     build, and a result code that names the limit.
 
     - **One answer.** A KeyUpdate with request_update 1 sets
-      `ch_tls.key_update_owed`. The next `ch_write` of a byte or more
+      `ch_tls.key_update_pending`. The next `ch_write` of a byte or more
       sends one KeyUpdate, request_update 0, before its first data
-      record, and seals the data under the next key. RFC 9846 §4.7.3 owes
+      record, and seals the data under the next key. RFC 9846 §4.7.3 requires
       the answer before the next record of application data, and it
       describes one answer for the requests that arrive while the
       receiver is silent (`rfc9846.txt:3367-3373`). So a run of requests
       costs one rekey of the write side. At this side's epoch cap a
-      request owes nothing, because §4.7.3 has the receiver ignore it
+      request gets no answer, because §4.7.3 has the receiver ignore it
       there (`rfc9846.txt:3405-3408`).
     - **Where the answer leaves.** `ch_write` is now the one caller of
       `hspost_send_key_update`. Before each data record,
-      `key_update_before_record` sends a KeyUpdate when an answer is owed
+      `key_update_before_record` sends a KeyUpdate when an answer is pending
       or when an AES-GCM write key has no data record left (entry 78). One
       KeyUpdate serves both, because any KeyUpdate this side sends answers
       the requests read before it, and `hspost_send_key_update` clears
-      `key_update_owed`. `ch_writable_len` reads the same
+      `key_update_pending`. `ch_writable_len` reads the same
       `records_before_key_update`, which returns 0 while an answer is
-      owed, so it counts the KeyUpdate record (INV-38).
+      pending, so it counts the KeyUpdate record (INV-38).
     - **Where the answer does not leave.** `ch_close` sends its
-      close_notify and no KeyUpdate: §4.7.3 owes the answer before
+      close_notify and no KeyUpdate: §4.7.3 requires the answer before
       application data, and no data follows a close. The answer there
       would cost a rekey and a record for a peer that reads only the
       close. The alert of a failure follows the same rule. Under
       `TRANSPORT=tcp-nonblocking`, `ch_read` now calls `cfg.send` for the
       alert of a failure alone (INV-28). colibri's adapter holds only
       input during `ch_read`, so it sees no KeyUpdate there, and its
-      bound on the answers one read may owe has nothing left to count.
+      bound on the answers one read may require has nothing left to count.
     - **A peer that waits.** A peer may ask for a KeyUpdate and send
       nothing more until the answer arrives. If this side then waits to
-      read, both sides wait. §4.7.3 allows that state: it owes the answer
+      read, both sides wait. §4.7.3 allows that state: it requires the answer
       before this side's next data record and at no other time, and its
       note says a requester may receive any number of messages before the
       answer (`rfc9846.txt:3377-3384`). The answer leaves with this
@@ -12639,7 +12639,7 @@ does nothing more.
       that cap before the 33rd KeyUpdate. A `TRANSPORT=tcp-blocking`
       `ch_read` returns only data, a close or an error, so a run never
       spans two of its calls, and that build could never return
-      `CH_KEY_UPDATE_LIMIT`. At 16, one call has room for a full run, the
+      `CH_KEY_UPDATE_LIMIT`. At 16, one call has space for a full run, the
       KeyUpdate after it and 15 other records that give no data, and
       `tls.c` asserts that the run limit stays below `CH_QUIET_CAP`. A run
       that carries 16 or more such records in one call still fails with
@@ -12663,7 +12663,7 @@ does nothing more.
       wrapper to `Status::key_update_limit`. The session is dead after
       it, so INV-13's list of results that are not errors stays as it
       was.
-    - **A second division.** While an answer is owed, `ch_writable_len`
+    - **A second division.** While an answer is pending, `ch_writable_len`
       counts the KeyUpdate record first, through `fill_across_key_update`,
       which every build now compiles. That function divides what `cap`
       holds after the KeyUpdate record by the length of a record, the
@@ -12672,7 +12672,7 @@ does nothing more.
       `tls_write.c` at 2, and at 3 under the mips gcc at `-O2`, which
       copies the first division into the two arms of
       `record_plaintext_max`.
-    - **The fields and the stack.** `key_update_owed` and
+    - **The fields and the stack.** `key_update_pending` and
       `key_update_run` are one byte each. They sit in the padding before
       `epoch_seen`, so `sizeof(ch_tls)` did not change in any build that
       `bench/sram.sh` measures. `ch_write` now rekeys in every build, so
@@ -12684,17 +12684,17 @@ does nothing more.
     ends a run, and an empty record, a user_canceled alert and a ticket
     do not. After a full run, a body of two bytes, a request_update of 2
     and a byte after the KeyUpdate each get their own refusal first. The
-    file also holds the quiet cap's room of 15 records, one answer for a
+    file also holds the quiet cap's space of 15 records, one answer for a
     run and none at a close. `test/tcp_nonblocking_record_end_tests.h`
     runs the limit on a server that reads one record a call, with the
     server's own answer inside a run. `test/key_limit_cases.h` sends an
-    answer owed at an AES-GCM ceiling as the one KeyUpdate there.
+    answer pending at an AES-GCM ceiling as the one KeyUpdate there.
     `test/zig-consumer/loop_key_update_run.zig` has the Zig API's `read`
     return `error.KeyUpdateLimit`. INV-55 names its fourteen mutants:
     `bin/unit` catches thirteen, and `bin/tcp_nonblocking_loop_test`
     catches the one that a tcp-blocking read cannot meet.
     `inv28-read-answers-key-update`,
-    `inv38-writable-len-skips-owed-answer` and
+    `inv38-writable-len-skips-pending-answer` and
     `inv36-zig-api-read-drops-key-update-limit` hold INV-28, INV-38 and
     the Zig API's error set.
 
@@ -12717,12 +12717,12 @@ does nothing more.
       client reads none.
     - **A `ch_cfg` field.** It gives one session a limit another session
       does not have, and the build record could not hold it.
-    - **Refuse a second request while an answer is owed.** §4.7.3 forbids
+    - **Refuse a second request while an answer is pending.** §4.7.3 forbids
       the requester a second request until it reads a KeyUpdate. But a
       KeyUpdate this side sends at an AES-GCM ceiling can cross the first
       request, and then a second request is legal. The limit bounds such
       a run anyway.
-    - **Send the owed answer from `ch_close`.** It costs a rekey and a
+    - **Send the pending answer from `ch_close`.** It costs a rekey and a
       record that no data record follows.
 
 139. **A server refuses a key of all zero bytes, and a ticket key with
@@ -14288,7 +14288,7 @@ does nothing more.
       under Apple clang 21 and 5,184 under gcc 13.3, over a server
       build's 4 kB budget. The next
       commit, which compiles it into an object, takes a ceiling for it
-      or moves the room. The call takes `cpu` and refuses what
+      or moves the buffer. The call takes `cpu` and refuses what
       `ch_p256_key_from_pem` refuses, so its signature does not change
       when the native copy comes.
     - **Not yet packaged.** `CH_SIGN_MLDSA` declares and defines the key
@@ -14802,9 +14802,9 @@ does nothing more.
       has no free byte there and grows by 8 bytes, which
       `bench/sram.sh` measured and docs/performance.md records.
     - **A message in part.** In the handshake, and in a message split
-      across records after it, the room behind the bytes already held
+      across records after it, the buffer behind the bytes already held
       can be smaller than the limit. A record that fits `cfg.buf` but
-      not that room is legal, and the message is too long for this
+      not that buffer is legal, and the message is too long for this
       side. It keeps its caller's alert: decode_error in the handshake
       and unexpected_message after it.
     - **The plaintext limit.** RFC 9846 §5.4 caps TLSInnerPlaintext at
@@ -14860,7 +14860,7 @@ does nothing more.
       `write_parts`, over a pointer and a count or over an array.
     - **What holds it.** `bin/unit` sends six splits of one message
       and requires the wire bytes of `ch_write` over the whole message,
-      with and without an owed KeyUpdate. The CBMC `write_parts`
+      with and without a pending KeyUpdate. The CBMC `write_parts`
       harness proves, at its bound, that the records hold the parts
       joined and that every record but the last is full.
       `test/zig-consumer/loop_record.zig` runs `writeParts`,
@@ -14916,7 +14916,7 @@ does nothing more.
       `inv36-zig-api-ticket-dropped-without-tickets` moved to
       `chapulin_cfg.zig` with the code they edit.
     - **Entry 324 amends this entry.** `Anchors` holds the C entries in a
-      room that the program owns, sessions borrow it, and `anchors_max` is
+      buffer that the program owns, sessions borrow it, and `anchors_max` is
       gone.
     - **Rejected:**
       - **Zig types in the PEM calls alone.** colibri's conversion
@@ -14924,7 +14924,7 @@ does nothing more.
         have held two shapes for one list.
       - **One fixed cap.** Every session would pay for the largest
         case: 255 chain entries are about 4 KiB per identity.
-      - **A room from the caller at init.** Its element type is a C
+      - **A buffer from the caller at init.** Its element type is a C
         struct, which this decision removes from the API.
 
 169. **DNSSEC=on checks DNSSEC signatures of algorithms 8, 10 and 13.**
@@ -15010,7 +15010,7 @@ does nothing more.
     - **No text cap.** `CH_PEM_KEY_TEXT_MAX` and
       `CH_PEM_MLDSA_KEY_TEXT_MAX` counted the blocks alone, so they
       would refuse a file with text. They are gone, as the chain's and
-      the bundle's caps went in decision 131: the DER rooms bound each
+      the bundle's caps went in decision 131: the DER buffers bound each
       write and `rbuf` bounds each read.
     - **What holds it.** `bin/pem_files_test` and
       `bin/pem_files_mldsa_test` read text before, between and after the
@@ -15629,7 +15629,7 @@ does nothing more.
       Key generation runs `mlds_matrix_row` too, so it takes the same
       path.
     - **The stack.** Four entries are 4 KB. The verifier's row holds
-      them in the room of the one entry it held before, so its frame
+      them in the buffer of the one entry it held before, so its frame
       grows by three entries. `challenge` grew from 10,768 bytes to
       13,856 under gcc 13.3 for x86-64, and the signer's
       `mlds_matrix_row_avx2` holds 4,224. Camilo ruled on 2026-11-02 to
@@ -15960,7 +15960,7 @@ does nothing more.
       many leading zero octets the value has. The file shows those
       lengths to anyone who holds it, and the call runs once, while the
       program provisions.
-    - **The room.** `CH_PEM_RSA_KEY_DER_MAX` is 73 + 9M/2 bytes for a
+    - **The buffer.** `CH_PEM_RSA_KEY_DER_MAX` is 73 + 9M/2 bytes for a
       modulus bound of M bytes: 2,377 at 512. OpenSSL's RSA-4096 key is
       2,373 bytes.
     - **Stack.** `bench/sram.sh` on the M1 Pro: 20,304 bytes in the host
@@ -16370,7 +16370,7 @@ does nothing more.
       no M1 row was timed.
     - **Rejected:**
       - **A in storage the caller owns.** No storage of the caller is
-        free during the CertificateVerify, and a new room in `ch_cfg`
+        free during the CertificateVerify, and a new buffer in `ch_cfg`
         would serve one signature at a time across every session.
       - **The key's NTTs alone, with A sampled in each round.** A's
         sampling is most of a round's Keccak, so it is most of the gain.
@@ -16879,7 +16879,7 @@ does nothing more.
       passes in place of six, but a row would need the next row's
       entries, as entry 107 found for four states. ML-KEM's matrix keeps
       its rows. Decision 354 takes ML-DSA-87's A in groups of three across
-      the rows, since its callers already hold A whole or a room of three
+      the rows, since its callers already hold A whole or a buffer of three
       entries.
 
 199. **An x86-64 host object seals and opens a ChaCha20-Poly1305 message
@@ -17001,7 +17001,7 @@ does nothing more.
       device form it never runs. `bin/mldsa_signer_test_ct_widemul` now
       compiles the padded form, so with `bin/mldsa_signer_test` it holds
       the masked loop to the branching one in both forms.
-      `inv62-mldsa-eta-pass-reads-past-room` runs the first loop over all
+      `inv62-mldsa-eta-pass-reads-past-buffer` runs the first loop over all
       976 positions, and the padded harness catches it. A mutant that
       drops the zeros was not caught: the read of an uninitialized entry
       is undefined, and clang read it as 0.
@@ -18734,7 +18734,7 @@ does nothing more.
       the loops, which branch on lengths, and once on whether the
       decoder refused the text. The encoder divides by 3 nowhere: a
       compiler writes that division as a widening multiply, which the
-      lint counts. So it tests its room by `3 * text_cap >= 4 * in_len`,
+      lint counts. So it tests its buffer by `3 * text_cap >= 4 * in_len`,
       and takes at most `CH_BASE64URL_IN_LEN_MAX` bytes.
     - **No JSON.** The calls read no JSON and no claim. The caller
       splits the token, reads the header and checks `exp`, `aud` and
@@ -18771,7 +18771,7 @@ does nothing more.
       carry an RS256 signature under a JWK registered for PS512. The
       call sees a key's bytes and no JWK, so each verifies. `jws.h` now
       states the three checks of the JWK and the header that the caller
-      owes (RFC 7517 sections 4.2 to 4.4), and
+      needs (RFC 7517 sections 4.2 to 4.4), and
       `test/gen_wycheproof_jws.py` makes them, as a caller does.
     - **Not built.** A signer: the owner ruled one `ch_jws_sign` for the
       three algorithms, for tests and tools, and it takes an entry of
@@ -19172,7 +19172,7 @@ does nothing more.
       `chacha20_avx512.c`'s `pass_with_rows` does, and a longer rest takes
       a last pass of sixteen blocks that absorbs the pass before it. The
       last pass and the rest are absorbed whole, the last group under the
-      multipliers it is owed, and the open then decrypts them on
+      multipliers it needs, and the open then decrypts them on
       `chacha20_avx512_xor`. `aead.c`'s `one_pass_of` picks the AVX-512 one
       pass, the AVX2 one pass of decision 199, or the two passes, which
       stay the reference and run every shorter message.
@@ -19328,7 +19328,7 @@ does nothing more.
     - **The lab runs.** On this tree the binary passed under gcc 15 and clang 23 on runners with
       an EPYC 9V74, an EPYC 9V45 and a Xeon 8573C, and so did the five mutants' checks. Main's
       tree failed on each runner under each compiler.
-    - **What is still owed.** Under gcc 13 one runner of two found the key once more, at the same
+    - **What is still pending.** Under gcc 13 one runner of two found the key once more, at the same
       byte below a seal and below an open. Both entries follow `chacha20_block`, which keys
       Poly1305 for `aead.c` in every build, and decision 229 wipes the stack below it.
     - **Under clang.** CI built the residue tests with gcc alone, and a Zig project runs clang's
@@ -20079,7 +20079,7 @@ does nothing more.
       SHAKE context costs one more store, of `wipes_below`: ML-KEM-768's key generation rose by
       6 instructions, and an ML-DSA-87 signature by 134.
     - **The branches.** `lint-wide-multiply` read the new branches before their ceilings rose.
-      `shake_absorb` tests `wipes_below` after its test of the bytes against the room in the
+      `shake_absorb` tests `wipes_below` after its test of the bytes against the buffer in the
       block, and on the Cortex-M3 `shake_squeeze` does too. `shake128_init_public` holds the
       loop over the lanes it zeroes, as the other inits do. Each reads a length, the position,
       the flag or the lane counter. The pinned clang's entries rose by 2 or 3 on the 32-bit
@@ -20642,9 +20642,9 @@ does nothing more.
       forward by i × `REC_OVERHEAD` bytes, and seals each record where it then lies. `buf`'s
       first n + ceil(n / limit) × `REC_OVERHEAD` bytes become the records, and
       `ch_seal_result.records_len` counts them. The question offered three layouts, and Camilo
-      took the one run. Rejected: a caller that leaves the room between the records itself,
+      took the one run. Rejected: a caller that leaves the buffer between the records itself,
       which moves no byte but makes every caller cut records at a limit the peer sets; and
-      parts with room around each, which keeps `ch_write_parts`'s cursor. A write of one record
+      parts with space around each, which keeps `ch_write_parts`'s cursor. A write of one record
       moves no byte. A write of more moves every record but the first once.
     - **Each record sealed right after its move.** The call moves and seals from the last
       record to the first, and gives record i the sequence number first + i, the number it
@@ -20797,7 +20797,7 @@ does nothing more.
       one record is read where it lies, and has no such bound.
     - **A ticket the session cannot hold.** A client reads past a NewSessionTicket in parts
       whose header names more than `CH_HELD_MAX` bytes. `skip_left` counts the bytes it still
-      owes, and `cfg.on_ticket` gets no ticket for it. A ticket is an optimization, and
+      has to send, and `cfg.on_ticket` gets no ticket for it. A ticket is an optimization, and
       `handle_ticket` already drops each ticket this client cannot present. Any other message in
       parts of that length fails the session, with the answer `hspost_handle` gives the whole
       message: decode_error for a KeyUpdate, whose body is one byte, and unexpected_message for
@@ -20926,7 +20926,7 @@ does nothing more.
       when a read completes empty, and that call answers `CH_TCP_AGAIN` today.
     - **The rule alone.** Each wrapper stated it in its own words, and no check held a wrapper
       that left it out.
-253. **`ch_seal_room` answers the room of one seal and its KeyUpdate together.** colibri asked
+253. **`ch_seal_len_max` answers the length of one seal and its KeyUpdate together.** colibri asked
     for a call that says whether the next `ch_seal_in_place` writes a KeyUpdate into `side`
     ([issue 236](https://github.com/c4milo/chapulin/issues/236)). colibri sends `side`'s
     record in front of the sealed records, from one output, so it keeps
@@ -20934,39 +20934,39 @@ does nothing more.
     outside the session: after a record that carried no data, and once half of an AES-GCM
     key's records went out. The guess kept 27 bytes after each NewSessionTicket, and it
     repeated a rule the session already holds. The issue offered two forms. Camilo chose a
-    third on 2026-12-02: a call that answers the room.
+    third on 2026-12-02: a call that answers the buffer.
 
-    - **The call.** `ch_seal_room(t, cap)`, which `tcp_nonblocking.h` declares, answers the
+    - **The call.** `ch_seal_len_max(t, cap)`, which `tcp_nonblocking.h` declares, answers the
       most plaintext one `ch_seal_in_place` seals when its records and the KeyUpdate record it
       writes into `side` take at most `cap` bytes together. Every n from 1 to the answer passes
       `ch_writable_len`'s check. When no KeyUpdate is due for that write, the answer is
       `ch_writable_len(t, cap)`. The call reads the session and changes nothing.
-    - **One rule, read by both calls.** `seal_room_in_place` in `tls_write_rules.h` computes
+    - **One rule, read by both calls.** `seal_len_max_in_place` in `tls_write_rules.h` computes
       the answer from four numbers: `cap`, the record limit, the data records one key seals,
       and `records_before_key_update`. `key_for_write` compares the last of these with a
       write's record count to choose the KeyUpdate. A write of at most that many records
       writes none, so its records take up to `cap`. A longer one writes one first, so its
       records take up to `cap - CH_KEY_UPDATE_RECORD_LEN`. The answer is the larger of the
-      two. The room the call keeps and the KeyUpdate the seal writes read one value.
+      two. The buffer the call keeps and the KeyUpdate the seal writes read one value.
     - **What stays the caller's.** The answer is for the session as it stands. A record that
-      `ch_read_in_place` opens after the call can owe an answer to the peer's KeyUpdate. So a
+      `ch_read_in_place` opens after the call can require an answer to the peer's KeyUpdate. So a
       caller asks after its reads and right before the seal. A seal of an n the answer allowed
       still passes `ch_writable_len`'s check after such a read, but its KeyUpdate record can
       take more than `cap`.
-    - **The Zig API and the C++ wrapper.** `seal_room(cap)` on `tcp.Client` and `tcp.Server`,
+    - **The Zig API and the C++ wrapper.** `seal_len_max(cap)` on `tcp.Client` and `tcp.Server`,
       and on `Session` in a tcp-nonblocking build, forwards to the call.
     - **What it costs.** No call that reads or seals changes. The call divides at most twice,
       as two `ch_writable_len` calls do. Counted under callgrind as `insn-gate-host` counts
       them, with gcc 13 on x86-64: each of the 64 rows of primitives and handshakes and each of
       the 179 record rows runs the same number of instructions as before this entry.
-    - **The checks.** `Spec.TlsWrite.sealRoomInPlace_spec` proves, for every `cap`, limit and
+    - **The checks.** `Spec.TlsWrite.sealLenMaxInPlace_spec` proves, for every `cap`, limit and
       count of records, that n and its KeyUpdate fit `cap` exactly when n is at most the
-      answer. `sealRoomInPlace_le_writableLenInPlace` proves that the answer never passes
-      `ch_writable_len`'s, and `sealRoomInPlace_eq_writableLenInPlace` that the two are equal
-      when that write needs no KeyUpdate. `bin/diff` compares `seal_room_in_place` with
-      `sealRoomInPlace` at each boundary. `proof/tcp_seal_room_harness.c` and its suite twin
-      prove `tls_seal_room` over any session. `test/tcp_nonblocking_seal_room_tests.h` seals
-      the answer for each `cap` with an answer owed. `test/key_limit_seal_room_cases.h` does
+      answer. `sealLenMaxInPlace_le_writableLenInPlace` proves that the answer never passes
+      `ch_writable_len`'s, and `sealLenMaxInPlace_eq_writableLenInPlace` that the two are equal
+      when that write needs no KeyUpdate. `bin/diff` compares `seal_len_max_in_place` with
+      `sealLenMaxInPlace` at each boundary. `proof/tcp_seal_len_max_harness.c` and its suite twin
+      prove `tls_seal_len_max` over any session. `test/tcp_nonblocking_seal_len_max_tests.h` seals
+      the answer for each `cap` with an answer pending. `test/key_limit_seal_len_max_cases.h` does
       the same at an AES-GCM key's ceiling under both suites. INV-80 names the mutants.
 
     Rejected:
@@ -21189,7 +21189,7 @@ does nothing more.
       `SSL_get_verify_result` itself, and libpq sets a callback that returns its input. So
       two of the programs below could never connect. The layer now takes both, and neither
       lets a connection check less. chapulin verifies the chain and the name under every
-      mode. A client's callback hears chapulin's one verdict in one call: it can refuse a
+      mode. A client's callback gets chapulin's one verdict in one call: it can refuse a
       server that chapulin verified, and it cannot accept one that chapulin refused. It gets
       no certificate, and the layer declares no call that reads one, so a callback that
       judges a certificate fails to compile. A program that sets `SSL_VERIFY_NONE` to reach
@@ -21260,7 +21260,7 @@ does nothing more.
       - *A server with no root* fails `SSL_accept`. OpenSSL asks and fails each certificate.
       - *The list of CA names.* `SSL_CTX_set_client_CA_list` keeps the list, and the request
         names no CA. The list is a hint to a client and no check, so the call is not refused.
-      - *The callback* hears one verdict in one call. It reads the client's certificate for
+      - *The callback* gets one verdict in one call. It reads the client's certificate for
         a client that chapulin verified, and none for one it refused.
 
       `SSL_VERIFY_POST_HANDSHAKE` is refused, because chapulin's server asks inside the
@@ -21311,7 +21311,7 @@ does nothing more.
         load, so the callback has no key to open.
       - *A key for one connection* is refused. libpq loads a client's key that way, and a
         client of the layer presents no certificate yet (entry 257).
-      - *The info callback* hears the start, the end and each alert. The core reports no
+      - *The info callback* gets the start, the end and each alert. The core reports no
         step of a handshake.
       - *One pointer of the program's*, at index 0. `SSL_get_ex_new_index` is not declared,
         so a program that reserves an index fails to compile.
@@ -21518,9 +21518,9 @@ does nothing more.
       - *The configuration.* `ch_srv_cfg.client_auth` is `CH_CLIENT_AUTH_NONE`,
         `CH_CLIENT_AUTH_OPTIONAL` or `CH_CLIENT_AUTH_REQUIRED`, and
         `client_anchors` names the anchors of the server's clients. `ch_cfg.peer_chain`
-        is the room for the client's path. Every init call refuses a server that asks
+        is the buffer for the client's path. Every init call refuses a server that asks
         with no anchor or with a clock that answers 0, and a server that asks for nothing
-        and sets an anchor or a room.
+        and sets an anchor or a buffer.
       - *The flight.* `srv_client_auth.c` holds three handlers. The request follows the
         EncryptedExtensions, with an empty context and `signature_algorithms` alone. The
         Certificate handler runs the walk above, and the CertificateVerify handler
@@ -21933,16 +21933,16 @@ does nothing more.
         certificate and verifies the client's CertificateVerify with `mldsa87_verify`. They hold
         the slot rule at each length's bound, a request that lists mldsa87 alone and after two
         other schemes, an empty Certificate for a request of other schemes and for an empty
-        slot, a secret key the signer refuses, the room of 4,635 bytes, one byte less, which the
+        slot, a secret key the signer refuses, the buffer of 4,635 bytes, one byte less, which the
         writer refuses with each byte zero, and the signed content. `test/e2e.sh` runs both
         clients with a key file of OpenSSL 3.6.5's: against this tree's server under a pin and
         under the CA key, against OpenSSL's `s_server -Verify`, and with a key file of another
         key. The hca_mldsa, hca_chain_mldsa and certrequest_mldsa harnesses prove the calls in a
         raw-mldsa client. hca_mldsa links a contract of `ct_wipe`, because the loop over a
-        refused room of unknown length did not fit 12 GB, and proves the wipes of rnd, of the
-        content and of a refused room. `test/zig-consumer/unit_mutual.zig` holds the Zig API's
+        refused buffer of unknown length did not fit 12 GB, and proves the wipes of rnd, of the
+        content and of a refused buffer. `test/zig-consumer/unit_mutual.zig` holds the Zig API's
         slot in both clients. Mutants: 15 of the C code fail the three binaries, 5 of the wipes
-        and the room fail hca_mldsa, and 2 of the Zig API fail its unit tests: all
+        and the buffer fail hca_mldsa, and 2 of the Zig API fail its unit tests: all
         CAUGHT. INV-89 holds 2 of them as violation builds.
       - *What it beat.* A key test at init, which costs each init call a signature on a
         device. HashML-DSA over the transcript's SHA-384, which is another scheme than the
@@ -22046,7 +22046,7 @@ does nothing more.
      (entry 256). Camilo ruled on 2026-12-01 that the core gives its caller the DER of the
      chain it verified, and readers of a certificate's fields. This entry holds both.
 
-    - **The room.** `ch_cfg.peer_chain` is `peer_chain_cap` bytes of the caller's, as
+    - **The buffer.** `ch_cfg.peer_chain` is `peer_chain_cap` bytes of the caller's, as
       `cfg.buf` is. A `TRUST=webpki` client copies the certificates there. NULL with a
       length of 0 copies nothing, and that session runs as it did before this entry.
     - **What the session copies.** The certificates of the path it verified, the leaf
@@ -22059,16 +22059,16 @@ does nothing more.
     - **When it reports.** `ch_peer_certificate` answers only for a connected session,
       so only after the server's CertificateVerify and Finished verified. It answers
       nothing for a session that a PSK authenticated or whose server sent a raw public
-      key. Such a session read no certificate. The room's bytes mean nothing to a caller
+      key. Such a session read no certificate. The buffer's bytes mean nothing to a caller
       that reads them without the call.
-    - **The room's size.** At least `cfg.buf_len` bytes, which every init call checks. A
+    - **The buffer's size.** At least `cfg.buf_len` bytes, which every init call checks. A
       Certificate message that the session takes fits `cfg.buf`, so its certificates fit
-      the room, and no handshake fails for the room's size.
-    - **The room's layout** is `peer_chain.h`'s own: a count, then each certificate
+      the buffer, and no handshake fails for the buffer's size.
+    - **The buffer's layout** is `peer_chain.h`'s own: a count, then each certificate
       behind a 3-byte length. The copy leaves out each entry's extensions vector.
     - **The file pair.** `peer_chain.[ch]` holds the copy, the reader and the call. It
       reads no DER and calls nothing of `webpki.c`, so a server holds it for a
-      client's chain too. A server that asks its client for a certificate takes a room
+      client's chain too. A server that asks its client for a certificate takes a buffer
       (entry 257), and any other server's configuration refuses one.
     - **The cost.** `ch_cfg` gains a pointer and a length under `TRUST=webpki`, so that
       mode's `ch_tls` gains both. `bench/sram.sh` has not measured it, for entry 258's
@@ -22077,11 +22077,11 @@ does nothing more.
     - **The checks.** `bin/webpki_chain_test` copies each accepted corpus path and reads
       it back. `bin/webpki_auth_test` and `bin/webpki_session_test` hold the refusals,
       and `bin/webpki_loop_tcp_nonblocking` reads the chain after whole handshakes. The
-      `peer_chain` harness proves the three calls over any list, room and session.
+      `peer_chain` harness proves the three calls over any list, buffer and session.
       INV-84 holds the rule, and its 13 mutants are each CAUGHT, one of them by the
       harness alone.
     - **The Zig API (2026-12-03).** `ClientOptions.peer_chain` and
-      `ServerOptions.peer_chain` give the room, and each session's `peer_certificate(index)`
+      `ServerOptions.peer_chain` give the buffer, and each session's `peer_certificate(index)`
       reads it (docs/zig.md).
     - **The readers.** `x509_fields.[ch]` holds eight calls. `ch_x509_fields_read` gives
       each field of a certificate as a range of the caller's bytes. `ch_x509_sequence_open`
@@ -22090,7 +22090,7 @@ does nothing more.
     - **An INTEGER as a sign and an absolute value (2026-12-02).**
       `ch_x509_integer_read` reads an INTEGER's content, such as the serial number, as
       OpenSSL holds one: 1 or 0 for the sign, and the bytes of the absolute value with
-      no leading byte of 0. It writes them to a room of the caller's, so it is the one
+      no leading byte of 0. It writes them to a buffer of the caller's, so it is the one
       reader that writes bytes. The content is two's complement, which is an encoding.
       The OpenSSL API parses no byte that a peer sent (entry 256), so the core reads it.
       The call takes content of 65,535 bytes at most, the longest the readers give.
@@ -22172,7 +22172,7 @@ does nothing more.
       the rules, which takes or refuses at random. INV-85 holds the rules, and its 76
       mutants are each CAUGHT.
     - **The readers' Zig API** is `chapulin.x509` (docs/zig.md).
-    - **The OpenSSL API** gives its room to each client, copies the certificates when the
+    - **The OpenSSL API** gives its buffer to each client, copies the certificates when the
       handshake completes, and hands a program the leaf: `SSL_get1_peer_certificate`,
       `i2d_X509` and `X509_digest` (docs/openssl.md, "The peer's certificate"). A
       connection that a ticket resumed reports the certificate of the handshake that gave
@@ -22206,12 +22206,12 @@ does nothing more.
     - **A pointer into `cfg.buf`.** The next handshake message overwrites it.
     - **The leaf alone.** A program reads the issuers as well: `SSL_get_peer_cert_chain`
       gives them.
-    - **A room of any size, with a failed handshake where the chain does not fit.** A
+    - **A buffer of any size, with a failed handshake where the chain does not fit.** A
       server's chain would then decide whether a connection opens, after the session
       verified it.
     - **The call defined in `session_report.c`.** Each call there reads one field, and
       that is why the file has no harness (entry 185). This call branches and reads the
-      room, so it sits in a file that a harness compiles.
+      buffer, so it sits in a file that a harness compiles.
 
 260. **A server's caller can name the groups the server may select.** chapulin's server
      holds four groups and selects among them in a fixed order: ML-KEM-1024, X25519MLKEM768,
@@ -22960,7 +22960,7 @@ does nothing more.
       names. A compiler also keeps SHA-256's working variables in slots of its own.
     - Wipe below each call of `compress`. A hash of 16 KiB would then pay 256 wipes, where an
       entry pays one.
-    - A length of 768 bytes. It leaves more room for a compiler that writes deeper, and it
+    - A length of 768 bytes. It leaves more space for a compiler that writes deeper, and it
       raises each stack peak that runs through SHA-256 by 256 bytes more. The test fails when a
       compiler writes past 512, and the length grows then.
     - Keep the exception in hash.h and scram.h. Then a later read of dead stack, such as a fault
@@ -23361,7 +23361,7 @@ does nothing more.
       level would come and go, and a failure could not be run again.
 
 273. **The OpenSSL API exports a client's session in a format of its own, and keeps OpenSSL's
-     rules for when a session resumes.** curl hears each ticket through
+     rules for when a session resumes.** curl gets each ticket through
      `SSL_CTX_sess_set_new_cb`, writes it with `i2d_SSL_SESSION`, and reads it back with
      `d2i_SSL_SESSION` for a later connection (https://github.com/c4milo/chapulin/issues/225).
      The layer of entry 256 kept the newest ticket in its `SSL` and gave it out through
@@ -23778,8 +23778,8 @@ does nothing more.
       first subidentifier is X * 40 + Y (§8.19.4): a value below 40 is under X 0, one below
       80 under X 1, and any other under X 2. The call compares with 40 and 80, and divides by
       nothing.
-    - **The room.** A content of n bytes holds n + 1 arcs at most, so the call requires an
-      `arc_max` of `oid->len + 1` or more, as `ch_x509_integer_read` requires a room of the
+    - **The buffer.** A content of n bytes holds n + 1 arcs at most, so the call requires an
+      `arc_max` of `oid->len + 1` or more, as `ch_x509_integer_read` requires a buffer of the
       content's length. A caller sizes the array from the content alone, and the call never
       writes past it.
     - **64 bits an arc.** X.690 bounds no subidentifier. The call checks each before it
@@ -23884,7 +23884,7 @@ does nothing more.
       OpenSSL converts.
     - **The checks.** `test/openssl_api_text_forms_tests.h` reads eight fixtures' subjects
       on one line, each change of the flags alone, the edges of a value, and a string of
-      each type in UTF-8. `test/openssl_api_object_text_tests.h` reads identifiers in rooms
+      each type in UTF-8. `test/openssl_api_object_text_tests.h` reads identifiers in buffers
       of each length that decides what is written, at 586 and 587 bytes, and at 2^64 - 1 and
       2^64. `test/openssl-api.sh` holds seven subjects to the `openssl` binary in RFC 2253's
       form and in both forms of one line. INV-82 holds the checks with 21 more mutants.
@@ -23922,7 +23922,7 @@ does nothing more.
       to compile, and one that calls `X509_ALGOR_get0` reads what OpenSSL gives.
     - **The stack of extensions is made with the certificate.** Several threads may hold one
       `X509`, so a stack made at the first call would need a lock. The read makes it in
-      two allocations, and in one more each time its room of 4 items doubles. A certificate
+      two allocations, and in one more each time its buffer of 4 items doubles. A certificate
       with no extension has no stack, as in OpenSSL.
     - **The PEM text is one write.** `pem_write_lines` encodes 48 bytes a line with the
       core's `ch_base64_encode`, so each line holds 64 characters. OpenSSL writes the text
@@ -23991,14 +23991,14 @@ does nothing more.
       `e`. OpenSSL also gives a curve's `p` and a point's `qx` and `qy`, which no program of
       the targets reads. curl asks a DSA and a DH key for `p`, `q`, `g` and `pub`, and
       chapulin's key check takes neither key.
-    - **A curve's name in a room.** `EVP_PKEY_get_group_name` writes the name and its
-      terminator, or nothing. OpenSSL writes the name with no terminator into a room of its
-      length, and reads a room of 0 as one of that length, and returns 0 for both.
+    - **A curve's name in a buffer.** `EVP_PKEY_get_group_name` writes the name and its
+      terminator, or nothing. OpenSSL writes the name with no terminator into a buffer of its
+      length, and reads a buffer of 0 as one of that length, and returns 0 for both.
     - **A BIGNUM's text.** `BN_print` writes upper-case hexadecimal from the first digit
       that is not 0, in one write. `ASN1_INTEGER_to_BN` gives 0 no sign, as OpenSSL's
       `BIGNUM` has none.
     - **The checks.** `test/openssl_api_key_info_tests.h` reads the names, the length and
-      the strength of eight certificates' keys, each name of each type, and each room.
+      the strength of eight certificates' keys, each name of each type, and each buffer.
       `test/openssl_api_key_numbers_tests.h` writes RSA certificates in memory, and reads
       the strength at each of the 34 lengths and at the length before it.
       `test/openssl-api.sh` holds three keys' length, curve, modulus and exponent to the
@@ -24730,7 +24730,7 @@ does nothing more.
     - **The layer.** `transport_fill` reads the rest of the header, asks the call, and then
       reads the rest of the record. So a record that the layer has not opened stays in the
       BIO. `SSL_new` takes the context's `read_ahead`, which no call read before. With it
-      set, the layer reads as far as its room, as before, and `SSL_has_pending` says what it
+      set, the layer reads as far as its buffer, as before, and `SSL_has_pending` says what it
       holds.
     - **The cost.** A record costs the layer a second `BIO_read`. `bench/openssl_api.c` ran
       over the layer before and after the change, in 12 turns of alternate order, on a
@@ -24749,7 +24749,7 @@ does nothing more.
         `ch_tcp_whole_len` follow the code, and each is still caught.
       - `test_one_record_at_a_time` in `test/openssl_api_connect_tests.h` failed on the old
         layer: the second record was no longer in the BIO. Four mutants of the layer's read
-        fail it: a read of the whole room, an `SSL_new` that takes no `read_ahead`, no read
+        fail it: a read of the whole buffer, an `SSL_new` that takes no `read_ahead`, no read
         of the header first, and a read of one byte past the record.
       - `test/openssl-api-postgres.sh` runs PostgreSQL's server, psql and SSL suite over the
         layer at both lines, and the nightly runs it.
@@ -24920,7 +24920,7 @@ does nothing more.
     - **The signature.** `srv_mldsa_verify_client` verifies the CertificateVerify content whole,
       with an empty context, over the transcript hash of the selected suite. No digest of the
       content precedes it, as in the profile's server.
-    - **The room (Camilo, 2026-12-07).** The key stays in `handshake_state.client_leaf`, and
+    - **The buffer (Camilo, 2026-12-07).** The key stays in `handshake_state.client_leaf`, and
       `X509_CLIENT_KEY_MAX` is 2,592 bytes in each host server. So the state grows by 2,208
       bytes, with client authentication or without it. Under Apple clang 21 on arm64, `ch_tcp`
       grows from 3,696 to 5,904 bytes and `ch_quic` from 3,992 to 6,200. A blocking handshake
@@ -24931,7 +24931,7 @@ does nothing more.
       SUITE=aesgcm` is the largest. There `srv_handshake` measured 4,400 and 4,336 bytes, and
       `ch_handshake` 4,144 and 4,208. So `STACK_BUDGET_HANDSHAKE_MLDSA` gives the two files
       4,608 bytes in a server object that signs ML-DSA-87.
-      Entry 324 moved the key to a room the caller gives and removed this ceiling.
+      Entry 324 moved the key to a buffer the caller gives and removed this ceiling.
     - **The costs.** `bench/sram.sh` measured them on arm64. `ch_srv_accept` peaks at 115,584
       bytes through the ML-DSA-87 signer, from 113,376. With both signers pruned, the verify of
       a client's ML-DSA-87 chain is the deepest chain, at 18,752 bytes. bench/notes-sram.md
@@ -24954,7 +24954,7 @@ does nothing more.
 
     Rejected:
 
-    - **A room that the caller gives (2026-12-07).** A `ch_srv_cfg` field of 2,592 bytes keeps
+    - **A buffer that the caller gives (2026-12-07).** A `ch_srv_cfg` field of 2,592 bytes keeps
       the 2,560-byte budget, and a server without the feature pays nothing. It adds API in C,
       Zig and C++, new rules for init, and a second form of the leaf type for the ML-DSA-87
       copy of `x509.c`.
@@ -25273,10 +25273,10 @@ does nothing more.
     - **255 bytes, OpenSSL's bound.** The OpenSSL API then matches OpenSSL to the byte. The
       server takes two lengths that no DNS name has, under a second constant beside the
       client's.
-    - **Refuse a name longer than `sni_cap`.** A device with a small room then refuses a
+    - **Refuse a name longer than `sni_cap`.** A device with a small buffer then refuses a
       client whose name is longer, where it serves that client now with no name.
     - **Refuse in the OpenSSL API alone.** The API sees the length of a name only when the
-      name fits its room. A room as long as a handshake record costs each server `SSL` about
+      name fits its buffer. A buffer as long as a handshake record costs each server `SSL` about
       16.6 KiB more.
     - **State the difference and change nothing.** A program that chooses its context by the
       name then serves a client whose name OpenSSL refuses as one that sent none.
@@ -25868,7 +25868,7 @@ does nothing more.
       first. clang 23 then wrote one coefficient register to the stack in the inverse
       transform, and the signer's coefficients are secret. Entry 174 relies on the property
       that no entry writes a vector register to its frame. Four registers of coefficients
-      leave room for the twiddle factors and the constants. Under the pinned clang 23 and
+      leave space for the twiddle factors and the constants. Under the pinned clang 23 and
       gcc 15 for x86-64 at `-O2`, no entry writes a coefficient to its frame. clang writes
       two twiddle factors, which are public.
     - **The clang hold.** Where clang 23 knows the value of bq, it changes the VPMULDQ of a
@@ -26332,7 +26332,7 @@ does nothing more.
       OpenSSL 4.1.1's took 155, 498 to 501 and 150. After the change, `keccak_f1600_deferred`
       took 55.4% of a key generation and 34.7% of a signature.
 
-324. **A server keeps its client's leaf in a room the caller gives, and Zig sessions share their
+324. **A server keeps its client's leaf in a buffer the caller gives, and Zig sessions share their
      anchors.** Each session held two things it might never use
      (https://github.com/c4milo/chapulin/issues/241). Every server's `handshake_state` held
      the 2,616-byte key of a client's leaf in a host object, and 408 bytes in a device object.
@@ -26340,27 +26340,27 @@ does nothing more.
      `ch_trust_anchor`. Camilo ruled on 2026-12-13: keep mTLS in every server object, and
      take no memory for it where the caller does not ask.
 
-    - **The room.** `ch_srv_cfg.client_leaf` points at a `ch_client_leaf`, which
+    - **The buffer.** `ch_srv_cfg.client_leaf` points at a `ch_client_leaf`, which
       `srv_cfg_types.h` declares, and `x509_client.h` names `x509_client_leaf_info`. The
       device arm writes the key there, from the client's Certificate to its CertificateVerify.
-      Each session takes a room of its own, which outlives the session. Every init call
-      returns `CH_EINVAL` for a CA key or pins beside no room, and for a room beside neither.
-      The host arm, which walks to anchors, writes no leaf and takes no room.
+      Each session takes a buffer of its own, which outlives the session. Every init call
+      returns `CH_EINVAL` for a CA key or pins beside no buffer, and for a buffer beside neither.
+      The host arm, which walks to anchors, writes no leaf and takes no buffer.
     - **No build value.** A build value would have taken the device arm out of an object.
       The caller decides per session instead, so one object serves sessions with and without
       client certificates.
     - **The Zig API.** `Limits.client_auth`, `false` by default, gives a server session type
-      the room. A session type without it answers `error.Invalid` at `init` for options that
+      the buffer. A session type without it answers `error.Invalid` at `init` for options that
       name `client_ca_key` or `client_pins`. `ServerOptions` is not generic over `Limits`, so
       this check runs at `init` and not at compile time.
-    - **Anchors.** `Anchors` keeps `ch_trust_anchor` entries in a room of `Anchors.Entry`
+    - **Anchors.** `Anchors` keeps `ch_trust_anchor` entries in a buffer of `Anchors.Entry`
       that the program owns. `Anchors.init` writes a `[]const TrustAnchor` into it, and
       `Anchors.from_pem` has the C call write into it directly. `Trust.web_pki.anchors` and
       `ServerOptions.client_anchors` take `*const Anchors`, and the session points
       `ch_cfg.anchors` at the entries. `Lists` holds no anchors, and `anchors_max` is gone.
     - **What holds it.** `srv_client_device_config_tests.h`, `srv_client_mldsa_test.c` and
       `srv_client_mldsa_host_test.c` test each refusal at its boundary. The device harnesses
-      prove the arm's rule with the room, and that the arm writes the room alone.
+      prove the arm's rule with the buffer, and that the arm writes the buffer alone.
       `unit_mutual.zig` and `loop_record_mutual.zig` test a session type with and without
       `Limits.client_auth`.
     - **The stack.** A blocking handshake held the state, and with it the leaf, on its frame.
@@ -26372,7 +26372,7 @@ does nothing more.
     - **Rejected:**
       - **A build value that takes client certificates out of an object.** A host serves
         sessions with and without them from one object.
-      - **The room on by default in Zig.** Each server session would pay 2,616 bytes that
+      - **The buffer on by default in Zig.** Each server session would pay 2,616 bytes that
         most never use.
       - **`Anchors` as Zig values that each session converts.** Each session then holds its
         own copy of the C list, which is what this entry removes.
@@ -27432,10 +27432,10 @@ does nothing more.
       three states too. A was one state at a time there. The secret streams of y, s1 and s2
       keep the pairs, on the SHA-3 form and under clang alone. Since 2026-12-20 the groups of
       three run in row order across the rows, 18 groups and 2 lone entries (decision 354).
-    - **A's frames.** Each room for A's entries holds three polynomials where it held two. On
+    - **A's frames.** Each buffer for A's entries holds three polynomials where it held two. On
       arm64 at -O2, `challenge` in `mldsa.c` holds 12,784 bytes under clang 23 and 12,832 under
       gcc 13.3, where it held 11,744 and 11,776. Under gcc, `mlds_matrix_row_wide` holds 3,200 and
-      `expand_row` 3,184, where gcc held no room before. `STACK_BUDGET_MLDSA_AVX2` and
+      `expand_row` 3,184, where gcc held no buffer before. `STACK_BUDGET_MLDSA_AVX2` and
       `STACK_BUDGET_MLDSA_ROW_AVX2` hold all of them.
     - **A's checks.** `bin/keccak_neon_equiv_test` holds each entry and result of
       `mld_sample_ntt_neon` to `mld_sample_ntt`'s for every row, first entry and count from 1 to
@@ -28084,8 +28084,8 @@ does nothing more.
       `Spec.MlDsaLanes.reduce_lane_eq` proves that the steps give `mld_row_reduce`'s value for
       every sum. `mldsa_row_avx512.h` runs the AVX2 steps on sixteen lanes. Each path writes the
       loops' sums and coefficients exactly.
-    - **Where each form runs.** A host object's verifier keeps a row's entries in a room. On
-      x86-64 the room holds seven, so a row is one call with both flags. On arm64 it holds
+    - **Where each form runs.** A host object's verifier keeps a row's entries in a buffer. On
+      x86-64 the buffer holds seven, so a row is one call with both flags. On arm64 it holds
       three, so a row is three calls, and an `mld_row_sums` keeps the sums between them. A host
       object's signer reads A from `mlds_expanded` (decision 191) and sums each row of w in one
       call. Its key generation takes the wide sampler's groups where that sampler runs, and one
@@ -28093,13 +28093,13 @@ does nothing more.
       a row is seven calls of one entry. A device object's verifier keeps
       `mld_poly_pointwise_acc`: each product on `mld_mul_bounded`, under q, and each sum in 32
       bits with no reduction, under 7q. Its `challenge` frame holds 10,752 bytes under
-      `STACK_BUDGET_MLDSA`, 11,264, so it has no room for an `mld_row_sums`.
+      `STACK_BUDGET_MLDSA`, 11,264, so it has no space for an `mld_row_sums`.
     - **NTT(y) in the place of y.** `mlds_commit` transforms y in place in `st->yz`, and then
       sums w row by row. `mlds_response` computes z = NTT^-1(NTT(c) o NTT(s1) + NTT(y)) on
       `mlds_mul_plus`. That call makes one Montgomery reduction of the product and the addend.
       The reduction's factor 2^-32 applies to both terms, and the inverse transform's 2^32
       cancels it. So the result is y + c·s1 mod± q, which is z, because |z| is under q/2. This
-      amends decision 313 (below). A device object's round state keeps a row's sums in the room
+      amends decision 313 (below). A device object's round state keeps a row's sums in the buffer
       of NTT(c) and of one polynomial of work. The commitment writes NTT(c) after its last row,
       so the two never hold values at once, and `sign_rounds` keeps its 19,136 bytes.
     - **Frames.** Each in bytes at -O2, from `-fstack-usage`. A host object's x86-64 and arm64
@@ -28222,9 +28222,9 @@ does nothing more.
         is under 2^53, below 2^31 * q, and a static assertion holds that. The signer's rows
         keep seven.
       - **The layout.** The pair goes ahead of the row's entries in the row's first call:
-        `minus_c_and_room[0]` holds -NTT(c), and `w_and_z[0]` takes NTT(t1[i] * 2^d), ahead of
+        `minus_c_and_entries[0]` holds -NTT(c), and `w_and_z[0]` takes NTT(t1[i] * 2^d), ahead of
         NTT(z). On x86-64 a row is one call of eight products, and on arm64 its first call
-        adds four. The last call writes w over `w_and_z[0]`. -NTT(c) takes NTT(c)'s room and w
+        adds four. The last call writes w over `w_and_z[0]`. -NTT(c) takes NTT(c)'s buffer and w
         the sum's, so the frames keep their size: `challenge` stays at 16,896 bytes in an
         x86-64 host object under gcc 13.3, and falls from 10,752 to 10,736 in a device object.
       - **A device object.** Its row adds the eight products in 32 bits on
@@ -28620,21 +28620,21 @@ does nothing more.
       `keccak_neon_permute_x3`. A count of one or two runs each entry on `mld_sample_ntt_cpu`.
     - **The callers.** The signer holds A whole (decision 191). `mlds_expanded.a_hat` is now
       one array of 56 entries in row order, and `expand_matrix` samples each group into its
-      place. Key generation and the verifier keep a room of three entries, as before.
-      `mlds_keygen_state.room` keeps the room between the calls of `mlds_matrix_row`, which
-      must come in row order. `mld_row_sum`'s room in `mldsa.c` keeps it between rows the same
+      place. Key generation and the verifier keep a buffer of three entries, as before.
+      `mlds_keygen_state.buffer` keeps the buffer between the calls of `mlds_matrix_row`, which
+      must come in row order. `mld_row_sum`'s buffer in `mldsa.c` keeps it between rows the same
       way. A row first sums the i * 7 mod 3 entries that the row before it sampled. In the
       verifier that sum copies -NTT(c) in front of them, since the row starts with the product
       of t1 (decision 349 as amended).
     - **Why decision 198's rejection does not hold here.** Decision 198 rejected pairs across
       rows for ML-KEM-768, because a row would need the next row's entries. The signer already
-      holds A whole, and the verifier and key generation already hold a room of three entries.
-      The room keeps the entries a group left for the next row, so no caller holds more of A.
+      holds A whole, and the verifier and key generation already hold a buffer of three entries.
+      The buffer keeps the entries a group left for the next row, so no caller holds more of A.
     - **x86-64.** A group of `MLD_WIDE_ENTRIES` there is seven entries, a whole row. So the
       groups never cross a row, and `mldsa_avx2.c` keeps its contract inside one row.
       `mldsa_neon.h` defines `MLD_WIDE_CROSSES_ROWS` and `mldsa_avx2.h` does not, each beside a
-      static assertion of MLD_L mod `MLD_WIDE_ENTRIES`. `MLDS_KEYGEN_ROOM` is 1 without it, as
-      `entry` was, and the room of a whole row stays in `mlds_matrix_row_wide`'s frame. Where
+      static assertion of MLD_L mod `MLD_WIDE_ENTRIES`. `MLDS_KEYGEN_CAP` is 1 without it, as
+      `entry` was, and the buffer of a whole row stays in `mlds_matrix_row_wide`'s frame. Where
       the width divides MLD_L, `mld_group_take` gives the group's count and `mld_group_place`
       does nothing, so a row's loop steps by a constant, as before. `expand_matrix` steps from
       one group to the next by the group's count, with one test for the end of a row. The first
@@ -28644,8 +28644,8 @@ does nothing more.
       gcc 13.3 under callgrind, key generation and verification now run the counts of commit
       a136ad7 under 0x1 and 0xf, and a signature 174 and 7,541 fewer.
     - **Frames.** At -O2 for arm64, `challenge` holds 14,816 bytes under clang 23, where it
-      held 14,832, and keeps 14,896 under gcc 13.3. `keygen` in `mldsa_signer.c` grows by the room of three entries: from
-      14,816 to 16,864 bytes under clang, and from 14,832 to 16,880 under gcc. The room leaves
+      held 14,832, and keeps 14,896 under gcc 13.3. `keygen` in `mldsa_signer.c` grows by the buffer of three entries: from
+      14,816 to 16,864 bytes under clang, and from 14,832 to 16,880 under gcc. The buffer leaves
       `mlds_matrix_row`, whose frame falls from 3,184 to 112 bytes under clang. Under gcc
       `mlds_matrix_row_wide`'s 3,200 bytes go. So key generation's deepest path falls by about
       1 KiB. `mlds_expand` falls from 3,184 to 96 bytes under clang, since a group goes straight
@@ -28680,7 +28680,7 @@ does nothing more.
       nothing. There a verification runs 400 more instructions, key generation 390 and a
       signature 276, under 0.03% each. The verifier copies -NTT(c), 1,024 bytes, in front of
       the held entries in five rows of eight. Key generation wipes its whole state, which now
-      holds the room of three entries, 2,048 bytes more. A signature verifies itself before it
+      holds the buffer of three entries, 2,048 bytes more. A signature verifies itself before it
       leaves. `bench/results-insn-host-x86_64.csv` and `bench/results-insn-host-arm64.csv` hold
       the new counts.
     - **Branches.** Under clang 23 for arm64, `mldsa_neon.c` holds 13 conditional branches where
@@ -28704,7 +28704,7 @@ does nothing more.
       `inv62-mldsa-next-entry-stays-in-row`, and `bin/mldsa_avx2_equiv_test` catches
       `inv62-mldsa-host-matrix-groups-misplaced`. The qemu lane's `mldsa-vector` part catches
       the other seven. They sample the held entries again, drop -NTT(c) from the verifier's held
-      sum, start that sum from the kept sum, and read the room from its start in key generation.
+      sum, start that sum from the kept sum, and read the buffer from its start in key generation.
       They also keep an entry of a group in its row past the row's last column, and give a row
       the whole of its last group. Five earlier violations are edited to the new text, each
       caught.
@@ -29405,7 +29405,7 @@ does nothing more.
       broken source.
     - **The file is OpenSSL's, byte for byte.** PKCS #8 with the public point, 241 bytes for every
       key. The body goes through `base64_char`, which indexes no table by a character (INV-16).
-      `base64_encode` is no part of the object without `SCRAM=on`, and its padding and its room check
+      `base64_encode` is no part of the object without `SCRAM=on`, and its padding and its buffer check
       serve no text here, so the file writes its groups of four characters itself.
       `ch_p256_key_from_pem` reads it, and in Zig `init_from_pem` now takes a `null` leaf for a
       key that has no certificate yet, as the C call does.
@@ -29416,12 +29416,12 @@ does nothing more.
       checks them. A name with other letters comes in its A-label form. IP addresses, which RFC
       8738 adds to ACME, have no form here.
     - **The signature's nonce is hedged**, as a session's is (decision 153). The writer writes the
-      signed part twice, at the start of the room for the signer and then behind the outer header,
+      signed part twice, at the start of the buffer for the signer and then behind the outer header,
       whose length depends on the signature's. So the call needs no second buffer.
     - **What holds it.** `bin/certificate_request_test` holds the file and the signed part to
       OpenSSL's bytes, verifies each signature, and runs each length of a name, the most names,
-      each room and each refusal. Two proofs, `p256_key_pem` and `certificate_request`, hold
-      memory safety, the refusals, the rule for names and the room. The taint lane marks the
+      each buffer and each refusal. Two proofs, `p256_key_pem` and `certificate_request`, hold
+      memory safety, the refusals, the rule for names and the buffer. The taint lane marks the
       random bytes, the key and the noise. `bin/residue_diff_host` finds no byte of the key in
       dead stack after the two key calls. The request's row waits on the signer's, for the reason
       `test/residue_exempt.txt` gives. INV-99 states the rule.
@@ -29503,3 +29503,18 @@ does nothing more.
       the names. It then links the layer's tests, a configure probe and a shared library with
       `zig cc`, and runs the tests. `inv36-zig-openssl-api-drops-source` and
       `inv36-zig-openssl-api-needs-libgcc` are its mutants.
+
+366. **A name uses the term that programmers know, and `make lint-standard-terms` refuses the words
+    that hid one.** "Room" stood for a buffer, for free space, for a capacity and for a length.
+    "Owed" stood for pending, and a callback "heard" what it was given. A reader had to work out
+    each one.
+
+    - **What a caller changes.** `ch_seal_room` is `ch_seal_len_max`, and
+      `CH_CERTIFICATE_REQUEST_ROOM` is `CH_CERTIFICATE_REQUEST_LEN_MAX`. In Zig, `seal_room` is
+      `seal_len_max`, and `certificate_request.room` is `certificate_request.request_len_max`. No
+      alias keeps an old name. No value, layout or byte on the wire changed.
+    - **Why `_len_max`.** Both calls answer a count of bytes that is the most a later call takes or
+      writes, as `ch_writable_len` does. `_capacity` was refused: a capacity is what a buffer
+      holds, and neither call measures one.
+    - **What holds it.** `tools/standard-terms.py` reads each code file, and
+      `test/standard_terms_test.py` holds it to names it must refuse and names it must take.

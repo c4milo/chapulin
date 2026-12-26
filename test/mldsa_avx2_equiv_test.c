@@ -125,13 +125,13 @@ static void compare_row(uint32_t cpu, const uint8_t rho[MLD_RHO_BYTES], unsigned
     for (unsigned first = 0; first < MLD_L; first++) {
         unsigned most = MLD_L - first < MLD_AVX2_ENTRIES ? MLD_L - first : MLD_AVX2_ENTRIES;
         for (unsigned count = 1; count <= most; count++) {
-            mld_poly room[MLD_AVX2_ENTRIES];
-            int sampled = mld_sample_ntt_avx2(room, rho, i, first, count, cpu);
+            mld_poly buffer[MLD_AVX2_ENTRIES];
+            int sampled = mld_sample_ntt_avx2(buffer, rho, i, first, count, cpu);
             check(sampled == 1, "mld_sample_ntt_avx2's result");
             for (unsigned k = 0; k < count; k++) {
                 mld_poly want;
                 int want_sampled = mld_sample_ntt(&want, rho, (uint8_t)(first + k), (uint8_t)i);
-                check(want_sampled == 1 && memcmp(&want, &room[k], sizeof want) == 0,
+                check(want_sampled == 1 && memcmp(&want, &buffer[k], sizeof want) == 0,
                       "an entry of A");
             }
         }

@@ -28,7 +28,7 @@ static int seal_close_notify(SSL *s) {
 // Sends what the output holds, and after it this side's close_notify
 // when no call sealed one yet. The close_notify is sealed only once the
 // output is empty: a record that still waits there may fill the output,
-// and a close_notify with no room would never go out. Returns a
+// and a close_notify with no buffer would never go out. Returns a
 // TRANSPORT_ value.
 static int send_close(SSL *s, int sent_before) {
     int moved = transport_flush(s);
@@ -51,7 +51,7 @@ static int shut_down(SSL *s) {
                               "SSL_shutdown takes a session whose handshake is complete");
     }
     int sent_before = (s->shutdown & SSL_SENT_SHUTDOWN) != 0;
-    int owed_before = s->output_len != 0;
+    int output_pending = s->output_len != 0;
     int moved = send_close(s, sent_before);
     if (moved != TRANSPORT_DONE) {
         return moved == TRANSPORT_AGAIN ? -1 : failure_transport(s, moved);
@@ -59,7 +59,7 @@ static int shut_down(SSL *s) {
     if (s->shutdown & SSL_RECEIVED_SHUTDOWN) {
         return 1;
     }
-    if (!sent_before || owed_before) {
+    if (!sent_before || output_pending) {
         // This call sent the close_notify, and the peer's has not arrived.
         s->last_error = SSL_ERROR_SYSCALL;
         return 0;

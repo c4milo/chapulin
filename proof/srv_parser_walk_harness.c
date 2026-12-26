@@ -44,7 +44,7 @@
 
 #include "srv_parser.c"
 
-// A 64-byte message has room for the four empty extensions an accepted
+// A 64-byte message has space for the four empty extensions an accepted
 // hello needs here, supported_versions, signature_algorithms,
 // supported_groups and key_share, and for a fifth past the bound. The
 // head and the extension block's length take at least 43 bytes, which

@@ -63,7 +63,7 @@ static const char key_p_p521[] =
 #endif
 
 // The largest key a case builds: an ML-DSA-87 key and one byte.
-#define KEY_ROOM 2600
+#define KEY_CAP 2600
 #define HEX_RADIX 16
 
 static uint8_t key_nibble(char c) {
@@ -203,7 +203,7 @@ static void rsa_keys_hold(void) {
 // One curve's generator passes, and each change of it is refused.
 static void curve_holds(const uint8_t *curve, size_t curve_len, const char *g_hex,
                         const char *p_hex, int expected) {
-    static uint8_t key[KEY_ROOM];
+    static uint8_t key[KEY_CAP];
     size_t len = key_from_hex(g_hex, key);
     size_t coordinate_len = (len - 1) / 2;
     ch_x509_public_key k = {
@@ -243,7 +243,7 @@ static void ec_keys_hold(void) {
     curve_holds(key_curve_p521, sizeof key_curve_p521, key_g_p521, key_p_p521, p521_expected);
     // A curve's point under another curve's name, a curve the call does
     // not name, and parameters that are no namedCurve.
-    static uint8_t key[KEY_ROOM];
+    static uint8_t key[KEY_CAP];
     size_t len = key_from_hex(key_g_p256, key);
     CHECK(EC_CHECK(key_curve_p384, key, len) == CH_EPROTO);
     CHECK(EC_CHECK(key_curve_k256, key, len) == CH_EPROTO);
@@ -257,7 +257,7 @@ static void ec_keys_hold(void) {
 // A key of exact_len bytes of the algorithm passes with no parameters,
 // and is refused one byte shorter or longer, or with NULL parameters.
 static void length_holds(const uint8_t *algorithm, size_t algorithm_len, size_t exact_len) {
-    static uint8_t key[KEY_ROOM];
+    static uint8_t key[KEY_CAP];
     memset(key, 0x5c, sizeof key);
     CHECK(key_check(algorithm, algorithm_len, NULL, 0, key, exact_len) == CH_OK);
     CHECK(key_check(algorithm, algorithm_len, NULL, 0, key, exact_len - 1) == CH_EPROTO);
@@ -271,7 +271,7 @@ static void lengths_hold(void) {
     length_holds(key_id_ml_dsa_87, sizeof key_id_ml_dsa_87, 2592);
     // Ed448's 57 bytes and ML-DSA-65's 1952: algorithms the call does not
     // name.
-    static uint8_t key[KEY_ROOM];
+    static uint8_t key[KEY_CAP];
     CHECK(key_check(key_id_ed448, sizeof key_id_ed448, NULL, 0, key, 57) == CH_EPROTO);
     CHECK(key_check(key_id_ml_dsa_65, sizeof key_id_ml_dsa_65, NULL, 0, key, 1952) == CH_EPROTO);
     CHECK(key_check(NULL, 0, NULL, 0, key, 32) == CH_EPROTO);
@@ -313,7 +313,7 @@ static void rsa_reads_hold(void) {
             continue;
         }
         CHECK(rsa_read(&k, &modulus, &exponent) == CH_OK);
-        uint8_t value[KEY_ROOM];
+        uint8_t value[KEY_CAP];
         size_t value_len = 0;
         uint8_t negative = 1;
         CHECK(ch_x509_integer_read(&modulus, value, sizeof value, &value_len, &negative) == CH_OK);
@@ -326,7 +326,7 @@ static void rsa_reads_hold(void) {
 }
 
 static void public_key_refusals_hold(void) {
-    static uint8_t key[KEY_ROOM];
+    static uint8_t key[KEY_CAP];
     CHECK(ch_x509_public_key_check(NULL) == CH_EINVAL);
     CHECK(key_check(NULL, 3, NULL, 0, key, 32) == CH_EINVAL);
     CHECK(key_check(key_id_ed25519, sizeof key_id_ed25519, NULL, 2, key, 32) == CH_EINVAL);

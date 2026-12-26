@@ -95,7 +95,7 @@ void sha1_final(sha1 *s, uint8_t out[SHA1_LEN]) {
     uint64_t bits = s->total_bytes * 8;
     // The padding goes into the block directly, FIPS 180-4 section 5.1.1:
     // the 0x80 byte, zeros to 56 bytes, a block more when the 0x80 byte
-    // leaves no room for the length, and the 8-byte length. So a final
+    // leaves no space for the length, and the 8-byte length. So a final
     // runs at most two compressions, where a byte-at-a-time update ran up
     // to 64 calls, each a compression in cbmc's formula.
     s->block[s->fill++] = 0x80;

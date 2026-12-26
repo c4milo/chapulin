@@ -59,7 +59,7 @@ static void offer_both_groups(uint8_t shares) {
     flight_hello = parse_result;
 }
 
-// Which group srv_select chooses and whether it owes a retry, for one
+// Which group srv_select chooses and whether it requires a retry, for one
 // offer: groups listed and shares carried.
 static int selects(uint8_t groups, uint8_t shares, uint16_t group, uint8_t need_retry) {
     selection sel;

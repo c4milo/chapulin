@@ -84,7 +84,7 @@ static session_source *known_source(const void *rand_io) {
     return rand_io == &server_source ? &server_source : NULL;
 }
 
-// Keeps a copy of one draw, while the log has room for it.
+// Keeps a copy of one draw, while the log has space for it.
 static void log_draw(session_source *s, const uint8_t *p, size_t n) {
     if (s->logged == SESSION_DRAWS_MAX || n > SESSION_LOG_MAX - s->log_len) {
         return;

@@ -70,6 +70,6 @@ int main(void) {
     __CPROVER_assert(rc == CH_EPROTO && skip == 0, "every other long message is refused");
     __CPROVER_assert(
         alert == (header[0] == HS_KEY_UPDATE ? ALERT_DECODE_ERROR : ALERT_UNEXPECTED_MESSAGE),
-        "a long KeyUpdate owes decode_error, and the rest the caller's alert");
+        "a long KeyUpdate requires decode_error, and the rest the caller's alert");
     return 0;
 }

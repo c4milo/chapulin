@@ -31,7 +31,7 @@ static void test_retry_zeroed_selection(void) {
     CHECK(zeroed.sigalg == sel.sigalg && zeroed.psk_selected == 0);
 }
 
-// A ticket on the hello that owes a retry is not judged: srv_select
+// A ticket on the hello that requires a retry is not judged: srv_select
 // answers with need_retry and selects nothing, so no binder over the first
 // hello is checked. The second hello carries it again, and
 // srv_check_retry_hello resumes it there under the binder over the

@@ -381,7 +381,7 @@ int hsr_refuse_alert(ch_tls_priv *t, const uint8_t *pt, size_t n, uint8_t *alert
 
 // The compatibility-mode change_cipher_spec records one handshake
 // tolerates (RFC 9846 Appendix E.4): one from a client before each of
-// its two flights, with room to spare.
+// its two flights, with space to spare.
 #define HSR_CCS_MAX 4
 
 // Judges one change_cipher_spec record in the clear whose body is

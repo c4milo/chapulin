@@ -72,7 +72,7 @@
 #define SERVER 1
 #define NEITHER (-1)
 #define ROUNDS_MAX 4  // a 1-RTT handshake takes two
-#define WIRE_MAX 4096 // room for one flight; the two calls that fill it check it
+#define WIRE_MAX 4096 // space for one flight; the two calls that fill it check it
 #define COOKIE_KEY_BYTE 7
 
 // The group both ends must end on, and the suffix that tells its rows
@@ -206,7 +206,7 @@ static void configure(const identity *id) {
 #endif
 }
 
-// Moves everything the client owes into the server. Returns 0 on the
+// Moves everything the client has to send into the server. Returns 0 on the
 // first driver error.
 static int client_to_server(void) {
     uint8_t wire[WIRE_MAX];

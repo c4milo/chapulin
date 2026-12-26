@@ -108,7 +108,7 @@ static void close_and_open(ch_quic_priv *failed, ch_quic_priv *peer, uint8_t lev
     CHECK(pn == 7 && pt_len == sizeof frame && memcmp(pkt + hdr_len, frame, sizeof frame) == 0);
 }
 
-// A level whose keys were never installed owes no close.
+// A level whose keys were never installed needs no close.
 static void check_no_close(ch_quic_priv *failed, uint8_t level) {
     static const uint8_t frame[5] = {0x1c, 0x41, 0x0a, 0x06, 0x00};
     const uint8_t *hdr = NULL;
@@ -136,7 +136,7 @@ static void pinned_client_config(ch_cfg *ccfg, const ch_alpn_protocol *alpn) {
 
 // A server that fails at the ClientHello, before it has Handshake keys:
 // the client offers only h2, which this server does not speak, so it
-// fails with no_application_protocol (RFC 9001 section 8.1) and owes one
+// fails with no_application_protocol (RFC 9001 section 8.1) and needs one
 // close, at Initial.
 static void test_server_close_at_initial(void) {
     static const uint8_t alpn_h2[2] = {'h', '2'};
@@ -220,7 +220,7 @@ static void test_server_close_at_handshake(void) {
 
 // The client side of the same rule: a server Finished with its last byte
 // flipped fails the client with decrypt_error once it holds Handshake
-// keys, and the client owes one close at Initial and one at Handshake.
+// keys, and the client has to send one close at Initial and one at Handshake.
 static void test_client_close_at_handshake(void) {
     static uint8_t buf[4096];
     ch_cfg scfg;

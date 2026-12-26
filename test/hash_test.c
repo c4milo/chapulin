@@ -135,11 +135,11 @@ static int all_zero(const void *p, size_t n) {
     return any == 0;
 }
 
-// Whether the bytes of a SHA-512 room past a digest of len bytes still
+// Whether the bytes of a SHA-512 buffer past a digest of len bytes still
 // hold the 0x5a the caller wrote: a call writes no byte past its digest.
-static void room_past_digest_holds(const uint8_t room[CH_SHA512_LEN], size_t len) {
+static void buffer_past_digest_holds(const uint8_t buffer[CH_SHA512_LEN], size_t len) {
     for (size_t i = len; i < CH_SHA512_LEN; i++) {
-        expect(room[i], 0x5a, "a SHA-2 call writes no byte past its digest");
+        expect(buffer[i], 0x5a, "a SHA-2 call writes no byte past its digest");
     }
 }
 
@@ -158,7 +158,7 @@ static void sha2_vectors_hold(uint32_t cpu) {
                    CH_OK, "a one-shot SHA-2 call runs");
             expect_bytes(digest, sha2_vectors[i].digest, sha2_vectors[i].digest_len,
                          "an RFC 6234 vector, one-shot");
-            room_past_digest_holds(digest, digest_len(algorithm));
+            buffer_past_digest_holds(digest, digest_len(algorithm));
         }
         sha2_state s;
         memset(&s, 0x5a, sizeof s);
@@ -170,7 +170,7 @@ static void sha2_vectors_hold(uint32_t cpu) {
         sha2_final(&s, algorithm, digest);
         expect_bytes(digest, sha2_vectors[i].digest, sha2_vectors[i].digest_len,
                      "an RFC 6234 vector, streamed");
-        room_past_digest_holds(digest, digest_len(algorithm));
+        buffer_past_digest_holds(digest, digest_len(algorithm));
         expect(all_zero(&s, state_len(algorithm)), 1, "a final wipes its whole state");
     }
 }

@@ -26,9 +26,9 @@ static evp_pkey_kind kind_type(evp_pkey_kind kind) {
     return kind;
 }
 
-// The room each kind of private key needs beside the ECDSA P-256 rooms
+// The buffer each kind of private key needs beside the ECDSA P-256 buffers
 // on the frame, or 0.
-static size_t key_room_len(evp_pkey_kind kind) {
+static size_t key_buffer_len(evp_pkey_kind kind) {
     if (kind == EVP_PKEY_KIND_RSA) {
         return sizeof(ch_rsa_priv);
     }
@@ -38,9 +38,9 @@ static size_t key_room_len(evp_pkey_kind kind) {
 
 // Runs chapulin's call of the private key's kind on its text with the
 // certificate of der_len bytes at der, under the timing of a session.
-// room holds key_room_len bytes. Returns 1 where the call takes the two.
+// buffer holds key_buffer_len bytes. Returns 1 where the call takes the two.
 static int private_key_read(const EVP_PKEY *key, const uint8_t *der, size_t der_len,
-                            uint8_t *room) {
+                            uint8_t *buffer) {
     uint32_t cpu = cpu_statement_value();
     uint8_t private_key[IDENTITY_ECDSA_PRIVATE_LEN];
     uint8_t public_key[IDENTITY_ECDSA_PUBLIC_LEN];
@@ -51,10 +51,10 @@ static int private_key_read(const EVP_PKEY *key, const uint8_t *der, size_t der_
                                        public_key) == CH_OK;
     } else if (key->kind == EVP_PKEY_KIND_RSA) {
         matches = ch_rsa_key_from_pem(cpu, key->pem, key->pem_len, der, der_len,
-                                      (ch_rsa_priv *)room) == CH_OK;
+                                      (ch_rsa_priv *)buffer) == CH_OK;
     } else if (key->kind == EVP_PKEY_KIND_MLDSA87) {
-        matches = ch_mldsa_key_from_pem(cpu, key->pem, key->pem_len, der, der_len, room,
-                                        room + IDENTITY_MLDSA_SECRET_LEN) == CH_OK;
+        matches = ch_mldsa_key_from_pem(cpu, key->pem, key->pem_len, der, der_len, buffer,
+                                        buffer + IDENTITY_MLDSA_SECRET_LEN) == CH_OK;
     }
     cpu_timing_leave(entered);
     OPENSSL_cleanse(private_key, sizeof private_key);
@@ -62,17 +62,17 @@ static int private_key_read(const EVP_PKEY *key, const uint8_t *der, size_t der_
 }
 
 // 1 where the private key is the certificate's, 0 where it is not, and
-// -1 with an error queued where a room cannot be allocated. Each room is
+// -1 with an error queued where a buffer cannot be allocated. Each buffer is
 // wiped.
 static int private_key_matches(const EVP_PKEY *key, const X509 *x) {
-    size_t room_len = key_room_len(key->kind);
-    uint8_t *room = room_len != 0 ? OPENSSL_malloc(room_len) : NULL;
-    if (room_len != 0 && room == NULL) {
+    size_t buffer_len = key_buffer_len(key->kind);
+    uint8_t *buffer = buffer_len != 0 ? OPENSSL_malloc(buffer_len) : NULL;
+    if (buffer_len != 0 && buffer == NULL) {
         ERRQ_PUT(ERR_LIB_X509, ERR_R_MALLOC_FAILURE, NULL);
         return -1;
     }
-    int matches = private_key_read(key, x->der, x->der_len, room);
-    OPENSSL_clear_free(room, room_len);
+    int matches = private_key_read(key, x->der, x->der_len, buffer);
+    OPENSSL_clear_free(buffer, buffer_len);
     return matches;
 }
 

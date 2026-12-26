@@ -186,7 +186,7 @@ static int client_suites_ok(const ch_cfg *cfg) {
 }
 #endif
 
-// The room for the verified certificates: none, or one that holds any
+// The buffer for the verified certificates: none, or one that holds any
 // Certificate message cfg.buf holds (webpki_cfg.h).
 static int peer_chain_ok(const ch_cfg *cfg) {
     if (cfg->peer_chain == NULL) {

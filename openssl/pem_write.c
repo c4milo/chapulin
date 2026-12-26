@@ -36,7 +36,7 @@ uint8_t *pem_write_block(const char *label, const uint8_t *der, size_t der_len, 
     size_t len = body_at + base64_len + TEXT_LEN(END_PREFIX) + label_len + TEXT_LEN(ARMOUR_TAIL);
     uint8_t *text = OPENSSL_malloc(len);
     size_t written = 0;
-    // The room after the begin line holds CH_BASE64_LEN(der_len) bytes,
+    // The buffer after the begin line holds CH_BASE64_LEN(der_len) bytes,
     // all that the encoder needs, so it fails only with no text.
     if (text == NULL ||
         ch_base64_encode(der, der_len, text + body_at, base64_len, &written) != CH_OK) {
@@ -71,7 +71,7 @@ uint8_t *pem_write_lines(const char *label, const uint8_t *der, size_t der_len, 
     for (size_t done = 0; done < der_len; done += LINE_DER_LEN) {
         size_t take = der_len - done < LINE_DER_LEN ? der_len - done : LINE_DER_LEN;
         size_t written = 0;
-        // The room after at holds this line and each line after it, so
+        // The buffer after at holds this line and each line after it, so
         // the encoder does not fail.
         if (ch_base64_encode(der + done, take, text + at, len - at, &written) != CH_OK) {
             OPENSSL_free(text);

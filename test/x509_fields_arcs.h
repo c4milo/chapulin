@@ -216,7 +216,7 @@ static void arcs_past_64_bits(void) {
 
 // arc_max at oid->len + 1, which the call takes even where the arcs are
 // fewer, and at oid->len, which it refuses even where they would fit.
-static void arcs_room(void) {
+static void arcs_capacity(void) {
     static const uint8_t sha256_rsa[] = {0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b};
     static const uint8_t short_arcs[] = {0x2a, 0x03};
     uint64_t arcs[ARCS_MAX];
@@ -285,7 +285,7 @@ static void arcs_hold(void) {
     arcs_short_contents();
     arcs_edges();
     arcs_past_64_bits();
-    arcs_room();
+    arcs_capacity();
     arcs_refusals();
     arcs_minted();
 }

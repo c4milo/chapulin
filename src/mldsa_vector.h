@@ -354,7 +354,7 @@ uint32_t mld_vector_eta_entries_avx2(uint16_t *entries, const uint8_t *stream, s
 #if MLD_VECTOR_ETA_PASSES
 
 // The form of the array mld_vector_eta_coefficients takes, which is
-// mldsa_sign_pack.c's padded form: MLD_VECTOR_ETA_ROOM 16-bit entries, of
+// mldsa_sign_pack.c's padded form: MLD_VECTOR_ETA_CAP 16-bit entries, of
 // which the first MLD_VECTOR_ETA_HALVES are mlds_eta_entries's entries and
 // the rest are 0. An entry holds a code in its 3 low bits and its move
 // from bit MLD_VECTOR_ETA_MOVE_AT up. The passes run over the first
@@ -362,7 +362,7 @@ uint32_t mld_vector_eta_entries_avx2(uint16_t *entries, const uint8_t *stream, s
 // of them on 16-bit entries. mldsa_sign_pack.c asserts each value.
 #define MLD_VECTOR_ETA_HALVES 962U
 #define MLD_VECTOR_ETA_SPAN 976U
-#define MLD_VECTOR_ETA_ROOM 992U
+#define MLD_VECTOR_ETA_CAP 992U
 #define MLD_VECTOR_ETA_MOVE_AT 3U
 #define MLD_VECTOR_ETA_WIDE_PASSES 5U
 
@@ -400,7 +400,7 @@ static inline uint32_t mld_lanes_eta_entries(uint32_t cpu, uint16_t *entries, co
 // Requires: on x86-64, a CPU with AVX2. The caller tests
 // mld_vector_eta_passes_run first; on a CPU without AVX2 the first
 // instruction faults.
-void mld_vector_eta_coefficients(mld_poly *p, uint16_t entries[MLD_VECTOR_ETA_ROOM]);
+void mld_vector_eta_coefficients(mld_poly *p, uint16_t entries[MLD_VECTOR_ETA_CAP]);
 
 #endif // MLD_VECTOR_ETA_PASSES
 

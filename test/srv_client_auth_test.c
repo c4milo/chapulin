@@ -75,7 +75,7 @@ static void test_request_bytes(void) {
     static const uint16_t five[6] = {0x0804, 0x0403, 0x0503, 0x0401, 0x0501, 0x0806};
     static const uint8_t want_one[SRV_CERTIFICATE_REQUEST_LEN(1)] = {
         0x0d, 0x00, 0x00, 0x0b, 0x00, 0x00, 0x08, 0x00, 0x0d, 0x00, 0x04, 0x00, 0x02, 0x08, 0x04};
-    // Room for six schemes, so the count alone refuses the sixth.
+    // Space for six schemes, so the count alone refuses the sixth.
     uint8_t got[SRV_CERTIFICATE_REQUEST_LEN(6)];
     CHECK(srv_build_certificate_request(got, sizeof got, five, 5) == sizeof want);
     CHECK(memcmp(got, want, sizeof want) == 0);
@@ -139,15 +139,15 @@ static void test_none_presented(void) {
     CHECK(ch_peer_certificate(tls_public(&server), 0, &der, &der_len) == CH_EINVAL);
     CHECK(ch_peer_scheme(tls_public(&server)) == 0);
     CHECK(server_wrote_after_flight() == 1);
-    // The room held the last client's path, and this client presented
-    // none: the server's room then holds no certificate.
+    // The buffer held the last client's path, and this client presented
+    // none: the server's buffer then holds no certificate.
     script before = presenting();
     CHECK(run_case(&before, CH_CLIENT_AUTH_OPTIONAL) == CH_OK);
     CHECK(ch_peer_certificate(tls_public(&server), 0, &der, &der_len) == CH_OK);
-    s.keep_room = 1;
+    s.keep_buffer = 1;
     CHECK(run_case(&s, CH_CLIENT_AUTH_OPTIONAL) == CH_OK);
     CHECK(ch_peer_certificate(tls_public(&server), 0, &der, &der_len) == CH_EINVAL);
-    s.keep_room = 0;
+    s.keep_buffer = 0;
 
     CHECK(run_case(&s, CH_CLIENT_AUTH_REQUIRED) == CH_EAUTH && server.state == CH_ST_FAILED);
     CHECK(ch_alert_sent(tls_public(&server)) == ALERT_CERTIFICATE_REQUIRED);
@@ -264,13 +264,13 @@ static void test_configurations(void) {
     // A client's chain keeps its rules: no anchor of the server holds a
     // flag (docs/decisions.md 296).
     REFUSES(client_anchor_set[1].flags = CH_ANCHOR_RFC5280);
-    // A server that asks for nothing sets no anchor and no room.
+    // A server that asks for nothing sets no anchor and no buffer.
     server_config(&cfg, CH_CLIENT_AUTH_NONE, 0);
     cfg.recv = read_to_server;
     REFUSES(changed.srv.client_anchors = client_anchor_set);
     REFUSES(changed.srv.client_anchor_count = 1);
-    REFUSES(changed.peer_chain = room);
-    REFUSES(changed.peer_chain_cap = sizeof room);
+    REFUSES(changed.peer_chain = buffer);
+    REFUSES(changed.peer_chain_cap = sizeof buffer);
 #undef REFUSES
     // Each configuration above differs in one field from one the server
     // takes: with nothing to read it fails as a connection that ended.

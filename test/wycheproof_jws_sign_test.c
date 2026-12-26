@@ -27,7 +27,7 @@ noreturn void ch_assert_fail(const char *cond, const char *file, int line) {
 }
 
 #define COUNT(a) (sizeof(a) / sizeof(a)[0])
-#define ROOM_FILL 0x5a
+#define BUFFER_FILL 0x5a
 #define ES256_SIG_LEN 64
 
 static size_t failures;
@@ -62,10 +62,10 @@ static void load_rsa_key(size_t k) {
     memcpy(rsa_key.qinv, wp_jws_sign_rsa_keys[k].qinv, n_len / 2);
 }
 
-// 1 when every byte of the room still holds ROOM_FILL.
-static int room_untouched(const uint8_t *room, size_t room_len) {
-    for (size_t i = 0; i < room_len; i++) {
-        if (room[i] != ROOM_FILL) {
+// 1 when every byte of the buffer still holds BUFFER_FILL.
+static int buffer_untouched(const uint8_t *buffer, size_t buffer_len) {
+    for (size_t i = 0; i < buffer_len; i++) {
+        if (buffer[i] != BUFFER_FILL) {
             return 0;
         }
     }
@@ -81,13 +81,13 @@ static void rs256_case(size_t i) {
     uint8_t sig[CH_JWS_SIG_LEN_MAX + 1];
     size_t sig_len = 0;
     noise_of(noise, i);
-    memset(sig, ROOM_FILL, sizeof sig);
+    memset(sig, BUFFER_FILL, sizeof sig);
     load_rsa_key(wp_jws_sign_rsa_cases[i].key);
     int rc = ch_jws_sign(test_cpu, CH_JWS_RS256, &rsa_key, sizeof rsa_key, noise,
                          wp_jws_sign_rsa_cases[i].msg, wp_jws_sign_rsa_cases[i].msg_len, sig,
                          CH_JWS_SIG_LEN_MAX, &sig_len);
     if (!wp_jws_sign_rsa_cases[i].want) {
-        if (rc != CH_EINVAL || sig_len != 0 || !room_untouched(sig, sizeof sig)) {
+        if (rc != CH_EINVAL || sig_len != 0 || !buffer_untouched(sig, sizeof sig)) {
             fail(suite, tc_id, "a key with no signer was not refused, or the call wrote a byte");
         }
         return;
@@ -97,7 +97,7 @@ static void rs256_case(size_t i) {
         fail(suite, tc_id, "the RS256 signature is not the suite's");
         return;
     }
-    if (!room_untouched(sig + sig_len, sizeof sig - sig_len)) {
+    if (!buffer_untouched(sig + sig_len, sizeof sig - sig_len)) {
         fail(suite, tc_id, "RS256 wrote a byte past the signature");
     }
 }
@@ -110,11 +110,11 @@ static void es256_case(size_t i) {
     uint8_t sig[ES256_SIG_LEN + 1];
     size_t sig_len = 0;
     noise_of(noise, i);
-    memset(sig, ROOM_FILL, sizeof sig);
+    memset(sig, BUFFER_FILL, sizeof sig);
     int rc = ch_jws_sign(test_cpu, CH_JWS_ES256, wp_jws_sign_es256_cases[i].d, 32, noise,
                          wp_jws_sign_es256_cases[i].input, wp_jws_sign_es256_cases[i].input_len,
                          sig, ES256_SIG_LEN, &sig_len);
-    if (rc != CH_OK || sig_len != ES256_SIG_LEN || sig[ES256_SIG_LEN] != ROOM_FILL) {
+    if (rc != CH_OK || sig_len != ES256_SIG_LEN || sig[ES256_SIG_LEN] != BUFFER_FILL) {
         fail("json_web_signature", tc_id, "ES256 did not sign under the JWK's d");
         return;
     }

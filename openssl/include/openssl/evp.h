@@ -192,14 +192,14 @@ int EVP_PKEY_is_a(const EVP_PKEY *pkey, const char *name);
 // name's length to *gname_len where it is not NULL. A NULL name asks for
 // the length alone. Returns 1. Returns 0 with nothing queued for a key
 // of another type, as OpenSSL does, and 0 with an error queued for a
-// NULL pkey and for a room that does not hold the name and its
+// NULL pkey and for a buffer that does not hold the name and its
 // terminator. OpenSSL reads a name_sz of 0 as the length of the text at
-// name, and the layer reads it as no room.
+// name, and the layer reads it as no buffer.
 int EVP_PKEY_get_group_name(const EVP_PKEY *pkey, char *name, size_t name_sz, size_t *gname_len);
 
 // Writes the name of the digest a signature under pkey takes to the
-// mdname_sz bytes at mdname, cut to that room, with a terminator where
-// the room is 1 byte or more. Returns 1 with "SHA256" for an RSA and an
+// mdname_sz bytes at mdname, cut to that buffer, with a terminator where
+// the buffer is 1 byte or more. Returns 1 with "SHA256" for an RSA and an
 // ECDSA key, a digest the program may replace, and 2 with "UNDEF" for an
 // Ed25519 and an ML-DSA-87 key, which sign with no digest of the
 // program's. Returns 0 with an error queued for a NULL pkey, where

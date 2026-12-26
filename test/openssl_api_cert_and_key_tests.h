@@ -224,7 +224,7 @@ static void test_check_public_keys(void) {
     X509_free(x);
 }
 
-// The room of an RSA key cannot be allocated: the call answers 0 and
+// The buffer of an RSA key cannot be allocated: the call answers 0 and
 // says why, and names no mismatch.
 static void test_check_allocation_failure(void) {
     X509 *x = pem_fixture_certificate("rsa_chain.pem");

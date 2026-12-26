@@ -7,6 +7,6 @@ reason: srv_certificate_fits admits a certificate of no bytes, which RFC
   ch_srv_quic_init to refuse an empty certificate with nothing sent.
 
 --- old
-        if (cert->der == NULL || cert->len == 0 || room < SRV_CERT_ENTRY_FRAME ||
+        if (cert->der == NULL || cert->len == 0 || space < SRV_CERT_ENTRY_FRAME ||
 --- new
-        if (cert->der == NULL || room < SRV_CERT_ENTRY_FRAME ||
+        if (cert->der == NULL || space < SRV_CERT_ENTRY_FRAME ||

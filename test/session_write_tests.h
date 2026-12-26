@@ -1,6 +1,6 @@
 // What the connected session sends, sized in advance: ch_writable_len
 // against the ch_write that sends what it counts, the KeyUpdate a peer's
-// request owes among it (tls.h). Included by session_tests.h after the
+// request requires among it (tls.h). Included by session_tests.h after the
 // mock helpers exist; not a standalone translation unit.
 #ifndef CH_SESSION_WRITE_TESTS_H
 #define CH_SESSION_WRITE_TESTS_H
@@ -8,8 +8,8 @@
 // request_update has two values (RFC 9846 §4.7.3), and any other ends the
 // connection with illegal_parameter (rfc9846.txt:3362-3365). 1 is the last
 // value read as a request, 2 the first refused, and 255 the last byte
-// there is. The read of an accepted one sends nothing, and a request owes
-// one answer. A refused KeyUpdate owes no answer and sends that alert alone,
+// there is. The read of an accepted one sends nothing, and a request requires
+// one answer. A refused KeyUpdate gets no answer and sends that alert alone,
 // under the write key the session had.
 static void read_key_update_request(uint8_t request) {
     uint8_t secret[SHA256_LEN];
@@ -32,7 +32,8 @@ static void read_key_update_request(uint8_t request) {
         rec_dir_update(secret, &server);
         mock_push(&m, &server, REC_APPDATA, (const uint8_t *)"hola", 4);
         CHECK(ch_read(tls_public(&t), out, sizeof out) == 4);
-        CHECK(ch_alert_sent(tls_public(&t)) == 0 && m.sends == 0 && t.key_update_owed == request);
+        CHECK(ch_alert_sent(tls_public(&t)) == 0 && m.sends == 0 &&
+              t.key_update_pending == request);
         return;
     }
     CHECK(ch_read(tls_public(&t), out, sizeof out) == CH_EPROTO);
@@ -95,20 +96,20 @@ static size_t sent_by_write(ch_tls_priv *t, const uint8_t *p, size_t n) {
     return m->sent - before;
 }
 
-// The same while the peer's request is owed an answer: a write of a byte
+// The same while the peer's request waits for an answer: a write of a byte
 // or more sends the KeyUpdate record first, and a write of none sends
-// nothing and still owes it.
-static size_t sent_by_write_owed(ch_tls_priv *t, const uint8_t *p, size_t n) {
-    t->key_update_owed = 1;
+// nothing and still has to send it.
+static size_t sent_by_write_pending(ch_tls_priv *t, const uint8_t *p, size_t n) {
+    t->key_update_pending = 1;
     size_t sent = sent_by_write(t, p, n);
-    CHECK(t->key_update_owed == (n == 0));
+    CHECK(t->key_update_pending == (n == 0));
     return sent;
 }
 
 // ch_writable_len against the ch_write that sends what it counts (tls.h).
 // For each record limit and every cap up to three whole records, a
 // KeyUpdate record and one byte, the records of what it returns fit cap
-// and one byte more does not, with no answer owed and with one owed. The
+// and one byte more does not, with no answer pending and with one pending. The
 // limits are 63, the least a peer's record_size_limit of 64 leaves; 200, a
 // limit between; and CH_TX_PT itself. mock_send counts every byte it is
 // handed in m.sent.
@@ -128,10 +129,10 @@ static void test_writable_len(void) {
             size_t n = ch_writable_len(tls_public(&t), cap);
             CHECK(sent_by_write(&t, msg, n) <= cap);
             CHECK(sent_by_write(&t, msg, n + 1) > cap);
-            t.key_update_owed = 1;
+            t.key_update_pending = 1;
             n = ch_writable_len(tls_public(&t), cap);
-            CHECK(sent_by_write_owed(&t, msg, n) <= cap);
-            CHECK(sent_by_write_owed(&t, msg, n + 1) > cap);
+            CHECK(sent_by_write_pending(&t, msg, n) <= cap);
+            CHECK(sent_by_write_pending(&t, msg, n + 1) > cap);
         }
     }
 
@@ -153,10 +154,10 @@ static void test_writable_len(void) {
     size_t rest = SIZE_MAX - whole * (CH_TX_PT + REC_OVERHEAD);
     CHECK(ch_writable_len(tls_public(&t), SIZE_MAX) ==
           whole * CH_TX_PT + (rest > REC_OVERHEAD ? rest - REC_OVERHEAD : 0));
-    // An answer owed: its KeyUpdate record comes first, then the rows above
+    // An answer pending: its KeyUpdate record comes first, then the rows above
     // shifted by its 27 bytes, and at SIZE_MAX whole records after it.
     t.peer_limit = CH_TX_PT;
-    t.key_update_owed = 1;
+    t.key_update_pending = 1;
     size_t key_update = CH_KEY_UPDATE_RECORD_LEN;
     CHECK(ch_writable_len(tls_public(&t), 0) == 0);
     CHECK(ch_writable_len(tls_public(&t), key_update + REC_OVERHEAD) == 0);
@@ -169,7 +170,7 @@ static void test_writable_len(void) {
     rest = SIZE_MAX - key_update - whole * (CH_TX_PT + REC_OVERHEAD);
     CHECK(ch_writable_len(tls_public(&t), SIZE_MAX) ==
           whole * CH_TX_PT + (rest > REC_OVERHEAD ? rest - REC_OVERHEAD : 0));
-    t.key_update_owed = 0;
+    t.key_update_pending = 0;
     // A session with no limit, as a zeroed one has: nothing.
     t.peer_limit = 0;
     CHECK(ch_writable_len(tls_public(&t), 4096) == 0);
@@ -203,7 +204,7 @@ static size_t wire_of_write(const ch_tls_priv *start, mock_io *m, const uint8_t 
 // of 0 bytes, one with no pointer, before, between and after; and one
 // part. Every byte of the message differs from its neighbours, so a byte
 // copied from the wrong place changes the wire. Each runs with no answer
-// owed and with one owed, which puts a KeyUpdate record first.
+// pending and with one pending, which puts a KeyUpdate record first.
 static void test_write_parts(void) {
     uint8_t secret[SHA256_LEN];
     ch_rand_bytes(secret, sizeof secret);
@@ -224,14 +225,14 @@ static void test_write_parts(void) {
     static ch_tls_priv start;
     static uint8_t want[2048];
     static uint8_t got[2048];
-    for (int owed = 0; owed <= 1; owed++) {
+    for (int pending = 0; pending <= 1; pending++) {
         mock_session(&start, &m, rxbuf, sizeof rxbuf, secret, NULL);
         start.peer_limit = 63;
-        start.key_update_owed = (uint8_t)owed;
+        start.key_update_pending = (uint8_t)pending;
         size_t want_len = wire_of_write(&start, &m, msg, sizeof msg, NULL, 0, want, sizeof want);
         // Three records of 63 bytes and one of 11.
         CHECK(want_len == 3 * (63 + REC_OVERHEAD) + 11 + REC_OVERHEAD +
-                              (size_t)owed * CH_KEY_UPDATE_RECORD_LEN);
+                              (size_t)pending * CH_KEY_UPDATE_RECORD_LEN);
         for (size_t s = 0; s < sizeof splits / sizeof splits[0]; s++) {
             ch_part parts[5];
             size_t at = 0;
@@ -244,7 +245,7 @@ static void test_write_parts(void) {
             size_t got_len = wire_of_write(&start, &m, NULL, 0, parts, 5, got, sizeof got);
             CHECK(got_len == want_len && memcmp(got, want, want_len) == 0);
         }
-        // Parts that hold no byte send nothing, not even an owed answer.
+        // Parts that hold no byte send nothing, not even a pending answer.
         const ch_part empty[2] = {
             {NULL, 0},
             {msg,  0}

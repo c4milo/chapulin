@@ -53,7 +53,7 @@ int quic_fail(ch_quic_priv *q, int rc);
 // rfc9001.txt:491-493).
 int quic_fail_level(ch_quic_priv *q);
 
-// Writes the error that unread bytes at a level this endpoint leaves owe,
+// Writes the error that unread bytes at a level this endpoint leaves require,
 // and returns CH_EPROTO without failing the session: a driver passes it
 // to quic_fail, and a step returns it for its driver to pass on. RFC 9001
 // section 4.1.3 makes those bytes PROTOCOL_VIOLATION (rfc9001.txt:491-493),

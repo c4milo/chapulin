@@ -92,7 +92,7 @@ static void test_io_read_body_limits(void) {
 // A buffer of 64 bytes reads a record of 64 bytes whole. A record one byte
 // longer gets CH_ECAP with record_overflow once limit_sent is set, and
 // with internal_error before. A record that fits cfg.buf but not cap, the
-// room behind a message in part, gets CH_ECAP and leaves the alert alone.
+// buffer behind a message in part, gets CH_ECAP and leaves the alert alone.
 static void test_io_read_buffer_limits(void) {
     const size_t buf_len = 64;
     uint8_t alert = 0;

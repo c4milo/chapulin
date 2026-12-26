@@ -21,7 +21,7 @@
 
 // The most blocks that one measured call allocates. A root file takes 13.
 #define STEP_BLOCKS_MAX 32
-// The rows of the table, 15, and room for one more, which the test refuses.
+// The rows of the table, 15, and space for one more, which the test refuses.
 #define MEMORY_ROWS_MAX 16
 // The longest docs/openssl.md that the test reads. The file holds about
 // 134 kB.
@@ -198,7 +198,7 @@ static void measure_ssls(test_pair *pair) {
 // Runs both handshakes turn by turn, each side's calls in a step of its
 // own. The server's handshake is the table's handshake, and frees each
 // block that it makes. The client's handshake frees two blocks when it
-// ends: a handshake buffer as long as the server's, and its room for the
+// ends: a handshake buffer as long as the server's, and its buffer for the
 // server's certificates. It keeps the server's certificates.
 static void measure_handshake(test_pair *pair) {
     memory_step client_step;
@@ -220,13 +220,13 @@ static void measure_handshake(test_pair *pair) {
     }
     REQUIRE(client_done == 1 && server_done == 1);
     memory_row handshake = step_sum(&server_step, STEP_ALL);
-    memory_row room = step_sum(&client_step, STEP_FREED);
+    memory_row buffer = step_sum(&client_step, STEP_FREED);
     CHECK(step_sum(&server_step, STEP_KEPT).allocations == 0);
-    REQUIRE(room.allocations >= handshake.allocations && room.bytes >= handshake.bytes);
-    room.allocations -= handshake.allocations;
-    room.bytes -= handshake.bytes;
+    REQUIRE(buffer.allocations >= handshake.allocations && buffer.bytes >= handshake.bytes);
+    buffer.allocations -= handshake.allocations;
+    buffer.bytes -= handshake.bytes;
     add_row("The handshake", handshake);
-    add_row("A client's room for the server's certificates", room);
+    add_row("A client's buffer for the server's certificates", buffer);
     add_row("The server's certificates, for one of 510 bytes", step_sum(&client_step, STEP_KEPT));
 }
 
@@ -256,7 +256,7 @@ static void measure_sessions(test_pair *pair) {
     REQUIRE(session != NULL);
     step_begin(&step);
     int len = i2d_SSL_SESSION(session, &bytes);
-    step_end("`i2d_SSL_SESSION` into a room it allocates", &step);
+    step_end("`i2d_SSL_SESSION` into a buffer it allocates", &step);
     REQUIRE(len > 0 && bytes != NULL);
     const unsigned char *at = bytes;
     step_begin(&step);

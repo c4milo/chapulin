@@ -4,7 +4,7 @@
 // chapulin verifies the peer's chain itself: a server's chain and name
 // in every handshake of a client, and a client's chain where a server
 // asked for one. It gives its caller the certificates of a chain it
-// verified, and none of one it refused. So the callback hears one
+// verified, and none of one it refused. So the callback gets one
 // verdict, chapulin's. It can refuse a peer that chapulin verified. It
 // cannot accept one that chapulin refused: that session is dead before
 // the callback runs.
@@ -98,7 +98,7 @@ void X509_STORE_CTX_free(X509_STORE_CTX *ctx) {
     (void)ctx;
 }
 
-// The callback that hears the verdict of s: the one SSL_set_verify or its
+// The callback that gets the verdict of s: the one SSL_set_verify or its
 // context gave it, or else its store's, as OpenSSL chooses. NULL where s
 // has neither.
 static SSL_verify_cb chosen_callback(const SSL *s) {

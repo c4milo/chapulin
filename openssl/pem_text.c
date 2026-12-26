@@ -18,7 +18,7 @@
 #include "error_queue.h"
 
 // The bytes a block's text takes first. A piece adds at most
-// PEM_PIECE_LEN_MAX bytes, so one doubling of a full text makes room.
+// PEM_PIECE_LEN_MAX bytes, so one doubling of a full text makes space.
 #define BLOCK_TEXT_CAP_MIN 4096
 // The characters of a data line after a header, which OpenSSL counts as
 // 65 bytes with the line break. A shorter line must be the last.
@@ -30,7 +30,7 @@
 #define ARMOUR_TAIL "-----"
 
 _Static_assert(PEM_TEXT_LEN_MAX == (size_t)16 << 20, "text_ended names the bound as 16 MiB");
-_Static_assert(BLOCK_TEXT_CAP_MIN > PEM_PIECE_LEN_MAX, "one doubling makes room for a piece");
+_Static_assert(BLOCK_TEXT_CAP_MIN > PEM_PIECE_LEN_MAX, "one doubling makes space for a piece");
 _Static_assert(PEM_LABEL_LEN_MAX ==
                    PEM_PIECE_LEN_MAX - TEXT_LEN(BEGIN_PREFIX) - TEXT_LEN(ARMOUR_TAIL),
                "a label fills a begin line of one piece");

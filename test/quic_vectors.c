@@ -8,7 +8,7 @@
 // below. Its own binary because bin/unit includes tls.h and calls
 // rec_seal, which a -DCH_TRANSPORT_QUIC_NONBLOCKING build does not compile;
 // bin/sha3_test and bin/mlkem_test have the same shape for a mode's own
-// sources. docs/quic.md, "Verification owed", names this file and the
+// sources. docs/quic.md, "Verification pending", names this file and the
 // binary it builds.
 //
 // FIPS 197's vectors fix the key, and INV-26 makes the two constructors in

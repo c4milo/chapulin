@@ -9,8 +9,8 @@ reason: srv_certificate_fits admits one byte more than the Certificate
   bound, to be refused.
 
 --- old
-        if (cert->der == NULL || cert->len == 0 || room < SRV_CERT_ENTRY_FRAME ||
-            cert->len > room - SRV_CERT_ENTRY_FRAME) {
+        if (cert->der == NULL || cert->len == 0 || space < SRV_CERT_ENTRY_FRAME ||
+            cert->len > space - SRV_CERT_ENTRY_FRAME) {
 --- new
-        if (cert->der == NULL || cert->len == 0 || room < SRV_CERT_ENTRY_FRAME ||
-            cert->len > room - SRV_CERT_ENTRY_FRAME + 1) {
+        if (cert->der == NULL || cert->len == 0 || space < SRV_CERT_ENTRY_FRAME ||
+            cert->len > space - SRV_CERT_ENTRY_FRAME + 1) {

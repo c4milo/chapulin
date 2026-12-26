@@ -3,7 +3,7 @@ file: src/sha512.c
 catches: hash_test
 reason: A host object's sha512_256_final writes five words, 40 bytes, into
   an output of 32. Its first 32 bytes are still the digest, so no vector
-  objects. bin/hash_test fills each output room with 0x5a first and
+  objects. bin/hash_test fills each output buffer with 0x5a first and
   requires the bytes past the digest to keep it.
 
 --- old

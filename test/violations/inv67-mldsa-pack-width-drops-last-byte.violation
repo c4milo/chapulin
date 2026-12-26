@@ -2,7 +2,7 @@ invariant: INV-67
 file: src/mldsa_sign_pack_widths.h
 catches: mldsa_vector_equiv_test
 reason: a host object's mlds_pack writes one byte fewer for each group of
-  coefficients, so the last byte of each group keeps what the room held
+  coefficients, so the last byte of each group keeps what the buffer held
   before (docs/decisions.md 317 and 318). bin/mldsa_vector_equiv_test compares
   every byte of mlds_pack at each width with the bit loop of FIPS 204
   Algorithms 16 and 17.

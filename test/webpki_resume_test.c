@@ -12,7 +12,7 @@
 // pre_shared_key, derives its keys from the early secret of no PSK, and
 // sends the r2 corpus chain and a CertificateVerify its leaf key signs
 // (test/webpki_r2_chain.h): the flight a server that declined the ticket
-// owes. With retry set it first answers with a HelloRetryRequest that
+// needs. With retry set it first answers with a HelloRetryRequest that
 // carries a cookie. It checks the binder of every hello it reads. After
 // the handshake it sends a NewSessionTicket and an application data
 // record.
@@ -353,8 +353,8 @@ static void push_ticket(mock_server *s) {
 static int mock_send(void *io, const uint8_t *p, size_t n) {
     mock_server *s = io;
     s->sends++;
-    int hellos_owed = s->retry ? 2 : 1;
-    if (s->hellos < hellos_owed && n > REC_HDR && p[0] == REC_HANDSHAKE &&
+    int hellos_pending = s->retry ? 2 : 1;
+    if (s->hellos < hellos_pending && n > REC_HDR && p[0] == REC_HANDSHAKE &&
         n - REC_HDR <= CH_TX_STAGE) {
         take_hello(s, p + REC_HDR, n - REC_HDR);
         return (int)n;

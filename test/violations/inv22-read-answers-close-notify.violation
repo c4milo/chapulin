@@ -4,7 +4,7 @@ catches: tcp_nonblocking_loop_test
 reason: ch_read_in_place answers the peer's close_notify with this side's
   own, sealed into reply, as TLS 1.2 required and RFC 9846 section 6.1
   dropped. A caller sends what reply holds, so its own direction closes
-  before it has written what it still owes. bin/tcp_nonblocking_loop_test
+  before it has written what it still has to send. bin/tcp_nonblocking_loop_test
   requires the read of a close_notify to write nothing into reply.
 
 --- old

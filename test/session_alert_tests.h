@@ -151,7 +151,7 @@ static void test_alert_inside_message(void) {
 // and a send that fails. A failed send is this side's failure and not the
 // peer's, so ch_write answers it with internal_error (RFC 9846 §6.2,
 // rfc9846.txt:3979-3981), for a data record and for the KeyUpdate answer
-// a peer's request owes before one.
+// a peer's request requires before one.
 static void test_failure_alert_recorded(void) {
     uint8_t secret[SHA256_LEN];
     ch_rand_bytes(secret, sizeof secret);

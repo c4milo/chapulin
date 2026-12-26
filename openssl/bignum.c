@@ -55,7 +55,7 @@ void BN_clear_free(BIGNUM *a) {
     OPENSSL_clear_free(a, sizeof *a);
 }
 
-// Writes the number's sign and digits to text, which has room for two
+// Writes the number's sign and digits to text, which has space for two
 // digits a byte and a sign. Returns the characters written.
 static size_t hex_text(const BIGNUM *a, char *text) {
     size_t at = 0;

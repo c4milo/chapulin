@@ -1,10 +1,10 @@
 // The chain call, ch_chain_from_pem. The cases cover these:
 //  - the caller's entries, and the 255 certificates a chain holds;
-//  - the caller's DER room, which the blocks share;
+//  - the caller's DER buffer, which the blocks share;
 //  - the outer fields each block must read as;
 //  - a text past any cap, and the text rule RFC 7468 section 2 asks for.
 // Included by test/pem_files_test.c alone, which declares CHECK, the
-// rooms, the file buffer, the chain helpers and the fixtures this file
+// buffers, the file buffer, the chain helpers and the fixtures this file
 // uses.
 #ifndef CH_TEST_PEM_FILES_CHAIN_TESTS_H
 #define CH_TEST_PEM_FILES_CHAIN_TESTS_H
@@ -36,12 +36,12 @@ static void test_chain_counts(void) {
           count == 0);
 }
 
-// The caller's DER room. A chain's blocks share it, so one certificate
-// that fills it reads, and two that fill it read. One byte less room is
+// The caller's DER buffer. A chain's blocks share it, so one certificate
+// that fills it reads, and two that fill it read. One byte less space is
 // refused in each shape. A leaf past the 3,072 bytes that this tree's
 // client takes in one entry reads too. The Interop Runner's chain of nine
 // needs that: its leaf is 5,515 bytes.
-static void test_chain_room(void) {
+static void test_chain_capacity(void) {
     uint8_t count = 0;
     size_t n = cert_block_at(0, 5515);
     CHECK(n != 0 && chain_of(file, n, &count) == CH_OK && count == 1 && chain[0].len == 5515);

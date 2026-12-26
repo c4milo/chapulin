@@ -128,13 +128,13 @@ static int time_to_tm_refuses(const ASN1_TIME *tm) {
     return ASN1_TIME_to_tm(tm, &got) == 0 && time_tm_same(&got, &before) && ERR_peek_error() == 0;
 }
 
-// The text room of a Time that a test writes.
-#define TIME_TEXT_ROOM 32
+// The text buffer of a Time that a test writes.
+#define TIME_TEXT_CAP 32
 
 // Whether a Time of type over text prints as time_prints says. OpenSSL 3
 // shows the struct, so a program can write a Time.
 static int time_of(int type, const char *text, const char *wanted) {
-    unsigned char bytes[TIME_TEXT_ROOM];
+    unsigned char bytes[TIME_TEXT_CAP];
     size_t len = strlen(text);
     REQUIRE(len < sizeof bytes);
     memcpy(bytes, text, len);
@@ -169,7 +169,7 @@ static void test_time_fields(void) {
 // as time_to_tm_is says, or, where year is 0, is refused.
 static int time_tm_of(int type, const char *text, int year, int month, int day, int weekday,
                       int day_of_year) {
-    unsigned char bytes[TIME_TEXT_ROOM];
+    unsigned char bytes[TIME_TEXT_CAP];
     size_t len = strlen(text);
     REQUIRE(len < sizeof bytes);
     memcpy(bytes, text, len);

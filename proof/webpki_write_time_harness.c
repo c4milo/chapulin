@@ -1,5 +1,5 @@
 // Proves: webpki_time_len and webpki_write_time are memory safe and free of
-// UB over every packed value and any room, that the second writes as many
+// UB over every packed value and any buffer, that the second writes as many
 // bytes as the first says, that they are a UTCTime through 2049 and a
 // GeneralizedTime from 2050 on (RFC 5280 section 4.1.2.5), and that each
 // character is a digit and the last one 'Z'. bin/certificate_sign_test reads
@@ -19,7 +19,7 @@ int main(void) {
     wb_init(&w, out, cap);
     size_t len = webpki_time_len(packed);
     webpki_write_time(&w, packed);
-    __CPROVER_assert(w.err == (len > cap), "it fails only where the room is short");
+    __CPROVER_assert(w.err == (len > cap), "it fails only where the buffer is short");
     if (!w.err) {
         int utc = packed < UINT64_C(20500101000000);
         __CPROVER_assert(w.len == len && len == (utc ? 15 : 17), "the length it said");

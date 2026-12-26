@@ -164,11 +164,11 @@ static uint8_t g_pin_b[PIN_LEN];
 //   openssl x509 -in server.crt -outform DER | wc -c
 //
 // Add the 4-byte message header and the certificate-list framing, then
-// leave room. Count every certificate the server sends, not only the
+// leave space. Count every certificate the server sends, not only the
 // leaf — pinned mode ignores the extra ones but still buffers them — and
 // count a stapled OCSP response or SCT list, which the server carries in
 // the same message. A self-signed P-256 certificate runs about 600 bytes
-// and an RSA-3072 one about 1.2 kB, so 2048 holds either with room to
+// and an RSA-3072 one about 1.2 kB, so 2048 holds either with space to
 // spare. A buffer too small fails the handshake with CH_ECAP mid-flight,
 // not at setup with CH_EINVAL.
 static uint8_t g_rxbuf[2048];

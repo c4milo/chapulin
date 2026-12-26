@@ -11,7 +11,7 @@
 // Each call reads DER that the caller holds, and gives ranges inside
 // those bytes. It copies nothing, allocates nothing and keeps no pointer
 // once it returns. ch_x509_integer_read alone writes bytes: an INTEGER's
-// absolute value, to a room of the caller's. Each holds what it reads to
+// absolute value, to a buffer of the caller's. Each holds what it reads to
 // canonical DER (x509_der.h): a definite length in its shortest form, at
 // most 65,535 bytes. Each OBJECT IDENTIFIER a call gives holds one byte
 // or more, each subidentifier in its fewest bytes (X.690 section

@@ -105,13 +105,13 @@ static void eta_narrow_step(void) {
                      "eta_narrow: the move's bits from 5 up");
 }
 
-// eta_compact runs these three parts on one array of MLDS_ETA_ROOM 16-bit
+// eta_compact runs these three parts on one array of MLDS_ETA_CAP 16-bit
 // entries, whose bytes are at least MLDS_ETA_SPAN. Each part is proved here
 // over an object of the size its parameter names. So the passes on 8-bit
 // entries are held below MLDS_ETA_SPAN, which the bytes of the 16-bit
 // entries alone would not show.
 static void eta_passes_wide_step(void) {
-    uint16_t entries[MLDS_ETA_ROOM] = {0};
+    uint16_t entries[MLDS_ETA_CAP] = {0};
     for (unsigned i = 0; i < MLDS_ETA_HALVES; i++) {
         entries[i] = nondet_u16();
     }
@@ -119,7 +119,7 @@ static void eta_passes_wide_step(void) {
 }
 
 static void eta_entries_narrow_step(void) {
-    uint16_t entries[MLDS_ETA_ROOM] = {0};
+    uint16_t entries[MLDS_ETA_CAP] = {0};
     for (unsigned i = 0; i < MLDS_ETA_HALVES; i++) {
         entries[i] = nondet_u16();
     }

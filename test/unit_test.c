@@ -456,7 +456,7 @@ int main(int argc, char **argv) {
     test_writable_len();
     test_write_parts();
     test_key_update_one_answer();
-    test_key_update_owed_at_close();
+    test_key_update_pending_at_close();
     test_key_update_at_epoch_cap();
     test_key_update_run();
     test_key_update_run_refusal_order();

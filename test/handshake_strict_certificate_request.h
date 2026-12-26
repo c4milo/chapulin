@@ -5,7 +5,7 @@
 #ifndef CH_TEST_HANDSHAKE_STRICT_CERTIFICATE_REQUEST_H
 #define CH_TEST_HANDSHAKE_STRICT_CERTIFICATE_REQUEST_H
 
-// The room one test request takes: the context and block lengths, then at
+// The buffer one test request takes: the context and block lengths, then at
 // most three extensions of a few bytes each.
 #define CR_CASE_CAP 64
 

@@ -228,7 +228,7 @@ typedef struct {
     // flight allows has gone out, and hrr_psk_offered that the hello it answered carried
     // pre_shared_key, which the second hello may then update and may not add
     // (rfc9846.txt:1204-1206). compat_ccs records that the client sent a non-empty
-    // session id, so one dummy change_cipher_spec record is owed
+    // session id, so one dummy change_cipher_spec record is pending
     // (rfc9846.txt:6401-6403). sni_len is how many bytes of server_name the handshake
     // copied into cfg.sni_buf, and 0 when the client sent none or the name did not fit.
     // The server also writes psk_selected, which every build declares above. server, which a
@@ -316,7 +316,7 @@ typedef struct {
     uint8_t epoch_store_failed;
 #ifndef CH_TRANSPORT_QUIC_NONBLOCKING
     // 1 when the peer asked for a KeyUpdate below this side's epoch cap
-    // and this side has not sent one since. RFC 9846 §4.7.3 owes one
+    // and this side has not sent one since. RFC 9846 §4.7.3 requires one
     // answer before the next record of application data
     // (rfc9846.txt:3367-3373), so ch_write sends it then. One answer serves
     // every request read before it. key_update_run counts the KeyUpdates
@@ -325,7 +325,7 @@ typedef struct {
     // record_size_limit went out (io.h). The three sit in padding, and only a
     // TRUST=webpki ch_tls grew, by 8 bytes (docs/decisions.md 166). A
     // TRANSPORT=quic-nonblocking build declares none: RFC 9001 forbids both.
-    uint8_t key_update_owed;
+    uint8_t key_update_pending;
     uint8_t key_update_run;
     uint8_t limit_sent;
 #endif
@@ -412,7 +412,7 @@ typedef struct {
     // ch_quic_negotiated_version reports it. Public, like group: the caller
     // read it off the wire.
     uint32_t quic_negotiated_version;
-    // The one handshake message the client owes, staged whole until
+    // The one handshake message the client has to send, staged whole until
     // ch_quic_crypto_out hands it out. It carries no REC_HDR prefix:
     // RFC 9001 §4.1.3 takes the unprotected content of a handshake
     // record as the content of a CRYPTO frame, so nothing writes a

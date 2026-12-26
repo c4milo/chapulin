@@ -7,6 +7,6 @@ reason: The ch_cfg builder copies a list longer than its Limits cap
   the first anchor list, ALPN list and chain over each cap.
 
 --- old
-    if (items.len > room.len) return error.Invalid;
+    if (items.len > buffer.len) return error.Invalid;
 --- new
-    if (items.len > room.len + 1) return error.Invalid;
+    if (items.len > buffer.len + 1) return error.Invalid;

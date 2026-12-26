@@ -10,8 +10,8 @@ reason: the KeyUpdate this side sends ends the peer's run, so a peer that
 
 --- old
     t->send_epochs++;
-    t->key_update_owed = 0;
+    t->key_update_pending = 0;
 --- new
     t->send_epochs++;
-    t->key_update_owed = 0;
+    t->key_update_pending = 0;
     t->key_update_run = 0;

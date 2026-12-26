@@ -3,7 +3,7 @@
 // scram.h states:
 // - it answers CH_OK or CH_EINVAL, and CH_EINVAL for every cpu value
 //   cpu_value_ok refuses;
-// - a refusal runs no hash and writes nothing: the output room and
+// - a refusal runs no hash and writes nothing: the output buffer and
 //   *out_len are as they were;
 // - an acceptance runs one hash, over the whole of cert and no other
 //   bytes, and *out_len is that hash's digest length, 32, 48 or 64;

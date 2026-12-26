@@ -39,15 +39,15 @@
 #define PEM_MAX 8192
 #define DER_MAX 4096
 #define CHAIN_MAX 4
-// Room for a whole record of the largest plaintext and its overhead.
-#define RECORD_ROOM (16384 + 256)
-// Room for the response's records at the least record_size_limit a client
+// Space for a whole record of the largest plaintext and its overhead.
+#define RECORD_CAP (16384 + 256)
+// Space for the response's records at the least record_size_limit a client
 // may set, 64 bytes (RFC 8449 §4), which takes five records.
-#define RESPONSE_ROOM (RESPONSE_LEN + 5 * REC_OVERHEAD)
+#define RESPONSE_CAP (RESPONSE_LEN + 5 * REC_OVERHEAD)
 
-static uint8_t rx_buf[RECORD_ROOM];
+static uint8_t rx_buf[RECORD_CAP];
 // The response, written at REC_HDR and sealed into records where it lies.
-static uint8_t tx_buf[RESPONSE_ROOM];
+static uint8_t tx_buf[RESPONSE_CAP];
 static uint8_t chain_der[DER_MAX];
 static ch_cert chain[CHAIN_MAX];
 static uint8_t priv[32];
@@ -64,7 +64,7 @@ static ch_tcp_priv session;
 // that no call has consumed yet.
 static struct {
     int fd;
-    uint8_t bytes[RECORD_ROOM];
+    uint8_t bytes[RECORD_CAP];
     size_t len;
 } wire;
 

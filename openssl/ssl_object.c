@@ -8,11 +8,11 @@
 #include "error_queue.h"
 #include "ssl_settings.h"
 
-// Room in an SSL's output beside the certificates of a flight, in bytes:
+// Space in an SSL's output beside the certificates of a flight, in bytes:
 // the other messages of the flight, and the header and tag of the records
 // that carry them. The largest is ML-KEM-1024's ServerHello, 1.7 kB, and
 // an ML-DSA-87 CertificateVerify, 4.7 kB.
-#define SSL_FLIGHT_ROOM 8192
+#define SSL_FLIGHT_REST_LEN_MAX 8192
 
 // The plaintext of each record of a client's last flight, in bytes, and
 // the bytes each record adds: a 5-byte header, the inner content type
@@ -27,7 +27,7 @@
 static size_t output_cap_for(const SSL_CTX *ctx) {
     size_t chain_len = own_identity_chain_len_max(&ctx->identity);
     size_t records = chain_len / SSL_FLIGHT_RECORD_PT;
-    size_t flight = chain_len + records * SSL_RECORD_OVERHEAD + SSL_FLIGHT_ROOM;
+    size_t flight = chain_len + records * SSL_RECORD_OVERHEAD + SSL_FLIGHT_REST_LEN_MAX;
     return flight > SSL_OUTPUT_CAP ? flight : SSL_OUTPUT_CAP;
 }
 
@@ -100,7 +100,7 @@ void SSL_free(SSL *ssl) {
     }
     ssl_identity_free(ssl);
     OPENSSL_free(ssl->handshake);
-    OPENSSL_free(ssl->peer_room);
+    OPENSSL_free(ssl->peer_buffer);
     peer_chain_free(ssl->peer);
     BIO_free_all(ssl->wbio);
     BIO_free_all(ssl->rbio);

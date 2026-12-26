@@ -163,9 +163,9 @@ static void render_flight(mock_server *s) {
 // takes each whole message. The client Finished gets a NewSessionTicket,
 // and the records after it open under the client's application secret.
 static void take_handshake(mock_server *s, const uint8_t *pt, size_t n) {
-    const size_t room = sizeof s->client_flight;
-    CHECK(s->client_flight_len <= room && n <= room - s->client_flight_len);
-    if (s->client_flight_len > room || n > room - s->client_flight_len) {
+    const size_t space = sizeof s->client_flight;
+    CHECK(s->client_flight_len <= space && n <= space - s->client_flight_len);
+    if (s->client_flight_len > space || n > space - s->client_flight_len) {
         return;
     }
     memcpy(s->client_flight + s->client_flight_len, pt, n);

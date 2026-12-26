@@ -122,7 +122,7 @@ int CRYPTO_new_ex_data(int class_index, void *obj, CRYPTO_EX_DATA *ad);
 // index's pointer, then frees what CRYPTO_set_ex_data allocated.
 void CRYPTO_free_ex_data(int class_index, void *obj, CRYPTO_EX_DATA *ad);
 // Stores val at idx, 0 to 31, and returns 1. The first pointer an object
-// holds allocates its room. Returns 0 with an error queued for another
+// holds allocates its buffer. Returns 0 with an error queued for another
 // idx and when the allocation fails.
 int CRYPTO_set_ex_data(CRYPTO_EX_DATA *ad, int idx, void *val);
 // The pointer at idx, or NULL for one never set or another idx.

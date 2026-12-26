@@ -24,7 +24,7 @@
 #define QUIC_CLIENT_MESSAGE_MAX 2048
 
 static ch_trust_anchor quic_client_anchors[1];
-static uint8_t quic_client_room[sizeof server_buf];
+static uint8_t quic_client_buffer[sizeof server_buf];
 
 // The server of quic_loop_webpki.h, which asks its clients for a
 // certificate under mode. Its clock reads the instant the r2 chain is
@@ -38,8 +38,8 @@ static void asking_server(ch_cfg *scfg, uint8_t mode) {
     scfg->srv.client_auth = mode;
     scfg->srv.client_anchors = quic_client_anchors;
     scfg->srv.client_anchor_count = 1;
-    scfg->peer_chain = quic_client_room;
-    scfg->peer_chain_cap = sizeof quic_client_room;
+    scfg->peer_chain = quic_client_buffer;
+    scfg->peer_chain_cap = sizeof quic_client_buffer;
 }
 
 // The client's Certificate (RFC 9846 §4.5.1): an empty context, then the

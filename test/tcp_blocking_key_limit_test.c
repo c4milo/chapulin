@@ -119,7 +119,7 @@ static int served;
 // The server's flight up to its Finished, as srv_handshake.c's
 // hello_exchange and auth_flight send it for a hello that needs no
 // HelloRetryRequest. The client's session id is empty, so no dummy
-// change_cipher_spec is owed.
+// change_cipher_spec is pending.
 static int serve_flight(void) {
     client_hello ch;
     selection sel;
@@ -186,8 +186,8 @@ static void server_start(uint16_t suite) {
     srv_t.alpn_selected = CH_ALPN_NONE;
     srv_h.t = &srv_t;
     srv_h.alert = ALERT_DECODE_ERROR;
-    size_t room = srv_t.cfg.buf_len - REC_HDR - AEAD_TAG;
-    srv_h.record_size_limit = room > 0x4001 ? 0x4001 : (uint16_t)room;
+    size_t space = srv_t.cfg.buf_len - REC_HDR - AEAD_TAG;
+    srv_h.record_size_limit = space > 0x4001 ? 0x4001 : (uint16_t)space;
 }
 
 static ch_tls_priv client;
@@ -236,7 +236,7 @@ int main(void) {
         (void)printf("tcp_blocking_key_limit: under AES-128-GCM and AES-256-GCM each end sent one"
                      " KeyUpdate at its write key's last sequence number and the other read on"
                      " across it, the sender cap failed the write with internal_error, an"
-                     " answer owed at the ceiling went out as its one KeyUpdate, and ChaCha20"
+                     " answer pending at the ceiling went out as its one KeyUpdate, and ChaCha20"
                      " sent none\n");
         return 0;
     }

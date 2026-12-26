@@ -1,5 +1,5 @@
 // Proves: ch_jws_sign (jws_sign.c) is memory safe and free of UB over any
-// cpu value, algorithm byte, key length, room and input of up to the
+// cpu value, algorithm byte, key length, buffer and input of up to the
 // harness's bounds, and that it keeps what jws.h states:
 // - it answers CH_OK, CH_ECAP or CH_EINVAL, and CH_EINVAL for a cpu value
 //   the object refuses, before any signer runs;
@@ -10,7 +10,7 @@
 //   SHA-256 on the instructions for the input that RS256 and ES256 sign
 //   (docs/decisions.md 330);
 // - on CH_OK it wrote the signature's length to *sig_len and no byte past
-//   the room; on any other answer *sig_len and the room are as they were.
+//   the buffer; on any other answer *sig_len and the buffer are as they were.
 //
 // The three signers are contract stubs that record their calls, write any
 // bytes and answer either verdict. Their own harnesses and tests prove
@@ -19,10 +19,10 @@
 // for RFC 7515's and RFC 8032's signatures. SHA-256 is harness.h's stub,
 // and the two stubs below of its calls on the hash instructions.
 //
-// Bounds. An RSA modulus of up to 72 bytes and a room of up to 80: the
+// Bounds. An RSA modulus of up to 72 bytes and a buffer of up to 80: the
 // dispatcher's tests and copies read the lengths and no byte of a key, so
 // a longer modulus takes the same path. At the 512-byte bound, with the
-// room symbolic, cbmc gave no verdict in 7 minutes.
+// buffer symbolic, cbmc gave no verdict in 7 minutes.
 #define CH_PROOF_STUB_SHA256
 #include "harness.h"
 
@@ -34,7 +34,7 @@
 #include "sha256.h"
 
 #define INPUT_MAX 4
-#define ROOM_MAX 80
+#define BUFFER_MAX 80
 #define MODULUS_MAX 72
 
 static int signer_calls;
@@ -66,7 +66,7 @@ int p256_sign_hedged_raw_cpu(uint32_t cpu, const uint8_t priv[P256_PRIV_LEN],
     __CPROVER_assert(cpu == caller_cpu, "es256: the caller's cpu value");
     __CPROVER_assert(__CPROVER_r_ok(priv, 32) && __CPROVER_r_ok(msg_hash, 32) &&
                          __CPROVER_r_ok(noise, P256_NOISE_LEN) && __CPROVER_w_ok(sig, 64),
-                     "es256: key, digest, noise readable and room writable");
+                     "es256: key, digest, noise readable and buffer writable");
     signer_calls++;
     fill_nondet(sig, 64);
     verdict = nondet_u8() & 1;
@@ -91,7 +91,7 @@ int ed25519_sign(uint32_t cpu, const uint8_t seed[32], const uint8_t *msg, size_
     __CPROVER_assert(cpu == caller_cpu, "eddsa: the caller's cpu value");
     __CPROVER_assert(__CPROVER_r_ok(seed, 32) && (msg_len == 0 || __CPROVER_r_ok(msg, msg_len)) &&
                          __CPROVER_w_ok(sig, 64),
-                     "eddsa: seed and message readable and room writable");
+                     "eddsa: seed and message readable and buffer writable");
     signer_calls++;
     fill_nondet(sig, 64);
     verdict = nondet_u8() & 1;
@@ -103,7 +103,7 @@ int main(void) {
     uint8_t scalar[32];
     uint8_t noise[CH_JWS_NOISE_LEN];
     uint8_t input[INPUT_MAX];
-    uint8_t sig[ROOM_MAX + 1];
+    uint8_t sig[BUFFER_MAX + 1];
     fill_nondet(scalar, sizeof scalar);
     fill_nondet(noise, sizeof noise);
     fill_nondet(input, sizeof input);
@@ -116,7 +116,7 @@ int main(void) {
     size_t input_len = nondet_size_t();
     size_t sig_cap = nondet_size_t();
     size_t priv_len = nondet_size_t();
-    __CPROVER_assume(input_len <= INPUT_MAX && sig_cap <= ROOM_MAX);
+    __CPROVER_assume(input_len <= INPUT_MAX && sig_cap <= BUFFER_MAX);
     const void *priv = algorithm == CH_JWS_RS256 ? (const void *)&rsa : (const void *)scalar;
     __CPROVER_assume(priv_len <= (algorithm == CH_JWS_RS256 ? sizeof rsa : sizeof scalar));
     const uint8_t *n = nondet_u8() & 1 ? noise : NULL;
@@ -129,7 +129,7 @@ int main(void) {
 
     __CPROVER_assert(rc == CH_OK || rc == CH_ECAP || rc == CH_EINVAL, "one of its three codes");
     __CPROVER_assert(signer_calls <= 1, "one signer at most");
-    __CPROVER_assert(sig[sig_cap] == after, "no byte past the room is written");
+    __CPROVER_assert(sig[sig_cap] == after, "no byte past the buffer is written");
     if (!cpu_value_ok(cpu)) {
         __CPROVER_assert(rc == CH_EINVAL && signer_calls == 0 && hw_calls == 0,
                          "a refused cpu value runs no signer and no hash");
@@ -155,7 +155,7 @@ int main(void) {
     }
     if (rc == CH_OK) {
         __CPROVER_assert(signer_calls == 1 && verdict == 1, "CH_OK only after a signer accepted");
-        __CPROVER_assert(sig_len <= sig_cap, "the signature fits the room");
+        __CPROVER_assert(sig_len <= sig_cap, "the signature fits the buffer");
     } else {
         __CPROVER_assert(sig_len == unset, "a refusal reports no length");
     }

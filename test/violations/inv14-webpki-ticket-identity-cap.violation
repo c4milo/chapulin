@@ -2,7 +2,7 @@ invariant: INV-14
 file: src/webpki_ticket.c
 catches: webpki_resume_test
 reason: the ticket shape admits an identity one byte over CH_TICKET_ID_MAX,
-  the largest one CH_HELLO_MAX makes room for, so the config passes
+  the largest one CH_HELLO_MAX makes space for, so the config passes
   and the hello does not fit. The first-invalid identity row objects.
 
 --- old

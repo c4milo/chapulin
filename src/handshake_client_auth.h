@@ -55,7 +55,7 @@
 #define HCA_SIG_MAX P256_SIG_MAX
 #endif
 #ifndef CH_CLIENT_SLOT_MLDSA87
-_Static_assert(HCA_SIG_MAX >= P256_SIG_MAX, "the room holds an ECDSA signature");
+_Static_assert(HCA_SIG_MAX >= P256_SIG_MAX, "the buffer holds an ECDSA signature");
 #endif
 
 // A whole CertificateVerify message: the handshake header, the scheme, the

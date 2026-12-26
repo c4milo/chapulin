@@ -42,7 +42,7 @@
 
 // Whether cfg's client-certificate fields hold one of the configurations
 // srv_cfg.h admits. A server that asks nothing, CH_CLIENT_AUTH_NONE, sets
-// no field of either arm and no peer_chain room. A server that asks,
+// no field of either arm and no peer_chain buffer. A server that asks,
 // CH_CLIENT_AUTH_OPTIONAL or CH_CLIENT_AUTH_REQUIRED, names one arm:
 //
 //   - The device arm: a CA key, pins, or both, by
@@ -51,7 +51,7 @@
 //     non-empty key, CRLs by webpki_crl.h's rule or none, and no field of
 //     the device arm.
 //
-// In a TRUST=webpki object it has either no peer_chain room or one of
+// In a TRUST=webpki object it has either no peer_chain buffer or one of
 // cfg->buf_len bytes or more, which holds any Certificate message the
 // session takes. Returns 1 or 0. srv_config_ok calls it for every server
 // init call.
@@ -90,7 +90,7 @@ int srv_send_certificate_request(handshake_state *h, const selection *sel);
 // the list against the pins and the CA key, and ch_srv_cfg.client_leaf then holds
 // the leaf's key. On CH_OK the session holds what matched, its index and
 // the hash of the leaf's SubjectPublicKeyInfo, cfg.peer_chain holds the
-// path when the caller of a TRUST=webpki object gave a room, *presented
+// path when the caller of a TRUST=webpki object gave a buffer, *presented
 // is 1, and the message is in the transcript.
 //
 // A message with an empty list is the client's answer that it has no

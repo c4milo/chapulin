@@ -32,7 +32,7 @@ static void test_store_loads_roots(void) {
     free_pair(&pair);
 }
 
-// What the info callback heard, in order.
+// What the info callback received, in order.
 #define INFO_EVENTS_MAX 16
 typedef struct {
     const SSL *ssl;
@@ -51,7 +51,7 @@ static void info_callback(const SSL *ssl, int type, int val) {
 }
 
 // The index of the first event of ssl with type at or after from, or
-// INFO_EVENTS_MAX where the callback heard none.
+// INFO_EVENTS_MAX where the callback received none.
 static size_t info_find(const SSL *ssl, int type, size_t from) {
     for (size_t i = from; i < info_event_count; i++) {
         if (info_events[i].ssl == ssl && info_events[i].type == type) {
@@ -61,7 +61,7 @@ static size_t info_find(const SSL *ssl, int type, size_t from) {
     return INFO_EVENTS_MAX;
 }
 
-// How many events the callback heard of ssl.
+// How many events the callback received of ssl.
 static size_t info_count(const SSL *ssl) {
     size_t count = 0;
     for (size_t i = 0; i < info_event_count; i++) {
@@ -79,7 +79,7 @@ static void info_pair(test_pair *pair, const char *root) {
     info_event_count = 0;
 }
 
-// Each side hears the start and the end of its handshake, with the
+// Each side gets the start and the end of its handshake, with the
 // state's text at each, and then each close_notify as a warning.
 static void test_info_callback(void) {
     test_pair pair = {0};
@@ -111,7 +111,7 @@ static void test_info_callback(void) {
 }
 
 // A client that refuses its server's chain chose unknown_ca, alert 48,
-// and the server read it: each side hears a fatal alert, and no end of a
+// and the server read it: each side gets a fatal alert, and no end of a
 // handshake. A connection in its handshake has no text of its own.
 static void test_info_callback_alerts(void) {
     test_pair pair = {0};
@@ -241,7 +241,7 @@ static void test_bio_printf(void) {
     CHECK(held->length == 4 + LONG_TEXT_LEN && held->data[4 + LONG_TEXT_LEN - 1] == 'x' &&
           memcmp(held->data + 4, long_text, LONG_TEXT_LEN) == 0);
     CHECK(BIO_get_mem_ptr(bio, NULL) == 0);
-    // An allocation fails: the long text asks for one, and the BIO for room.
+    // An allocation fails: the long text asks for one, and the BIO for a buffer.
     allocations_before_failure = 0;
     CHECK(BIO_printf(bio, "%s", long_text) == -1);
     allocations_before_failure = -1;

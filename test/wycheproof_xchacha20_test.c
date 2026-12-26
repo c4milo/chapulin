@@ -23,10 +23,10 @@ noreturn void ch_assert_fail(const char *cond, const char *file, int line) {
 #define CASES (sizeof wp_xchacha20 / sizeof wp_xchacha20[0])
 
 // The longest message of the suite is shorter than this.
-#define MESSAGE_ROOM 1024
+#define MESSAGE_CAP 1024
 
 static int opens(uint32_t cpu, size_t i) {
-    uint8_t plaintext[MESSAGE_ROOM];
+    uint8_t plaintext[MESSAGE_CAP];
     int rc =
         ch_xchacha20_poly1305_open(cpu, wp_xchacha20[i].key, wp_xchacha20[i].nonce,
                                    wp_xchacha20[i].aad, wp_xchacha20[i].aad_len, wp_xchacha20[i].ct,
@@ -35,7 +35,7 @@ static int opens(uint32_t cpu, size_t i) {
 }
 
 static int seals(uint32_t cpu, size_t i) {
-    uint8_t ciphertext[MESSAGE_ROOM];
+    uint8_t ciphertext[MESSAGE_CAP];
     uint8_t tag[CH_XCHACHA20_TAG_LEN];
     int rc = ch_xchacha20_poly1305_seal(cpu, wp_xchacha20[i].key, wp_xchacha20[i].nonce,
                                         wp_xchacha20[i].aad, wp_xchacha20[i].aad_len,
@@ -47,8 +47,8 @@ static int seals(uint32_t cpu, size_t i) {
 static size_t failures_under(uint32_t cpu) {
     size_t failures = 0;
     for (size_t i = 0; i < CASES; i++) {
-        if (wp_xchacha20[i].len > MESSAGE_ROOM) {
-            printf("FAIL Wycheproof XChaCha20-Poly1305 tcId %d: a message past MESSAGE_ROOM\n",
+        if (wp_xchacha20[i].len > MESSAGE_CAP) {
+            printf("FAIL Wycheproof XChaCha20-Poly1305 tcId %d: a message past MESSAGE_CAP\n",
                    wp_xchacha20[i].tc_id);
             failures++;
             continue;

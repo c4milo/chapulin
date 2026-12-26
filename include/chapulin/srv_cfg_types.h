@@ -215,7 +215,7 @@ typedef struct {
 #define CH_CLIENT_KEY_MAX 384
 #endif
 
-// The room where a server keeps the key of its client's leaf, from the
+// The buffer where a server keeps the key of its client's leaf, from the
 // client's Certificate to its CertificateVerify (ch_srv_cfg.client_leaf,
 // docs/decisions.md 324). The device arm writes it, and it holds a public
 // key alone. The fields belong to x509_client.h, which names this type

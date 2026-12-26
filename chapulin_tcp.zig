@@ -69,7 +69,7 @@ pub const alert_record_len: usize = if (has_tcp) c.CH_ALERT_RECORD_LEN else @com
 /// none.
 pub const key_update_record_len: usize = if (has_tcp) c.CH_KEY_UPDATE_RECORD_LEN else @compileError("key_update_record_len needs TRANSPORT=tcp-nonblocking");
 
-/// Where seal reads the plaintext in its buffer: REC_HDR bytes in, the room
+/// Where seal reads the plaintext in its buffer: REC_HDR bytes in, the buffer
 /// the first record's header takes.
 pub const plaintext_offset: usize = if (has_tcp) c.REC_HDR else @compileError("plaintext_offset needs TRANSPORT=tcp-nonblocking");
 
@@ -155,7 +155,7 @@ fn Session(comptime side: Side, comptime limits: chapulin.Limits) type {
         /// session is dead then. output_len counts what a failed call wrote,
         /// which the caller sends before the alert record_out returns.
         pub const record_in_flight = if (side == .client and has_client_identity) record_in_flight_client else @compileError("record_in_flight needs a client with a certificate slot");
-        /// ch_tcp_out: bytes the client owes, 0 when it owes none. After
+        /// ch_tcp_out: bytes the client has to send, 0 when it has none to send. After
         /// a failed record_in, the failure's alert record, and error.Invalid
         /// once all of it has been returned.
         pub const record_out = if (side == .client) record_out_client else @compileError("a server writes its flight from record_in");
@@ -189,7 +189,7 @@ fn Session(comptime side: Side, comptime limits: chapulin.Limits) type {
         /// ch_client_auth: the client a server session authenticated.
         pub const client_auth = if (side == .server and @hasDecl(c, "ch_client_auth")) shared.client_auth else @compileError("client_auth needs a server");
         /// Reserved. No C call starts a tcp-nonblocking KeyUpdate: seal
-        /// writes one into side, as the answer the peer's request owes or
+        /// writes one into side, as the answer the peer's request requires or
         /// when an AES-GCM write key cannot seal every record of a write.
         pub const key_update = @compileError("chapulin has no call that starts a tcp-nonblocking KeyUpdate");
 
@@ -388,10 +388,10 @@ fn Session(comptime side: Side, comptime limits: chapulin.Limits) type {
             return c.ch_writable_len(self.tls(), cap);
         }
 
-        /// ch_seal_room: the most plaintext one seal seals when its records and the KeyUpdate it
+        /// ch_seal_len_max: the most plaintext one seal seals when its records and the KeyUpdate it
         /// writes into side_buf share cap bytes (docs/decisions.md 253).
-        pub fn seal_room(self: *const Self, cap: usize) usize {
-            return c.ch_seal_room(self.tls(), cap);
+        pub fn seal_len_max(self: *const Self, cap: usize) usize {
+            return c.ch_seal_len_max(self.tls(), cap);
         }
 
         /// Bytes the last seal wrote into side_buf, which a seal that failed

@@ -82,7 +82,7 @@ _Static_assert(MLDS_ETA_HALVES <= (1U << MLDS_ETA_PASSES), "every move fits the 
 // device object; a harness may set it. In the padded form a pass writes
 // MLDS_ETA_SPAN positions, MLDS_ETA_HALVES rounded up to a multiple of 16,
 // and its first loop ends at a multiple of 16, so the counts of both loops
-// are multiples of 16. The arrays then hold MLDS_ETA_ROOM entries, and those
+// are multiples of 16. The arrays then hold MLDS_ETA_CAP entries, and those
 // from MLDS_ETA_HALVES up stay 0, so a read past the entries reads 0 and
 // stays in the array. gcc 13 at -O2 makes vector code only of a loop of such
 // a count, with a step it knows: it left the loops of decision 176's form in
@@ -98,7 +98,7 @@ _Static_assert(MLDS_ETA_HALVES <= (1U << MLDS_ETA_PASSES), "every move fits the 
 #endif
 #if MLDS_ETA_PADDED
 #define MLDS_ETA_SPAN 976U
-#define MLDS_ETA_ROOM (MLDS_ETA_SPAN + 16U)
+#define MLDS_ETA_CAP (MLDS_ETA_SPAN + 16U)
 // The entries that the conversion to 8-bit entries reads before it writes.
 #define MLDS_ETA_BLOCK 16U
 // The end of the positions the first loop of the pass of step s writes, plus
@@ -107,10 +107,10 @@ _Static_assert(MLDS_ETA_HALVES <= (1U << MLDS_ETA_PASSES), "every move fits the 
 _Static_assert(MLDS_ETA_SPAN % 16U == 0 && MLDS_ETA_SPAN >= MLDS_ETA_HALVES &&
                    MLDS_ETA_SPAN - MLDS_ETA_HALVES < 16U,
                "the span is the halves rounded up to a multiple of 16");
-_Static_assert(MLDS_ETA_HALVES + 15U <= MLDS_ETA_ROOM, "every read stays in the array");
+_Static_assert(MLDS_ETA_HALVES + 15U <= MLDS_ETA_CAP, "every read stays in the array");
 #else
 #define MLDS_ETA_SPAN MLDS_ETA_HALVES
-#define MLDS_ETA_ROOM MLDS_ETA_HALVES
+#define MLDS_ETA_CAP MLDS_ETA_HALVES
 #define MLDS_ETA_READ_END(s) MLDS_ETA_HALVES
 #endif
 
@@ -156,7 +156,7 @@ static uint8_t eta_choose_narrow(uint8_t one, uint8_t here, uint8_t above, unsig
 // mask, and the loops run in increasing order, so a read at p + step sees the
 // entry before this pass. Once p + step reaches MLDS_ETA_READ_END(step), it
 // is MLDS_ETA_HALVES or more, where no entry is kept, so the entry above is 0.
-static inline void eta_pass_wide(uint16_t entries[MLDS_ETA_ROOM], unsigned bit) {
+static inline void eta_pass_wide(uint16_t entries[MLDS_ETA_CAP], unsigned bit) {
     volatile uint16_t opaque = 1;
     uint16_t one = opaque;
     uint32_t step = 1U << bit;
@@ -207,7 +207,7 @@ static uint8_t eta_narrow(uint16_t wide) {
 }
 
 // The passes for bits 0 to 4, on the 16-bit entries.
-static void eta_passes_wide(uint16_t entries[MLDS_ETA_ROOM]) {
+static void eta_passes_wide(uint16_t entries[MLDS_ETA_CAP]) {
     // The padded form writes the passes out, so each pass's step is a
     // constant. gcc 13 makes no vector code of a pass whose step it does
     // not know. A device object keeps the loop.
@@ -225,8 +225,8 @@ static void eta_passes_wide(uint16_t entries[MLDS_ETA_ROOM]) {
 // compiles with -fno-strict-aliasing as well. 8-bit entry at lies in byte
 // at, inside 16-bit entry at / 2, which an earlier step read, or this one
 // at 0. So no write lands on an entry still to be read.
-_Static_assert(2U * MLDS_ETA_ROOM >= MLDS_ETA_SPAN, "the 16-bit entries hold the 8-bit entries");
-static uint8_t *eta_entries_narrow(uint16_t entries[MLDS_ETA_ROOM]) {
+_Static_assert(2U * MLDS_ETA_CAP >= MLDS_ETA_SPAN, "the 16-bit entries hold the 8-bit entries");
+static uint8_t *eta_entries_narrow(uint16_t entries[MLDS_ETA_CAP]) {
     uint8_t *narrow = (uint8_t *)entries;
 #if MLDS_ETA_PADDED
     // gcc writes the loop of the device form as scalar code, because its
@@ -267,7 +267,7 @@ static void eta_passes_narrow(uint8_t entries[MLDS_ETA_SPAN]) {
 
 // The ten passes, which leave the first 256 8-bit entries in the bytes of
 // the 16-bit entries.
-static const uint8_t *eta_compact(uint16_t entries[MLDS_ETA_ROOM]) {
+static const uint8_t *eta_compact(uint16_t entries[MLDS_ETA_CAP]) {
     eta_passes_wide(entries);
     uint8_t *narrow = eta_entries_narrow(entries);
     eta_passes_narrow(narrow);
@@ -291,7 +291,7 @@ uint32_t mlds_eta_entries(uint16_t *entries, const uint8_t *stream, size_t from,
 
 // The passes and the read-out of mlds_eta_from_stream_cpu, on the entries
 // of the array's form, by eta_compact.
-static void eta_coefficients(mld_poly *p, uint16_t entries[MLDS_ETA_ROOM]) {
+static void eta_coefficients(mld_poly *p, uint16_t entries[MLDS_ETA_CAP]) {
     const uint8_t *narrow = eta_compact(entries);
     // An empty position, which a stream that keeps fewer than 256 values
     // leaves, gives -2, so every coefficient stays in [-2, 2].
@@ -303,7 +303,7 @@ static void eta_coefficients(mld_poly *p, uint16_t entries[MLDS_ETA_ROOM]) {
 
 #if MLD_VECTOR_ETA_PASSES
 _Static_assert(MLDS_ETA_PADDED == 1 && MLDS_ETA_HALVES == MLD_VECTOR_ETA_HALVES &&
-                   MLDS_ETA_SPAN == MLD_VECTOR_ETA_SPAN && MLDS_ETA_ROOM == MLD_VECTOR_ETA_ROOM &&
+                   MLDS_ETA_SPAN == MLD_VECTOR_ETA_SPAN && MLDS_ETA_CAP == MLD_VECTOR_ETA_CAP &&
                    MLDS_ETA_MOVE_AT == MLD_VECTOR_ETA_MOVE_AT &&
                    MLDS_ETA_WIDE_PASSES == MLD_VECTOR_ETA_WIDE_PASSES,
                "mld_vector_eta_coefficients takes the form of this file's array");
@@ -315,7 +315,7 @@ uint32_t mlds_eta_from_stream(mld_poly *p, const uint8_t stream[MLDS_ETA_STREAM_
 
 uint32_t mlds_eta_from_stream_cpu(uint32_t cpu, mld_poly *p,
                                   const uint8_t stream[MLDS_ETA_STREAM_BYTES]) {
-    uint16_t entries[MLDS_ETA_ROOM];
+    uint16_t entries[MLDS_ETA_CAP];
 #if MLD_VECTOR_ETA
     uint32_t rejected = mld_lanes_eta_entries(cpu, entries, stream, MLDS_ETA_VECTOR_BYTES);
     rejected =
@@ -323,7 +323,7 @@ uint32_t mlds_eta_from_stream_cpu(uint32_t cpu, mld_poly *p,
 #else
     uint32_t rejected = mlds_eta_entries(entries, stream, 0, MLDS_ETA_STREAM_BYTES, 0);
 #endif
-    for (uint32_t at = MLDS_ETA_HALVES; at < MLDS_ETA_ROOM; at++) {
+    for (uint32_t at = MLDS_ETA_HALVES; at < MLDS_ETA_CAP; at++) {
         entries[at] = 0;
     }
 #if MLD_VECTOR_ETA_PASSES

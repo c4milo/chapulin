@@ -13,7 +13,7 @@
 #include "session_report.h"
 #include "x509_client_vectors.h"
 
-// The room where the server keeps the key of its client's leaf (srv_cfg.h).
+// The buffer where the server keeps the key of its client's leaf (srv_cfg.h).
 static ch_client_leaf raw_client_leaf;
 
 static const ch_cert raw_client_chain[1] = {

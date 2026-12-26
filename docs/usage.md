@@ -480,11 +480,11 @@ docs/decisions.md 247 and 248):
   `TRANSPORT=tcp-blocking` build exports it too, as the most plaintext
   one `ch_write` sends in `cap` bytes of records, the KeyUpdate record
   included.
-- `ch_seal_room(&tls, cap)` is the most plaintext whose records and the
+- `ch_seal_len_max(&tls, cap)` is the most plaintext whose records and the
   KeyUpdate record one `ch_seal_in_place` writes into `side` fit `cap`
   bytes together. Ask it in place of `ch_writable_len` when you send
   `side`'s record and the records from one buffer. Ask after your reads
-  and right before the seal: a record you read can owe the peer an
+  and right before the seal: a record you read can require an
   answer. With no KeyUpdate due for that write, it answers what
   `ch_writable_len` answers.
 - `ch_close_out(&tls, out, cap, &out_len)` writes your close_notify into
@@ -516,7 +516,7 @@ docs/decisions.md 247 and 248):
   under the old key, and the data under the next key (RFC 9846 §4.7.3).
   One answer serves every request read since your side's last KeyUpdate.
   A session that never writes again never answers, which §4.7.3 allows:
-  it owes the answer before its next data record, and `ch_close_out`
+  it has to send the answer before its next data record, and `ch_close_out`
   writes its close_notify alone. A record carries at most one KeyUpdate, as its
   last message (RFC 9846 §5.1), and a record with bytes after a KeyUpdate
   fails the read.
@@ -538,7 +538,7 @@ docs/decisions.md 247 and 248):
   a sender. When the key cannot seal every record of a write,
   `ch_seal_in_place` writes one KeyUpdate record into `side` first and
   seals the whole write under the next key, and the peer reads across the
-  change. When an answer is owed then, the one KeyUpdate is both. RFC
+  change. When an answer is pending then, the one KeyUpdate is both. RFC
   9846 §4.7.3 lets a sender send 2^48 - 1 KeyUpdates, and a session that
   has sent that many cannot replace a key at its ceiling: that call
   returns `CH_ECAP`, fails the session and writes internal_error into
@@ -567,7 +567,7 @@ presents one only in a connection that starts in its version
 (`ch_ticket.quic_version`). The Retry token
 binds the original version through its tag. QUIC version 2 is complete in
 both roles.
-[`docs/quic_server.md`](quic_server.md) states what chapulin owes one,
+[`docs/quic_server.md`](quic_server.md) states what chapulin gives one,
 which is the keys, the packet protection and that token, and nothing above
 them. Both
 roles have completed handshakes with another implementation, in a test
@@ -594,7 +594,7 @@ host object whose caller sets `CH_CPU_CONSTANT_TIME_AES` and ChaCha20 first
 otherwise (entries 80 and 89). The
 default build selects ChaCha20 alone and does not meet that section.
 [`docs/aes_suite.md`](aes_suite.md) states what the suite rests on and
-what it still owes.
+what it still has to send.
 
 Every server build holds X25519MLKEM768, x25519 and secp256r1 and prefers
 the hybrid: a client that lists it gets it, in one round trip when its

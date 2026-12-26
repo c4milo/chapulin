@@ -40,7 +40,7 @@ jobs:
   # In the second run, rsa_ifma_sign_power ran to the 1800 s budget of a
   # cover run, and in the first it took 1505 s. Its floor line now gives
   # it 3600 s, so it can add 30 minutes to part 2, which then takes 156.
-  # A part that the limit stops writes no table, so the limit leaves room
+  # A part that the limit stops writes no table, so the limit leaves space
   # for more such runs. 330 minutes is 2.1 times 156, and the 174 minutes
   # between them hold about five more cover runs to the 1800 s budget.
   # From 2026-11-01 to 2026-11-03 the parts took 212 to 274, 185 to 221

@@ -105,7 +105,7 @@ int srv_kex_share(handshake_state *h, const client_hello *ch, uint16_t group,
 // The ML-KEM-1024 shared secret is the whole input keying material, as
 // handshake_flight.c's kem_secret reads it on the profile's client. It
 // cannot be refused: decapsulation is the client's, and the encapsulation
-// above already ran the one check the server owes.
+// above already ran the one check the server has to make.
 int srv_kex_secret(handshake_state *h, const client_hello *ch, uint16_t group,
                    uint8_t ikm[SRV_KEX_SECRET_MAX], size_t *ikm_len) {
     (void)ch;
@@ -310,7 +310,7 @@ int srv_kex_secret(handshake_state *h, const client_hello *ch, uint16_t group,
     if (group == CH_GROUP_MLKEM1024) {
         // The ML-KEM-1024 shared secret is the whole input keying
         // material, and nothing here can refuse it: decapsulation is the
-        // client's, and srv_kex_share ran the one check the server owes.
+        // client's, and srv_kex_share ran the one check the server has to make.
         memcpy(ikm, h->mlkem_ss, MLKEM_SS_LEN);
         *ikm_len = MLKEM_SS_LEN;
         ct_wipe(h->mlkem_ss, sizeof h->mlkem_ss);

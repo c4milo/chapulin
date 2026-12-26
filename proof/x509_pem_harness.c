@@ -10,7 +10,7 @@
 //
 // 2^40 stands for no cap. ch_p256_key_from_pem passes its caller's leaf
 // with no cap of its own. A chain's and a bundle's blocks are at most the
-// caller's DER room. No leaf that a caller holds in memory is 2^40 bytes
+// caller's DER buffer. No leaf that a caller holds in memory is 2^40 bytes
 // long.
 //
 // proof/x509_pem_key_harness.c proves the two key readers.

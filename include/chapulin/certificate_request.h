@@ -50,9 +50,9 @@
 #define CH_CERTIFICATE_REQUEST_NAMES_MAX 100
 #define CH_DNS_NAME_LEN_MAX 253
 
-// The room that holds the request of name_count names, names_len bytes
+// The buffer that holds the request of name_count names, names_len bytes
 // together.
-#define CH_CERTIFICATE_REQUEST_ROOM(names_len, name_count)                                         \
+#define CH_CERTIFICATE_REQUEST_LEN_MAX(names_len, name_count)                                      \
     ((size_t)256 + (names_len) + (size_t)4 * (name_count))
 
 // The bytes of a certificate's serial number, which the caller draws.
@@ -160,7 +160,7 @@ int CH_MUST_USE ch_p256_key_to_pem(uint32_t cpu, const uint8_t priv[32],
 // there twice.
 //
 // Returns CH_OK with *der_len the length. A der_cap of
-// CH_CERTIFICATE_REQUEST_ROOM always fits. Returns CH_ECAP when der_cap is
+// CH_CERTIFICATE_REQUEST_LEN_MAX always fits. Returns CH_ECAP when der_cap is
 // too small. Returns CH_EINVAL for a cpu value the object refuses, a priv
 // that is not from 1 to n-1, a noise of zeros alone, no name, more than
 // CH_CERTIFICATE_REQUEST_NAMES_MAX, or a name the rule above refuses, and

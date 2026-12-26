@@ -127,7 +127,7 @@ uint32_t mld_vector_eta_entries(uint16_t *entries, const uint8_t *stream, size_t
 // After the NEON entries, so the passes' helpers are this arm's alone.
 #include "mldsa_eta_neon.h"
 
-void mld_vector_eta_coefficients(mld_poly *p, uint16_t entries[MLD_VECTOR_ETA_ROOM]) {
+void mld_vector_eta_coefficients(mld_poly *p, uint16_t entries[MLD_VECTOR_ETA_CAP]) {
     eta_coefficients_neon(p, entries);
 }
 
@@ -453,7 +453,7 @@ void mld_vector_unpack_mask(mld_poly *p, const uint8_t in[MLD_Z_BYTES]) {
 
 #include "mldsa_eta_avx2.h"
 
-void mld_vector_eta_coefficients(mld_poly *p, uint16_t entries[MLD_VECTOR_ETA_ROOM]) {
+void mld_vector_eta_coefficients(mld_poly *p, uint16_t entries[MLD_VECTOR_ETA_CAP]) {
     eta_coefficients_lanes(p, entries);
     _mm256_zeroall();
 }

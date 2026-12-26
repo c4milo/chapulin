@@ -2,7 +2,7 @@
 // TRANSPORT=tcp-blocking session and tcp_seal.c's in-place seal of a
 // TRANSPORT=tcp-nonblocking one (docs/decisions.md 248). Each record
 // carries at most record_plaintext_max bytes, a KeyUpdate goes out when an
-// answer is owed or an AES-GCM key is at its last data record, and
+// answer is pending or an AES-GCM key is at its last data record, and
 // records_fill says what a buffer of cap bytes of records carries. tls.h
 // and tcp_nonblocking.h state the calls' contracts; this header holds one
 // copy of each rule, so the two writes cannot drift. A
@@ -45,15 +45,15 @@ static inline size_t records_per_key(const ch_tls_priv *t) {
 }
 
 // How many more data records ch_write seals under the current write key
-// before it sends a KeyUpdate. It is 0 while the peer's request is owed an
-// answer (ch_tls.key_update_owed), because RFC 9846 §4.7.3 sends that
+// before it sends a KeyUpdate. It is 0 while the peer's request awaits an
+// answer (ch_tls.key_update_pending), because RFC 9846 §4.7.3 sends that
 // answer before the next data record (rfc9846.txt:3367-3370). Otherwise it
 // is the part of records_per_key the key has not sealed: an AES-GCM data
 // record takes a sequence number below REC_AES_GCM_RECORDS_MAX - 1.
 // ch_write and ch_writable_len both read it, as they both read the record
 // limit through record_plaintext_max.
 static inline size_t records_before_key_update(const ch_tls_priv *t) {
-    if (t->key_update_owed) {
+    if (t->key_update_pending) {
         return 0;
     }
     size_t per_key = records_per_key(t);
@@ -118,7 +118,7 @@ static inline size_t writable_len_in_place(size_t cap, size_t limit, size_t per_
     return fill;
 }
 
-// ch_seal_room in a TRANSPORT=tcp-nonblocking build (tcp_seal.c): the most
+// ch_seal_len_max in a TRANSPORT=tcp-nonblocking build (tcp_seal.c): the most
 // plaintext one ch_seal_in_place seals when its records and the KeyUpdate
 // record it writes into side share cap bytes, as a caller that sends both
 // from one buffer needs. before is what records_before_key_update answers.
@@ -129,9 +129,10 @@ static inline size_t writable_len_in_place(size_t cap, size_t limit, size_t per_
 // answer is the larger of the two. Every n up to it fits too: an n of more
 // than before records is larger than without, so the answer was with. A
 // pure function of four numbers, so test/diff_writable_len.h compares it in
-// every build with spec/lean/Spec/TlsWrite.lean's sealRoomInPlace, whose
-// sealRoomInPlace_le_cap proves the answer is at most cap.
-static inline size_t seal_room_in_place(size_t cap, size_t limit, size_t per_key, size_t before) {
+// every build with spec/lean/Spec/TlsWrite.lean's sealLenMaxInPlace, whose
+// sealLenMaxInPlace_le_cap proves the answer is at most cap.
+static inline size_t seal_len_max_in_place(size_t cap, size_t limit, size_t per_key,
+                                           size_t before) {
     size_t without = writable_len_in_place(cap, limit, before);
     if (cap < CH_KEY_UPDATE_RECORD_LEN) {
         return without;

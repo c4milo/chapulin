@@ -175,7 +175,7 @@ static int start_client(SSL *s) {
     cfg->cipher_suites = s->suites.count != 0 ? s->suites.suites : NULL;
     cfg->cipher_suite_count = s->suites.count;
     cfg->on_ticket = client_keeps_tickets(s) ? session_on_ticket : NULL;
-    cfg->peer_chain = s->peer_room;
+    cfg->peer_chain = s->peer_buffer;
     cfg->peer_chain_cap = SSL_HANDSHAKE_CAP;
     if (!fill_own_certificate(s, cfg)) {
         return 0;
@@ -258,7 +258,7 @@ static uint8_t crl_scope(const X509_STORE *store) {
 
 // What a server that asks gives chapulin: whether a client with no
 // certificate may connect, the roots a client's chain must reach, and the
-// room for the certificates of that chain (srv_cfg.h).
+// space for the certificates of that chain (srv_cfg.h).
 static void fill_client_auth(const SSL *s, ch_cfg *cfg) {
     int required = (s->verify_mode & SSL_VERIFY_FAIL_IF_NO_PEER_CERT) != 0;
     cfg->srv.client_auth = required ? CH_CLIENT_AUTH_REQUIRED : CH_CLIENT_AUTH_OPTIONAL;
@@ -268,7 +268,7 @@ static void fill_client_auth(const SSL *s, ch_cfg *cfg) {
         cfg->srv.client_crls = s->store->roots.crls;
         cfg->srv.client_crl_count = s->store->roots.crl_count;
     }
-    cfg->peer_chain = s->peer_room;
+    cfg->peer_chain = s->peer_buffer;
     cfg->peer_chain_cap = SSL_HANDSHAKE_CAP;
 }
 
@@ -360,12 +360,12 @@ int config_start(SSL *s) {
     }
     take_store(s);
     s->handshake = OPENSSL_malloc(SSL_HANDSHAKE_CAP);
-    // The room for the peer's certificates is as long as the handshake
+    // The buffer for the peer's certificates is as long as the handshake
     // buffer, the least chapulin takes (webpki_cfg.h). A client has one,
     // and a server that asks its client for a certificate.
     int keeps_peer = s->role == SSL_ROLE_CLIENT || server_asks(s);
-    s->peer_room = keeps_peer ? OPENSSL_malloc(SSL_HANDSHAKE_CAP) : NULL;
-    if (s->handshake == NULL || (keeps_peer && s->peer_room == NULL)) {
+    s->peer_buffer = keeps_peer ? OPENSSL_malloc(SSL_HANDSHAKE_CAP) : NULL;
+    if (s->handshake == NULL || (keeps_peer && s->peer_buffer == NULL)) {
         return failure_refuse(s, ERR_R_MALLOC_FAILURE, NULL);
     }
     if (s->role == SSL_ROLE_SERVER) {
@@ -374,7 +374,7 @@ int config_start(SSL *s) {
     }
     int started = s->role == SSL_ROLE_SERVER ? start_server(s) : start_client(s);
     if (started) {
-        // The callback hears the start while the state still reads as
+        // The callback gets the start while the state still reads as
         // before the handshake, as with OpenSSL.
         info_report(s, SSL_CB_HANDSHAKE_START, 1);
         s->phase = SSL_PHASE_HANDSHAKE;

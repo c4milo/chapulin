@@ -346,7 +346,7 @@ static void check_retry(uint32_t cpu) {
 // at, and a client that presents the r2 chain.
 static void check_client_certificate(uint32_t cpu) {
     static ch_trust_anchor client_anchors[1];
-    static uint8_t client_chain_room[sizeof srv_buf];
+    static uint8_t client_chain_len_max[sizeof srv_buf];
     const webpki_corpus_anchor *root = &webpki_corpus_anchors_root_p384[0];
     client_anchors[0] =
         (ch_trust_anchor){root->name, root->name_len, root->spki, root->spki_len, NULL, 0, 0};
@@ -356,8 +356,8 @@ static void check_client_certificate(uint32_t cpu) {
     scfg.srv.client_auth = CH_CLIENT_AUTH_REQUIRED;
     scfg.srv.client_anchors = client_anchors;
     scfg.srv.client_anchor_count = 1;
-    scfg.peer_chain = client_chain_room;
-    scfg.peer_chain_cap = sizeof client_chain_room;
+    scfg.peer_chain = client_chain_len_max;
+    scfg.peer_chain_cap = sizeof client_chain_len_max;
     test_clock_set(&scfg, test_server_seconds(), r2_row()->now_seconds);
     client_config(&ccfg, cpu);
     CHECK(r2_identity(&ccfg.client_ecdsa_p256));

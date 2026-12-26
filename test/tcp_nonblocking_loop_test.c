@@ -124,7 +124,7 @@ static const uint8_t cookie_key[SHA256_LEN] = {7};
 // The client's buffer is its build's floor, which sizes it for the
 // ServerHello it reads. The server's holds the client's hello, and a
 // KEX=pq client's carries the 1216-byte hybrid share and a ticket past
-// that floor, so that build gives the server room for the largest hello
+// that floor, so that build gives the server space for the largest hello
 // its client sends.
 #ifdef CH_KEX_PQ
 #define LOOP_SRV_BUF (REC_HDR + CH_HELLO_MAX)
@@ -199,7 +199,7 @@ static void client_config(ch_cfg *cfg) {
 #endif
 }
 
-// Moves everything the client owes into the server, and everything the
+// Moves everything the client has to send into the server, and everything the
 // server pushes back into to_client. Returns 0 on the first driver error.
 static int client_to_server(ch_tcp_priv *client, ch_tcp_priv *server) {
     uint8_t wire[WIRE_MAX];
@@ -309,7 +309,7 @@ static int run_handshake(ch_tcp_priv *client, ch_tcp_priv *server, const ch_cfg 
 #include "tcp_nonblocking_read_tests.h"
 #include "tcp_nonblocking_record_end_tests.h"
 #include "tcp_nonblocking_resume_tests.h"
-#include "tcp_nonblocking_seal_room_tests.h"
+#include "tcp_nonblocking_seal_len_max_tests.h"
 #include "tcp_nonblocking_seal_tests.h"
 #ifdef CH_RAND_SESSION
 #include "tcp_nonblocking_session_tests.h"
@@ -411,8 +411,8 @@ int main(void) {
     test_init_refuses_callbacks(&ccfg, &scfg);
     // Each write sealed where it lies, all of it or none (INV-74).
     test_seal_in_place(&client, &server);
-    // The room a seal and the KeyUpdate it writes take together (INV-80).
-    test_seal_room(&client, &server);
+    // The buffer a seal and the KeyUpdate it writes take together (INV-80).
+    test_seal_len_max(&client, &server);
     // Each in-place call on heap that ends where its bytes end, which the
     // sanitizers of make san-check hold to the byte.
     test_exact_fit(&client, &server);
@@ -443,7 +443,7 @@ int main(void) {
             " and sealed after, sends nothing after the peer's fatal alert and"
             " answers a 3-byte one with decode_error; the server refuses a client's"
             " NewSessionTicket; each write seals in place, all of it or none, and"
-            " ch_seal_room leaves room for the KeyUpdate a seal writes; the client"
+            " ch_seal_len_max leaves space for the KeyUpdate a seal writes; the client"
             " refuses a change_cipher_spec of another value, one past the count and"
             " an empty handshake record past the quiet cap; the client presents its"
             " RSA-PSS leaf under a pin and a CA key\n",

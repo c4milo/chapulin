@@ -117,7 +117,7 @@ int CH_MUST_USE ch_write_parts(ch_tls *t, const ch_part *parts, size_t part_coun
 //
 // When ch_write sends one KeyUpdate record among those records,
 // CH_KEY_UPDATE_RECORD_LEN bytes (above), this counts it: first, while the
-// answer to a peer's request is owed, and under an AES-GCM write key where
+// answer to a peer's request is pending, and under an AES-GCM write key where
 // the records would take the key to its ceiling. It counts one KeyUpdate
 // and no second: under an AES-GCM key it returns at most the plaintext of
 // the records the key has left and REC_AES_GCM_RECORDS_MAX - 1 records
@@ -126,7 +126,7 @@ int CH_MUST_USE ch_write_parts(ch_tls *t, const ch_part *parts, size_t part_coun
 // that is still more than a gigabyte.
 //
 // It reads the peer's limit, which ch_peer_limit reports, whether an
-// answer is owed, and under SUITE=aesgcm the write key's suite and
+// answer is pending, and under SUITE=aesgcm the write key's suite and
 // sequence number, and nothing else. ch_write still refuses a session
 // that is not connected, whatever this returns.
 //
@@ -155,7 +155,7 @@ size_t ch_writable_len(const ch_tls *t, size_t cap);
 // The wire length of one sealed KeyUpdate record, 27 bytes: REC_OVERHEAD,
 // the 4-byte handshake header and the 1-byte request_update (RFC 9846
 // §4.7.3). ch_write sends one before its first record while an answer to
-// the peer's request is owed, and one as the last record an AES-GCM write
+// the peer's request is pending, and one as the last record an AES-GCM write
 // key seals, and one record serves both (above). ch_read sends none: the
 // only record it sends is the alert of a failure.
 #define CH_KEY_UPDATE_RECORD_LEN (REC_OVERHEAD + 4 + 1)
@@ -163,7 +163,7 @@ size_t ch_writable_len(const ch_tls *t, size_t cap);
 // Receives into p (n >= 1), returning the byte count (>0), 0 at the end
 // of the peer's stream, or an error. Handles NewSessionTicket and
 // KeyUpdate internally. A KeyUpdate moves the read key, and one that asks
-// for an answer leaves it owed to the next ch_write (above).
+// for an answer leaves it pending until the next ch_write (above).
 //
 // It reads at most CH_KEY_UPDATE_RUN_MAX KeyUpdates in a row (public_sizes.h):
 // only a record of application data with one byte or more ends a run, in
@@ -205,7 +205,7 @@ int CH_MUST_USE ch_read(ch_tls *t, uint8_t *p, size_t n);
 #ifdef CH_EXPORTER
 // The longest exporter label this build takes, not counting a
 // terminator. 32 admits RFC 9266's "EXPORTER-Channel-Binding" at 24 and
-// leaves room; the EXPORTER axis sets hkdf.h's own cap to the same
+// leaves space; the EXPORTER axis sets hkdf.h's own cap to the same
 // number and tls.c asserts the two agree.
 #define CH_EXPORT_LABEL_MAX 32
 
@@ -242,7 +242,7 @@ int CH_MUST_USE ch_export(const ch_tls *t, const char *label, const uint8_t *con
 // close_notify before it closes its write direction, and this call is
 // what sends this side's, so a caller whose ch_read returned 0 for the
 // peer's close_notify still calls it. It sends no KeyUpdate first, even
-// when an answer to the peer's request is owed: RFC 9846 §4.7.3 owes that
+// when an answer to the peer's request is pending: RFC 9846 §4.7.3 requires that
 // answer before application data alone, and none follows the close.
 void ch_close(ch_tls *t);
 
@@ -265,7 +265,7 @@ void ch_close(ch_tls *t);
 // Otherwise the session fails whatever the send does, and the call
 // returns CH_OK when cfg.send took the whole record, CH_EIO when it did
 // not, and CH_ECAP when the write key can seal no more records (record.h).
-// It sends no KeyUpdate first, even when an answer is owed, as ch_close
+// It sends no KeyUpdate first, even when an answer is pending, as ch_close
 // sends none (docs/decisions.md 164).
 int CH_MUST_USE ch_fail(ch_tls *t, uint8_t description);
 #endif

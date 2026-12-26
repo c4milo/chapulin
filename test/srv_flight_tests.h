@@ -246,7 +246,7 @@ static void test_flight_select(void) {
     CHECK(sel.need_retry == 0 && sel.psk_selected == 0);
 
     // supported_groups names the group and key_share carries nothing for
-    // it, which is the one condition that owes a HelloRetryRequest.
+    // it, which is the one condition that requires a HelloRetryRequest.
     flight_hello.shares = 0;
     CHECK(srv_select(&hs, &flight_hello, &sel) == CH_OK && sel.need_retry == 1);
 }
@@ -487,7 +487,7 @@ static void test_flight_server_hello(void) {
         ((size_t)wire[REC_HDR + 1] << 16) | ((size_t)wire[REC_HDR + 2] << 8) | wire[REC_HDR + 3];
     CHECK(msg + 4 == body);
 
-    // An empty legacy_session_id owes no change_cipher_spec record.
+    // An empty legacy_session_id needs no change_cipher_spec record.
     wire_len = 0;
     CHECK(srv_send_compat_ccs(&hs, &flight_hello) == CH_OK);
     CHECK(wire_len == 0 && sess.compat_ccs == 0);

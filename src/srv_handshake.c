@@ -208,8 +208,8 @@ int srv_handshake(ch_tls_priv *t) {
     // once the hello has been read, when the client asks for less than
     // this build sends, and drops this value to 0 when the hello offered
     // none.
-    size_t room = t->cfg.buf_len - REC_HDR - AEAD_TAG;
-    h.record_size_limit = room > 0x4001 ? 0x4001 : (uint16_t)room;
+    size_t space = t->cfg.buf_len - REC_HDR - AEAD_TAG;
+    h.record_size_limit = space > 0x4001 ? 0x4001 : (uint16_t)space;
     t->peer_limit = CH_TX_PT;
     // ch_srv_accept zeroed the session, and 0 is the first protocol in
     // ch_cfg.alpn_protocols, so the no-selection value has to be written

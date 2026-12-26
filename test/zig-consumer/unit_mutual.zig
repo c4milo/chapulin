@@ -27,7 +27,7 @@ const has_client_mldsa = has_client_auth and !@hasField(c.ch_srv_cfg, "client_ca
 
 /// The C arrays the ch_cfg builder fills at the default Limits.
 var lists: chapulin.testing.Lists(.{}) = undefined;
-/// The same arrays with the room of the client's leaf, which a CA key or pins take.
+/// The same arrays with the buffer of the client's leaf, which a CA key or pins take.
 const auth_limits: chapulin.Limits = .{ .client_auth = true };
 var auth_lists: if (has_client_auth) chapulin.testing.Lists(auth_limits) else void = undefined;
 
@@ -52,24 +52,24 @@ const scalar = [_]u8{0x42} ** 32;
 const modulus = [_]u8{0x43} ** 256;
 const pins = [_]chapulin.SpkiPin{@splat(0xa1)};
 
-test "the Client values' ch_cfg under TRUST=webpki: both of the client's identities and the peer chain's room" {
+test "the Client values' ch_cfg under TRUST=webpki: both of the client's identities and the peer chain's buffer" {
     if (!has_client or !has_both_slots) return error.SkipZigTest;
     const rsa_key = std.mem.zeroes(chapulin.RsaKey);
-    var room: [64]u8 = undefined;
+    var buffer: [64]u8 = undefined;
     var values: chapulin.ClientOptions = .{ .trust = .{ .pins = .{ .pins = &pins } } };
     try expect(!chapulin.testing.client_presents(&values));
     values.ecdsa_p256 = .{ .chain = &chain, .public_key = &point, .private_key = &scalar };
     try expect(chapulin.testing.client_presents(&values));
     values.rsa_pss = .{ .chain = chain[1..], .public_key = &modulus, .private_key = &rsa_key };
-    values.peer_chain = &room;
+    values.peer_chain = &buffer;
     const got = try chapulin.testing.client_cfg(&values, .{}, &lists);
     var want = std.mem.zeroes(c.ch_cfg);
     want.spki_pins = @ptrCast(&pins);
     want.spki_pin_count = 1;
     want.client_ecdsa_p256 = .{ .chain = &lists.ecdsa_chain, .chain_count = 2, .priv = &scalar, .priv_len = 32, .@"pub" = &point, .pub_len = 64 };
     want.client_rsa_pss = .{ .chain = &lists.rsa_chain, .chain_count = 1, .priv = rsa_key.c_key(), .priv_len = @sizeOf(c.ch_rsa_priv), .@"pub" = &modulus, .pub_len = 256 };
-    want.peer_chain = &room;
-    want.peer_chain_cap = room.len;
+    want.peer_chain = &buffer;
+    want.peer_chain_cap = buffer.len;
     if (@hasField(c.ch_cfg, "cpu")) want.cpu = got.cpu;
     try expectFields(c.ch_cfg, want, got);
     for (chain, lists.ecdsa_chain[0..2]) |der, entry| {
@@ -143,11 +143,11 @@ test "RsaKey.init in a device object: the modulus and the private exponent, d ri
     try expectEqual(@as(u8, 0), key.c_key().d[0]);
     try expect(std.mem.eql(u8, key.c_key().d[1..256], &d));
     try expect(std.mem.allEqual(u8, key.c_key().d[256..], 0));
-    // The room's whole length is taken, one byte past it is not, and a d longer than n is not.
-    const room = [_]u8{0x45} ** c.CH_RSA_MODULUS_MAX;
-    try key.init(&room, &d);
-    try expectEqual(room.len, key.public_key().len);
-    try expectError(error.Invalid, key.init(&(room ++ [_]u8{0x45}), &d));
+    // The buffer's whole length is taken, one byte past it is not, and a d longer than n is not.
+    const buffer = [_]u8{0x45} ** c.CH_RSA_MODULUS_MAX;
+    try key.init(&buffer, &d);
+    try expectEqual(buffer.len, key.public_key().len);
+    try expectError(error.Invalid, key.init(&(buffer ++ [_]u8{0x45}), &d));
     try expect(std.mem.allEqual(u8, &key.bytes, 0));
     try expectError(error.Invalid, key.init(modulus[0..254], &d));
     try expect(std.mem.allEqual(u8, &key.bytes, 0));
@@ -164,7 +164,7 @@ test "the Server values' ch_cfg outside PROFILE=cnsa2: the key of the clients' C
         .client_ca_key = .{ .ecdsa_p256 = &point },
         .client_pins = &two_pins,
     };
-    // A session type without the room of the client's leaf refuses a CA key or pins.
+    // A session type without the buffer of the client's leaf refuses a CA key or pins.
     try expectError(error.Invalid, chapulin.testing.server_cfg(&values, .{}, &lists));
     var got = try chapulin.testing.server_cfg(&values, auth_limits, &auth_lists);
     var want = std.mem.zeroes(c.ch_cfg);
@@ -201,7 +201,7 @@ test "the Server values' ch_cfg outside PROFILE=cnsa2: the key of the clients' C
         want.srv.client_ca_algorithm = c.CH_CLIENT_CA_MLDSA87;
         try expectFields(c.ch_cfg, want, got);
     }
-    // No key leaves the three fields of the key clear, and no room beside no pin either.
+    // No key leaves the three fields of the key clear, and no buffer beside no pin either.
     values.client_ca_key = null;
     got = try chapulin.testing.server_cfg(&values, .{}, &lists);
     try expectEqual(@as(?*c.ch_client_leaf, null), got.srv.client_leaf);
@@ -252,37 +252,37 @@ test "the Server values' ch_cfg under PROFILE=cnsa2: the clients' CA and each pi
     try expectEqual(@as(u8, c.CH_CLIENT_MATCHED_PIN), @intFromEnum(chapulin.ClientMatch.pin));
 }
 
-test "the Server values' ch_cfg under TRUST=webpki: the request for a client's certificate, its CRLs and the peer chain's room" {
+test "the Server values' ch_cfg under TRUST=webpki: the request for a client's certificate, its CRLs and the peer chain's buffer" {
     if (!has_client_anchors) return error.SkipZigTest;
     const cookie_key = [_]u8{0x44} ** c.CH_SRV_COOKIE_KEY_LEN;
     const anchors = [_]chapulin.TrustAnchor{ .{ .name = "name one", .spki = "key one" }, .{ .name = "name two", .spki = "key two" } };
-    var anchor_room: [2]chapulin.Anchors.Entry = undefined;
-    const bundle = try chapulin.Anchors.init(&anchors, &anchor_room);
+    var anchor_buffer: [2]chapulin.Anchors.Entry = undefined;
+    const bundle = try chapulin.Anchors.init(&anchors, &anchor_buffer);
     const crls = [_][]const u8{ "first crl", "second crl" };
-    var room: [64]u8 = undefined;
+    var buffer: [64]u8 = undefined;
     var values: chapulin.ServerOptions = .{
         .cookie_key = &cookie_key,
         .client_auth = .optional,
         .client_anchors = &bundle,
         .client_crls = &crls,
         .client_crl_scope = .chain,
-        .peer_chain = &room,
+        .peer_chain = &buffer,
     };
     const got = try chapulin.testing.server_cfg(&values, .{}, &lists);
     var want = std.mem.zeroes(c.ch_cfg);
     want.srv.cookie_key = &cookie_key;
     want.srv.client_auth = c.CH_CLIENT_AUTH_OPTIONAL;
     // The session borrows the caller's array of anchors (docs/decisions.md 324).
-    want.srv.client_anchors = &anchor_room[0].anchor;
+    want.srv.client_anchors = &anchor_buffer[0].anchor;
     want.srv.client_anchor_count = 2;
     want.srv.client_crls = &lists.crls;
     want.srv.client_crl_count = 2;
     want.srv.client_crl_scope = c.CH_CRL_SCOPE_CHAIN;
-    want.peer_chain = &room;
-    want.peer_chain_cap = room.len;
+    want.peer_chain = &buffer;
+    want.peer_chain_cap = buffer.len;
     if (@hasField(c.ch_cfg, "cpu")) want.cpu = got.cpu;
     try expectFields(c.ch_cfg, want, got);
-    for (anchors, anchor_room) |anchor, entry| {
+    for (anchors, anchor_buffer) |anchor, entry| {
         try expectEqual(@as([*c]const u8, anchor.name.ptr), entry.anchor.name);
         try expectEqual(anchor.spki.len, entry.anchor.spki_len);
     }
@@ -332,7 +332,7 @@ const crl_pem =
 /// The SHA-256 of that DER.
 const crl_sha256 = [_]u8{ 0xd3, 0x0e, 0xf3, 0x92, 0xde, 0xfa, 0x72, 0x1b, 0xfa, 0x3e, 0x48, 0x6e, 0x4d, 0xed, 0x4c, 0xba, 0x1e, 0x2b, 0xa2, 0x76, 0xd1, 0x21, 0x93, 0xbd, 0x10, 0x77, 0x56, 0xd3, 0xc1, 0xac, 0x07, 0x08 };
 
-test "Crls.from_pem: CRL blocks decode into the caller's rooms, and a refusal is error.Invalid" {
+test "Crls.from_pem: CRL blocks decode into the caller's buffers, and a refusal is error.Invalid" {
     if (!@hasDecl(c, "ch_crls_from_pem")) return error.SkipZigTest;
     var der: [2 * 216]u8 = undefined;
     var slices: [2][]const u8 = undefined;
@@ -344,7 +344,7 @@ test "Crls.from_pem: CRL blocks decode into the caller's rooms, and a refusal is
     try expect(std.mem.eql(u8, &digest, &crl_sha256));
     const two = try chapulin.Crls.from_pem(.{}, crl_pem ++ crl_pem, &der, &slices);
     try expectEqual(@as(usize, 2), two.crls.len);
-    // Past the DER room, the slices, or the session type's crls_max.
+    // Past the DER buffer, the slices, or the session type's crls_max.
     try expectError(error.Invalid, chapulin.Crls.from_pem(.{}, crl_pem, der[0..215], &slices));
     try expectError(error.Invalid, chapulin.Crls.from_pem(.{}, crl_pem ++ crl_pem, &der, slices[0..1]));
     try expectError(error.Invalid, chapulin.Crls.from_pem(.{ .crls_max = 1 }, crl_pem ++ crl_pem, &der, &slices));

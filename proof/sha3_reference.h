@@ -77,7 +77,7 @@ static void reference_chi(uint64_t out[25], const uint64_t in[25]) {
 
 // rc(t), Algorithm 5: one bit of a round constant, from a shift register
 // of eight bits. r[0..7] is the standard's R, and r[8] holds the bit that
-// step 3a makes room for and step 3f drops.
+// step 3a makes space for and step 3f drops.
 static unsigned reference_rc(unsigned t) {
     unsigned r[9] = {1, 0, 0, 0, 0, 0, 0, 0, 0};
     for (unsigned i = 1; i <= t % 255; i++) {

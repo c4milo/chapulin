@@ -125,7 +125,7 @@ static int choose_version(ch_quic_priv *q) {
     return CH_OK;
 }
 
-// Everything the server owes once a hello is accepted, whether it was the
+// Everything the server has to send once a hello is accepted, whether it was the
 // first or the one that answered a HelloRetryRequest. The ServerHello
 // goes out at the Initial level and the rest at the Handshake level,
 // which is why h->level is written twice.

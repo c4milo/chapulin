@@ -181,7 +181,7 @@ static inline uint32_t ct_memeq_public(const uint8_t *a, const uint8_t *b, size_
 // build that still writes it stops here rather than stating nothing.
 //
 // INV-26 in docs/invariants.md states the bound these keep and what the
-// refused build would still owe. test/quic-builds.sh is the catch target.
+// refused build would still need. test/quic-builds.sh is the catch target.
 #ifdef CH_NATIVE_AES
 #error "CH_NATIVE_AES is gone: a host object's caller states the AES timing (cpu_cfg.h)"
 #endif

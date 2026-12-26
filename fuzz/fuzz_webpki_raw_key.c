@@ -20,7 +20,7 @@
 // one entry a byte past CH_WEBPKI_SPKI_MAX, so the fuzzer also starts on
 // the refusal at the cap with every pin in place. Every seed is shorter
 // than 4096 bytes, so libFuzzer's default limit of 4096 bytes sets how
-// long an input may grow: room for every pin and seven entries at the
+// long an input may grow: space for every pin and seven entries at the
 // cap. The harness asserts nothing beyond what AddressSanitizer checks.
 #include <stdint.h>
 #include <string.h>

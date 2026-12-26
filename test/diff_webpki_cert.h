@@ -51,7 +51,7 @@
 #include "webpki.h"
 #include "webpki_corpus.h"
 
-// Room for one byte past the largest certificate a Certificate message
+// Space for one byte past the largest certificate a Certificate message
 // carries, CH_WEBPKI_LEAF_PIN_CERT_MAX: the corpus leaf over
 // CH_WEBPKI_CERT_MAX, which SPKI pins alone take, is compared too, and
 // both sides refuse it here.
