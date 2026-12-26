@@ -356,9 +356,9 @@ void tls_close(ch_tls_priv *t) {
 // cfg.h writes CH_TRUST_MIN_RXBUF out as numbers because webpki.h,
 // which names the two flight terms, includes cfg.h, and record.h, which
 // names the record overhead, sits above it. This is where all of them
-// are visible, so a drift between them fails the build here: the
-// largest admitted Certificate message plus REC_OVERHEAD, the bytes of
-// the record that completes it (cfg.h, CH_MIN_RXBUF).
+// are visible, so a drift between them fails the build here: a
+// Certificate message of CH_WEBPKI_FLIGHT_ENTRIES entries at the cap,
+// plus REC_OVERHEAD, the bytes of the record that completes it (cfg.h, CH_MIN_RXBUF).
 _Static_assert(CH_TRUST_MIN_RXBUF ==
                    CH_WEBPKI_FLIGHT_ENTRIES * (CH_WEBPKI_CERT_MAX + 5) + 8 + REC_OVERHEAD,
                "cfg.h's webpki receive floor is the flight formula over webpki.h's bounds");

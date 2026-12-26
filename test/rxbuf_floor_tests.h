@@ -110,8 +110,8 @@ static int floor_reassemble(size_t buf_len) {
 }
 
 static void test_rxbuf_floor(void) {
-    // The trust mode's floor is built from its largest admitted
-    // Certificate message (cfg.h): the 8-byte message framing and one
+    // The trust mode's floor is built from the Certificate
+    // message it must hold (cfg.h): the 8-byte message framing and one
     // entry of the cap + 5 per certificate.
 #ifdef CH_TRUST_CA
     CHECK(FLOOR_MSG_LEN == 8 + 2 * ((size_t)CH_X509_MAX + 5));

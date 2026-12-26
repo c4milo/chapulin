@@ -5833,8 +5833,8 @@ last `ROLE=server` stub, as the entry said it would.
   under that key (docs/decisions.md 65). A pin on any other entry or on a
   root names nothing there and is refused with bad_certificate, the list
   framing refuses what the walk's refuses but for the entry size, where it
-  takes every entry up to `CH_WEBPKI_LEAF_PIN_CERT_MAX` bytes, and a leaf key or signature
-  algorithm the reader refuses is unsupported_certificate. The walk
+  takes every entry up to `CH_WEBPKI_LEAF_PIN_CERT_MAX` bytes, and a leaf
+  key or signature algorithm the reader refuses is unsupported_certificate. The walk
   keeps `CH_WEBPKI_CERT_MAX`. It takes any count of entries too, and
   stores the first `CH_WEBPKI_FLIGHT_ENTRIES` (docs/decisions.md 367). A
   `TRANSPORT=quic-nonblocking` client applies the same rules, because
