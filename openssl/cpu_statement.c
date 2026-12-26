@@ -10,6 +10,7 @@
 
 #ifdef __x86_64__
 #include <cpuid.h>
+#include <immintrin.h>
 #elif defined(__APPLE__)
 #include <sys/sysctl.h>
 #else
@@ -115,47 +116,66 @@ void cpu_timing_leave(uint64_t entered) {
 
 #else // __x86_64__
 
-// CPUID leaf 7, subleaf 0: EBX and ECX.
-static void leaf7(unsigned int *ebx, unsigned int *ecx) {
-    unsigned int eax = 0;
-    unsigned int edx = 0;
-    *ebx = 0;
-    *ecx = 0;
-    if (!__get_cpuid_count(7, 0, &eax, ebx, ecx, &edx)) {
-        *ebx = 0;
-        *ecx = 0;
-    }
+// The registers one CPUID leaf fills, zero where the CPU has no such leaf.
+struct cpuid_leaf {
+    unsigned int eax;
+    unsigned int ebx;
+    unsigned int ecx;
+    unsigned int edx;
+};
+
+static struct cpuid_leaf read_leaf(unsigned int number) {
+    struct cpuid_leaf leaf = {0, 0, 0, 0};
+    (void)__get_cpuid_count(number, 0, &leaf.eax, &leaf.ebx, &leaf.ecx, &leaf.edx);
+    return leaf;
 }
 
+// Whether word holds every bit of mask, which is a sum of <cpuid.h>'s bit_ constants.
+static int has_all(unsigned int word, unsigned int mask) {
+    return (word & mask) == mask;
+}
+
+// The register sets XCR0 says the system saves at a context switch: bits 1 and 2 for the 256-bit
+// registers, and bits 5, 6 and 7 beside them for the 512-bit and the mask registers.
+#define XCR0_AVX 0x06U
+#define XCR0_AVX512 0xe6U
+
+// XCR0's low half, or 0 where the system has not turned XGETBV on.
+__attribute__((target("xsave"))) static unsigned int read_xcr0(const struct cpuid_leaf *leaf1) {
+    return has_all(leaf1->ecx, bit_OSXSAVE) ? (unsigned int)_xgetbv(0) : 0;
+}
+
+// The probe reads CPUID itself. __builtin_cpu_supports would name __cpu_model, which libgcc defines
+// and Zig's compiler runtime does not, so no program would link under zig cc (docs/decisions.md
+// 365).
 static uint32_t probe(void) {
     uint32_t value = CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_MULTIPLY;
-    unsigned int ebx = 0;
-    unsigned int ecx = 0;
-    __builtin_cpu_init();
-    leaf7(&ebx, &ecx);
-    // __builtin_cpu_supports reports AVX2 and AVX-512 only where the system saves their registers.
-    int avx2 = __builtin_cpu_supports("avx2") != 0;
-    int aes_pclmul = __builtin_cpu_supports("aes") && __builtin_cpu_supports("pclmul");
+    const struct cpuid_leaf leaf1 = read_leaf(1);
+    const struct cpuid_leaf leaf7 = read_leaf(7);
+    const unsigned int xcr0 = read_xcr0(&leaf1);
+    // AVX2 and AVX-512 count only where the system saves their registers.
+    const int avx2 = has_all(xcr0, XCR0_AVX) && has_all(leaf7.ebx, bit_AVX2);
+    const int avx512f = has_all(xcr0, XCR0_AVX512) && has_all(leaf7.ebx, bit_AVX512F);
+    const int aes_pclmul = has_all(leaf1.ecx, bit_AES | bit_PCLMUL);
     if (aes_pclmul) {
         value |= CH_CPU_CONSTANT_TIME_AES;
     }
     if (avx2) {
         value |= CH_CPU_AVX2;
     }
-    if (aes_pclmul && avx2 && ((ecx >> 9) & 1U) && ((ecx >> 10) & 1U)) {
+    if (aes_pclmul && avx2 && has_all(leaf7.ecx, bit_VAES | bit_VPCLMULQDQ)) {
         value |= CH_CPU_VAES;
-        if (__builtin_cpu_supports("avx512f") && __builtin_cpu_supports("avx512bw") &&
-            __builtin_cpu_supports("avx512vl")) {
+        if (avx512f && has_all(leaf7.ebx, bit_AVX512BW | bit_AVX512VL)) {
             value |= CH_CPU_AVX512;
         }
     }
-    if (__builtin_cpu_supports("avx512f") && __builtin_cpu_supports("avx512ifma")) {
+    if (avx512f && has_all(leaf7.ebx, bit_AVX512IFMA)) {
         value |= CH_CPU_AVX512_IFMA;
     }
-    if (((ebx >> 8) & 1U) && ((ebx >> 19) & 1U)) {
+    if (has_all(leaf7.ebx, bit_BMI2 | bit_ADX)) {
         value |= CH_CPU_BMI2_ADX;
     }
-    if ((ebx >> 3) & 1U) {
+    if (has_all(leaf7.ebx, bit_BMI)) {
         value |= CH_CPU_BMI1;
     }
     return value;

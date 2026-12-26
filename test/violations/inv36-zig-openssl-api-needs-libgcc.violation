@@ -1,0 +1,13 @@
+invariant: INV-36
+file: openssl/cpu_statement.c
+catches: test/zig-build-check.sh
+reason: the probe calls __builtin_cpu_init, which the compiler turns into
+  __cpu_indicator_init. libgcc defines that name and Zig's runtime library
+  does not, so a program that zig cc links against libssl.a fails to link,
+  while make's own tests, which gcc links, pass.
+
+--- old
+    const struct cpuid_leaf leaf1 = read_leaf(1);
+--- new
+    __builtin_cpu_init();
+    const struct cpuid_leaf leaf1 = read_leaf(1);

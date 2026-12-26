@@ -29473,3 +29473,33 @@ does nothing more.
       certificate with `std.crypto`. INV-100 states the rule.
     - **Not built.** More than one name, IP addresses, client certificates, an intermediate
       authority, a revocation list, and other key types.
+
+365. **build.zig builds the OpenSSL API, for a Zig project that builds a program written against
+    OpenSSL.** Such a project took chapulin as a package, and the package had no `openssl/`. It
+    had to fetch the source a second time and run make with the axes of the layer.
+
+    - **An option, `OPENSSL_API`, 3 or 4.** It adds the named lazy paths `libssl.a`, `libcrypto.a`
+      and `openssl-include`. Without it the build adds nothing, so a project that wants the object
+      alone compiles no source of the layer. make has a default of 3 because its target asks for
+      the layer, and here the option asks.
+    - **The project passes the axes.** The option refuses every configuration but the one that
+      `OPENSSL_API_AXES` names. Axes that the option set by itself were refused: the module
+      `chapulin` of the same request would then not be what its options say.
+    - **`openssl/library.zig` holds the build,** beside the sources it compiles, and `build.zig`
+      calls it. The exports come from `openssl/calls_api3.txt` and `openssl/calls_api4.txt`, which
+      make reads too. The list of sources is a copy, as every list of `build.zig` is, and
+      `make lint-zig-build` compares it with make's.
+    - **The layer's sources see `src/` last on their include path.** A public header measures the
+      session structs from it. make's `chapulin.h` holds the measured sizes instead, so make's
+      build still stops where a source of the layer includes a file of `src/`.
+    - **The CPU probe reads CPUID and XCR0 itself.** It called `__builtin_cpu_supports`, which gcc
+      and clang turn into a read of `__cpu_model`. libgcc and compiler-rt define that name, and
+      Zig's runtime library does not, so no program linked under `zig cc`. A definition of the name
+      in the layer was refused: it would meet libgcc's in another link. The probe states AVX-512
+      only where XCR0 shows its registers. On an Intel Mac, whose kernel turns those bits on at a
+      thread's first use, it can state no AVX-512 and the session runs the AVX2 kernels.
+      `examples/cpu_probe.c` keeps the builtin: it is a program of its own, built with cc.
+    - **What holds it.** `test/zig-build-check.sh` builds both lines, and compares the sources and
+      the names. It then links the layer's tests, a configure probe and a shared library with
+      `zig cc`, and runs the tests. `inv36-zig-openssl-api-drops-source` and
+      `inv36-zig-openssl-api-needs-libgcc` are its mutants.

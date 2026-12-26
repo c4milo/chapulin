@@ -37,5 +37,9 @@
 #if !defined(CH_HASH) || !defined(CH_SCRAM) || !defined(CH_X509_FIELDS)
 #error "the OpenSSL API needs a HASH=on SCRAM=on X509_FIELDS=on object"
 #endif
+#ifdef CH_KEYLOG
+#error                                                                                             \
+    "the OpenSSL API needs a KEYLOG=off object: the archive would import ch_keylog from the program"
+#endif
 
 #endif
