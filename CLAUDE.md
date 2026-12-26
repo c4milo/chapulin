@@ -126,7 +126,9 @@ Home: github.com/c4milo.
   x509_fields_time.c under X509_FIELDS=on gives the six fields of a
   certificate's Time through webpki_time.c's reader (docs/decisions.md
   279), and x509_fields_arcs.c the arcs of an OBJECT IDENTIFIER
-  (docs/decisions.md 281).
+  (docs/decisions.md 281). certificate_sign_read.c under
+  CERTIFICATE_REQUEST=on reads a certificate request and the certificate
+  of the authority that answers it (docs/decisions.md 364).
   x509_pem.[ch] reads the
   DER of the PEM files that an operator holds. x509_ca.[ch],
   x509_pem.[ch], x509_end_point.c and x509_fields.c return no verdict,
@@ -764,10 +766,15 @@ Home: github.com/c4milo.
   ChaCha20-Poly1305 seal and open for a key that seals one message, over
   `chacha20_block` and the `aead.c` entries a session runs. No session
   calls them, and each carries the transport in its symbol name.
-  `certificate_request.h` (CERTIFICATE_REQUEST=on, docs/decisions.md 363)
-  has two sources. `p256_key_pem.c` makes a P-256 key pair and writes its
+  `certificate_request.h` (CERTIFICATE_REQUEST=on, docs/decisions.md 363
+  and 364) has five sources. `p256_key_pem.c` makes a P-256 key pair and writes its
   PEM file, over `p256_ecdh.c` and `base64.c`'s constant-time characters.
-  `certificate_request.c` writes a PKCS #10 request, over `p256_sign.c`.
+  `certificate_request.c` writes a PKCS #10 request, and
+  `certificate_sign.c` the server certificate with which a private
+  authority answers one, both through `certificate_write.[ch]` over
+  `p256_sign.c`. `certificate_sign_read.[ch]` reads the request, whose
+  signature it checks, and the authority's certificate through `webpki.c`'s
+  parser and `x509_fields.c`'s readers.
   No session calls them, and each carries the transport in its symbol
   name.
   An eighth pair is `x509_fields.[ch]` (X509_FIELDS=on, docs/decisions.md

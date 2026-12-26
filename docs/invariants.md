@@ -373,7 +373,11 @@ last `ROLE=server` stub, as the entry said it would.
   `X509_FIELDS=on` object alone, gives the six fields of a certificate's
   Time through `webpki_time.c`'s reader, and `x509_fields_arcs.c` the
   arcs of an OBJECT IDENTIFIER. No session calls either
-  (docs/decisions.md 279 and 281, INV-85). A raw-pin client compiles
+  (docs/decisions.md 279 and 281, INV-85). `certificate_sign_read.c`, in a
+  `CERTIFICATE_REQUEST=on` object alone, reads a certificate request, and
+  the certificate of the authority that answers it. It finds the issuer's
+  key and names through `webpki.c`'s parser and `x509_fields.c`'s readers,
+  and no session calls it (docs/decisions.md 364, INV-100). A raw-pin client compiles
   none of them: it hashes
   the certificate into the transcript and never reads it. The `TRUST=webpki` chain verifier ([webpki.md](webpki.md))
   is a second verifier with its own public profile: `webpki_time.c`
@@ -454,7 +458,8 @@ last `ROLE=server` stub, as the entry said it would.
   x509_client_rsa.c, x509_client_mldsa.c, x509_der.c, x509_ca.c, x509_pem.c,
   x509_end_point.c, x509_fields.c, x509_fields_values.c, x509_fields_arcs.c,
   x509_fields_content.c, the five x509_extension_*.c files, pem_files.c, webpki.h, webpki_time.c, webpki_name.c, webpki_spki.c,
-  webpki_sigalg.c, webpki_ext.c, webpki_cert.c and webpki_values.c. The rule reads a name component
+  webpki_sigalg.c, webpki_ext.c, webpki_cert.c, webpki_values.c and
+  certificate_sign_read.c. The rule reads a name component
   rather than a substring, because `quic_header_protect` ends "header"
   in the letters the DER prefix spells and is no parser;
   .semgrep/invariants.c holds that case as an `ok:` line. The rule
@@ -10232,7 +10237,7 @@ last `ROLE=server` stub, as the entry said it would.
   dead stack.
 - **Mechanism.** The calls run `p256_ecdh_keygen_cpu` for each range check
   and each point, `base64_char` for each character, and
-  `p256_sign_hedged_cpu` for the signature. `name_ok` checks each name
+  `p256_sign_hedged_cpu` for the signature. `certificate_name_ok` checks each name
   with `webpki_hostname_ok` before the signer runs. `measure` computes each DER length from the
   names' lengths, and the call holds the room to the longest signature.
 - **Check.** `bin/certificate_request_test` compares the file and the
@@ -10249,4 +10254,35 @@ last `ROLE=server` stub, as the entry said it would.
   `bin/certificate_request_test` catches each.
   `inv99-key-file-der-unwiped` keeps the DER, and `bin/residue_diff_host`
   catches it.
+- See [decisions: Cryptography](decisions.md#cryptography).
+
+### INV-100 — ch_certificate_sign answers a request only for its key's holder, under its own authority
+
+- **Claim.** In a `CERTIFICATE_REQUEST=on` object `ch_certificate_sign`
+  signs a certificate only when all of these hold (docs/decisions.md 364):
+  the request's signature verifies under the public key it carries, the
+  authority's certificate is a CA's and holds the public key of
+  `authority_priv`, and the certificate ends no later than the
+  authority's. The certificate names `order->name` and no name of the
+  request, is no CA's, and serves a server alone. Its serial number is
+  positive. Every other input is `CH_EINVAL` with `*der_len` 0.
+- **Mechanism.** `certificate_read_request` frames the whole request with
+  `x509_der.c`'s canonical readers and runs `p256_ecdsa_verify_cpu` over
+  the bytes it framed. `certificate_read_authority` calls
+  `webpki_parse_anchor_certificate` under `WEBPKI_ARM_ISSUER`, the rules a
+  session's walk keeps for an issuer, and `webpki_values_ok`, and compares
+  the key. `gather`
+  compares the two ends. `write_info` writes fixed extensions, and hands no
+  byte of the request but its point to the writer.
+- **Check.** `bin/certificate_sign_test` compares the signed part with
+  OpenSSL's bytes, runs a session's walk over each certificate, and changes
+  each byte of a request and each rule of an authority. The
+  `certificate_sign` and `certificate_sign_read` proofs cover any input
+  within their bounds. `make ct-taint` marks the key and the noise.
+- **Violation.** A PR drops one of the checks, or writes the serial as it
+  was drawn. `inv100-request-signature-unchecked`,
+  `inv100-authority-key-unmatched`, `inv100-authority-values-unread`,
+  `inv100-certificate-outlives-the-authority`, `inv100-serial-as-drawn` and
+  `inv100-certificate-admits-undefined-bit` each do so, and
+  `bin/certificate_sign_test` catches each.
 - See [decisions: Cryptography](decisions.md#cryptography).

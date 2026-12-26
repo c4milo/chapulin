@@ -78,10 +78,12 @@ Other targets:
   XChaCha20-Poly1305 seal and open for data a program stores, under a
   24-byte nonce it draws at random, and a ChaCha20-Poly1305 seal and open
   for a key that seals one message. It takes the same objects.
-  `CERTIFICATE_REQUEST=on` adds three calls (`certificate_request.h`,
-  decision 363), for a program that asks an authority for a P-256
-  certificate: a new key pair, the PEM file of its private key, and a
-  PKCS #10 request signed with it. It takes the same objects.
+  `CERTIFICATE_REQUEST=on` adds four calls (`certificate_request.h`,
+  decisions 363 and 364). Three are for a program that asks an authority
+  for a P-256 certificate: a new key pair, the PEM file of its private
+  key, and a PKCS #10 request signed with it. The fourth is for a program
+  that is a private authority: it signs the certificate that answers a
+  request. The axis takes the same objects.
   `X509_FIELDS=on` adds nineteen calls (`x509_fields.h`, decision 259), for
   a caller that reads a certificate `ch_peer_certificate` gave it:
   `ch_x509_fields_read` gives each field as a range of the certificate's

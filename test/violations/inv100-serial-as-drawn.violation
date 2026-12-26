@@ -1,0 +1,11 @@
+invariant: INV-100
+file: src/certificate_sign.c
+catches: certificate_sign_test
+reason: write_info writes the serial's first byte as it was drawn, so one with
+  its top bit set is a negative INTEGER, which RFC 5280 section 4.1.2.2
+  refuses. bin/certificate_sign_test draws 0x80 and 0xff.
+
+--- old
+(uint8_t)((parts->serial[0] & 0x3f) | 0x40)
+--- new
+parts->serial[0]

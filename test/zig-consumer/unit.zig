@@ -30,6 +30,7 @@ comptime {
 
 test {
     _ = @import("unit_mutual.zig");
+    _ = @import("unit_authority.zig");
 }
 
 // A client role: the client entry point of the object's transport, which a
@@ -1221,7 +1222,7 @@ test "every declaration this object has compiles" {
     if (@hasDecl(c, "ch_keylog")) compile(chapulin, &.{"hook_context"});
     if (@hasDecl(c, "ch_dnssec_verify")) compile(chapulin.dnssec, &.{ "Algorithm", "DigestType", "Hash", "verify" });
     if (@hasDecl(c, "ch_x509_fields_read")) compile(chapulin.x509, &.{ "Fields", "PublicKey", "Name", "Attributes", "Attribute", "Extensions", "Extension", "GeneralNames", "GeneralName", "GeneralNameTag", "Objects", "BasicConstraints", "KeyUsage", "SubjectKeyIdentifier", "AuthorityKeyIdentifier", "Integer", "Characters", "Time", "Arcs" });
-    if (@hasDecl(c, "ch_certificate_request_write")) compile(chapulin.certificate_request, &.{ "key_random_len", "key_pem_len", "noise_len", "names_max", "name_len_max", "generate_key", "key_to_pem", "room", "WriteOptions", "write" });
+    if (@hasDecl(c, "ch_certificate_request_write")) compile(chapulin.certificate_request, &.{ "key_random_len", "key_pem_len", "noise_len", "names_max", "name_len_max", "serial_len", "authority_len_max", "generate_key", "key_to_pem", "room", "WriteOptions", "write", "certificate_len_max", "CertificateOrder", "sign_certificate" });
     if (@hasDecl(c, "ch_xchacha20_poly1305_seal")) {
         compile(chapulin.xchacha20, &.{ "key_len", "nonce_len", "tag_len", "SealOptions", "seal", "OpenOptions", "open" });
         compile(chapulin.chacha20_poly1305, &.{ "key_len", "nonce_len", "tag_len", "SealOptions", "seal", "OpenOptions", "open" });

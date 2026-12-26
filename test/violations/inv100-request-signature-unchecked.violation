@@ -1,0 +1,12 @@
+invariant: INV-100
+file: src/certificate_sign_read.c
+catches: certificate_sign_test
+reason: certificate_read_request answers yes with the signature unread, so a
+  requester gets a certificate for a key it does not hold.
+  bin/certificate_sign_test changes each byte of a request.
+
+--- old
+    return p256_ecdsa_verify_cpu(cpu, *point + 1, digest, sig, sig_len);
+--- new
+    (void)p256_ecdsa_verify_cpu(cpu, *point + 1, digest, sig, sig_len);
+    return 1;

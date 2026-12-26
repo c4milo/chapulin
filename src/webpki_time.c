@@ -17,9 +17,6 @@
 #define PACK_HOUR UINT64_C(10000)
 #define PACK_MINUTE UINT64_C(100)
 
-// The last second of the year 9999: 9999-12-31T23:59:59Z.
-#define SECONDS_MAX UINT64_C(253402300799)
-
 // The RFC 5280 §4.1.2.5 Time shapes: UTCTime YYMMDDHHMMSSZ and
 // GeneralizedTime YYYYMMDDHHMMSSZ, zulu only.
 #define TAG_UTC_TIME 0x17
@@ -188,14 +185,14 @@ static void civil_from_days(uint32_t days, civil_time *t) {
     t->year = year_of_era + era * 400 + (t->month <= 2 ? 1U : 0U);
 }
 
-// A clock past SECONDS_MAX packs as that instant, 99991231235959: the
+// A clock past WEBPKI_SECONDS_MAX packs as that instant, 99991231235959: the
 // value RFC 5280 §4.1.2.5 gives a certificate with no well-defined
 // expiration, and the largest value webpki_read_time produces. So the
 // result never leaves the packed range, and a later clock never packs
 // lower than an earlier one.
 uint64_t webpki_pack_seconds(uint64_t now_seconds) {
-    if (now_seconds > SECONDS_MAX) {
-        now_seconds = SECONDS_MAX;
+    if (now_seconds > WEBPKI_SECONDS_MAX) {
+        now_seconds = WEBPKI_SECONDS_MAX;
     }
     civil_time t;
     civil_from_days((uint32_t)(now_seconds / 86400), &t);
@@ -206,3 +203,32 @@ uint64_t webpki_pack_seconds(uint64_t now_seconds) {
     t.second = second_of_hour - t.minute * 60;
     return pack(&t);
 }
+
+#ifdef CH_CERTIFICATE_REQUEST
+// The first date that takes a GeneralizedTime, 2050-01-01T00:00:00Z.
+#define GENERALIZED_TIME_START (2050 * PACK_YEAR + PACK_MONTH + PACK_DAY)
+
+// The length of a Time's content, 'Z' with it.
+static size_t time_body_len(uint64_t packed) {
+    return packed < GENERALIZED_TIME_START ? UTC_TIME_LEN : GENERALIZED_TIME_LEN;
+}
+
+size_t webpki_time_len(uint64_t packed) {
+    return 2 + time_body_len(packed);
+}
+
+void webpki_write_time(wbuf *w, uint64_t packed) {
+    size_t body_len = time_body_len(packed);
+    wb_u8(w, body_len == UTC_TIME_LEN ? TAG_UTC_TIME : TAG_GENERALIZED_TIME);
+    wb_u8(w, (uint8_t)body_len);
+    // The packed form's decimal digits, last first. A UTCTime leaves out
+    // the two of the century.
+    uint8_t digits[GENERALIZED_TIME_LEN - 1];
+    for (size_t i = sizeof digits; i > 0; i--) {
+        digits[i - 1] = (uint8_t)('0' + packed % 10);
+        packed /= 10;
+    }
+    wb_bytes(w, digits + (GENERALIZED_TIME_LEN - body_len), body_len - 1);
+    wb_u8(w, 'Z');
+}
+#endif

@@ -168,3 +168,4 @@ ch_tls_server_end_point public it hashes the server's certificate (RFC 5929 sect
 ch_jws_verify public it verifies a signature under a public key
 ch_jws_sign pending a signature's R comes from the secret nonce, and the check cannot yet tell R's coordinates from residue
 ch_certificate_request_write pending a signature's R comes from the secret nonce, and the check cannot yet tell R's coordinates from residue
+ch_certificate_sign pending a signature's R comes from the secret nonce, and the check cannot yet tell R's coordinates from residue

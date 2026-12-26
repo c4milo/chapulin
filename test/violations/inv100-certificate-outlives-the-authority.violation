@@ -1,0 +1,11 @@
+invariant: INV-100
+file: src/certificate_sign.c
+catches: certificate_sign_test
+reason: gather skips the authority's last second, and the call signs a
+  certificate that still claims to be valid after its issuer ended.
+  bin/certificate_sign_test asks for one second more.
+
+--- old
+    return parts->not_after <= parts->issuer.not_after;
+--- new
+    return 1;

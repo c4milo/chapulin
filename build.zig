@@ -131,7 +131,7 @@ const webpki_srcs = [_][]const u8{
 /// WEBPKI_SIGN_SRCS: the two signers a TRUST=webpki client signs its
 /// CertificateVerify with (docs/decisions.md 257).
 const webpki_sign_srcs = [_][]const u8{ "p256_sign.c", "rsa_sign.c", "rsa_pss_encode.c" };
-const webpki_chain_srcs = [_][]const u8{ "sha512.c", "sha512_compress.c", "p384.c", "p384_field.c", "rsa_pkcs1.c", "dnssec.c", "sha1.c", "jws.c", "jws_sign.c", "base64_codec.c", "scram.c", "pbkdf2.c", "x509_end_point.c", "hash.c", "xchacha20.c", "certificate_request.c", "p256_key_pem.c", "x509_fields.c", "x509_fields_text.c", "x509_fields_values.c", "x509_fields_content.c", "x509_fields_calls.c", "x509_extension_check.c", "x509_extension_names.c", "x509_extension_or_address.c", "x509_extension_policies.c", "x509_extension_resources.c", "x509_public_key_check.c", "x509_fields_time.c", "x509_fields_arcs.c" };
+const webpki_chain_srcs = [_][]const u8{ "sha512.c", "sha512_compress.c", "p384.c", "p384_field.c", "rsa_pkcs1.c", "dnssec.c", "sha1.c", "jws.c", "jws_sign.c", "base64_codec.c", "scram.c", "pbkdf2.c", "x509_end_point.c", "hash.c", "xchacha20.c", "certificate_request.c", "certificate_sign.c", "certificate_sign_read.c", "certificate_write.c", "p256_key_pem.c", "x509_fields.c", "x509_fields_text.c", "x509_fields_values.c", "x509_fields_content.c", "x509_fields_calls.c", "x509_extension_check.c", "x509_extension_names.c", "x509_extension_or_address.c", "x509_extension_policies.c", "x509_extension_resources.c", "x509_public_key_check.c", "x509_fields_time.c", "x509_fields_arcs.c" };
 const p256_ecdh_srcs = [_][]const u8{ "p256_ecdh.c", "p256_point.c", "p256_scalar.c", "p256_field.c" };
 /// CLIENT_SIGN_RSA_SRCS and CLIENT_SIGN_ECDSA_SRCS: what a raw or ca client
 /// signs its CertificateVerify with, the signer of its TRUST value's
@@ -235,8 +235,8 @@ const public_xchacha20 = [_][]const u8{
     "ch_xchacha20_poly1305_seal", "ch_xchacha20_poly1305_open",
     "ch_chacha20_poly1305_seal",  "ch_chacha20_poly1305_open",
 };
-// PUBLIC_CERTIFICATE_REQUEST: CERTIFICATE_REQUEST=on's three calls, each named for the transport.
-const public_certificate_request = [_][]const u8{ "ch_p256_key_generate", "ch_p256_key_to_pem", "ch_certificate_request_write" };
+// PUBLIC_CERTIFICATE_REQUEST: CERTIFICATE_REQUEST=on's four calls, each named for the transport.
+const public_certificate_request = [_][]const u8{ "ch_p256_key_generate", "ch_p256_key_to_pem", "ch_certificate_request_write", "ch_certificate_sign" };
 const public_tcp_nonblocking = [_][]const u8{
     "ch_tcp_init",     "ch_tcp_in",        "ch_tcp_out",        "ch_tcp_state",     "ch_tcp_tls",
     "ch_tcp_close",    "ch_tcp_whole_len", "ch_tcp_record_len", "ch_read_in_place", "ch_seal_in_place",

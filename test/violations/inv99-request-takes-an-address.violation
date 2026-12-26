@@ -1,7 +1,7 @@
 invariant: INV-99
-file: src/certificate_request.c
+file: src/certificate_write.c
 catches: certificate_request_test
-reason: name_ok skips the host name check, and takes 1.2.3.4 among others,
+reason: certificate_name_ok skips the host name check, and takes 1.2.3.4 among others,
   which certificate_request.h refuses: an IPv4 address is no dNSName.
   bin/certificate_request_test hands the call such names.
 

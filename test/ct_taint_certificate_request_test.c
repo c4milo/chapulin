@@ -1,5 +1,6 @@
 // certificate_request.h's calls in the Valgrind taint lane
-// (test/ct_taint_test.c says how the lane works, docs/decisions.md 363).
+// (test/ct_taint_test.c says how the lane works, docs/decisions.md 363 and
+// 364).
 // The random bytes, the private key, its file and the noise are marked
 // undefined. The public key, the request and the verdicts are marked
 // defined again before the case reads them, because the authority gets the
@@ -15,6 +16,7 @@
 
 #include "certificate_request.h"
 #include "certificate_request_vectors.h"
+#include "certificate_sign_vectors.h"
 #include "ch_assert.h"
 #include "ct_taint.h"
 #include "test_cpu.h"
@@ -77,12 +79,43 @@ static void case_request(uint32_t cpu) {
     check(rc == CH_OK && der_len > sizeof openssl_pub && der[0] == 0x30, "a certificate request");
 }
 
+static void case_certificate(uint32_t cpu) {
+    static const uint8_t name[] = {'a', '.', 'b'};
+    static const uint8_t serial[CH_CERTIFICATE_SERIAL_LEN] = {0x43};
+    uint8_t priv[32];
+    uint8_t noise[CH_CERTIFICATE_REQUEST_NOISE_LEN];
+    uint8_t der[CH_CERTIFICATE_LEN_MAX(sizeof authority, sizeof name)];
+    size_t der_len = 0;
+    memcpy(priv, authority_priv, sizeof priv);
+    memset(noise, 0x91, sizeof noise);
+    CT_SECRET(priv, sizeof priv);
+    CT_SECRET(noise, sizeof noise);
+    const ch_certificate_order order = {
+        .request = openssl_request,
+        .request_len = sizeof openssl_request,
+        .authority = authority,
+        .authority_len = sizeof authority,
+        .authority_priv = priv,
+        .noise = noise,
+        .serial = serial,
+        .name = {.name = name, .len = sizeof name},
+        .not_before = 0,
+        .not_after = 1,
+    };
+    int rc = ch_certificate_sign(cpu, &order, der, sizeof der, &der_len);
+    CT_PUBLIC(&rc, sizeof rc);
+    CT_PUBLIC(&der_len, sizeof der_len);
+    CT_PUBLIC(der, sizeof der);
+    check(rc == CH_OK && der_len > sizeof openssl_pub && der[0] == 0x30, "a certificate");
+}
+
 int main(int argc, char **argv) {
     test_take_cpu(argc, argv);
     (void)printf("%s Valgrind\n", CT_UNDER_VALGRIND() ? "under" : "not under");
     case_generate(test_cpu);
     case_file(test_cpu);
     case_request(test_cpu);
+    case_certificate(test_cpu);
     if (failures != 0) {
         (void)printf("ct_taint_certificate_request_test: %d cases failed\n", failures);
         return 1;

@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-179 of the 227 C sources in `src/` are compiled into a
+182 of the 230 C sources in `src/` are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -2314,7 +2314,68 @@ The entries are grouped by area:
   move the length alone, and a label of more than 63 bytes.
   `bin/certificate_request_test` holds both. The signer and the key pair
   are stubs too, and the `p256_sign` and `p256_ecdh` harnesses prove them.
-- **Measured:** 735 properties, 25 s, on 2026-12-25 (cbmc 6.11.0, kissat
+- **Measured:** 724 properties, 25 s, on 2026-12-26 (cbmc 6.11.0, kissat
+  4.0.4, x86-64 Linux).
+
+#### certificate_sign
+
+- **Harness:** `certificate_sign` (fast)
+- **Build:** a host object with `CH_CERTIFICATE_REQUEST` (decision 364).
+- **Proves:** `ch_certificate_sign` is memory safe and free of UB over any
+  CPU value, key, noise, serial, dates and `der_cap`, each pointer NULL or
+  not, but `der` and `der_len`. Also:
+  - it reads the authority's certificate only for an order whose own rules
+    hold, and signs once at most, only when both readers took theirs and
+    the certificate ends no later than its authority;
+  - it answers one of its three codes, `CH_ECAP` never for a `der_cap` of
+    `CH_CERTIFICATE_LEN_MAX`, and `*der_len` is 0 on each refusal;
+  - `CH_CERTIFICATE_LEN_MAX` holds the certificate for a name of any length
+    up to 253 bytes under an authority of any length up to
+    `CH_CERTIFICATE_AUTHORITY_LEN_MAX`, and each length field fits two
+    bytes.
+- **Bound:** a name of up to 5 bytes, an issuer of up to 6 and a key
+  identifier of up to 4. The last claim has no such bound.
+- **Not proved:** the bytes, because the writer's calls are stubs that
+  move the length alone. `bin/certificate_sign_test` holds them to
+  OpenSSL's. The two readers, the dates, the signer and the key pair are
+  stubs too.
+- **Measured:** 899 properties, 30 s, on 2026-12-26 (cbmc 6.11.0, kissat
+  4.0.4, x86-64 Linux).
+
+#### certificate_sign_read
+
+- **Harness:** `certificate_sign_read` (fast)
+- **Build:** a host object with `CH_CERTIFICATE_REQUEST` (decision 364).
+- **Proves:** the two readers of `certificate_sign_read.c` are memory safe
+  and free of UB over any bytes of a request. Also:
+  - `certificate_read_request` gives a point only when the verifier took a
+    signature under that point, the point starts with 0x04 and lies in the
+    request, and the hashed bytes start behind the outer header and hold
+    the point;
+  - `certificate_read_authority` takes a certificate only when the walk's
+    parser did and `webpki_values_ok` holds, with the caller's P-256 key, a subject and a
+    subjectKeyIdentifier that are not empty.
+- **Bound:** a request of up to 264 bytes, whose outer header takes each of
+  its three lengths, and two extensions.
+- **Not proved:** the parser of the authority's certificate and the
+  readers of its fields, which are stubs here. The `webpki_cert` and
+  `x509_fields` harnesses prove them. SHA-256 and the verifier are stubs
+  too.
+- **Measured:** 1,139 properties, 13 s, on 2026-12-26 (cbmc 6.11.0, kissat
+  4.0.4, x86-64 Linux).
+
+#### webpki_write_time
+
+- **Harness:** `webpki_write_time` (fast)
+- **Build:** `CH_CERTIFICATE_REQUEST` (decision 364).
+- **Proves:** `webpki_time_len` and `webpki_write_time` are memory safe
+  and free of UB over any packed value and any room. The second writes as
+  many bytes as the first says: a UTCTime of 15 bytes before
+  20500101000000, and a GeneralizedTime of 17 from there on. Each character
+  is a digit and the last one is `Z`.
+- **Not proved:** that the digits spell the date. `bin/certificate_sign_test`
+  holds two certificates' dates to OpenSSL's.
+- **Measured:** 1,144 properties, 2 s, on 2026-12-26 (cbmc 6.11.0, kissat
   4.0.4, x86-64 Linux).
 
 #### pbkdf2

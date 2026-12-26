@@ -1,20 +1,24 @@
 //! What a program needs to ask an authority for a P-256 certificate (docs/decisions.md 363): a new
-//! key pair, the PEM file of its private key, and a certificate request. The three C calls
-//! certificate_request.h declares do the work, in an object built with CERTIFICATE_REQUEST=on, and
-//! chapulin.zig declares this file as chapulin.certificate_request. No output of a call may overlap
-//! an input of it. docs/zig.md is the reference.
+//! key pair, the PEM file of its private key, and a certificate request. And what a program needs to
+//! be a private authority itself (docs/decisions.md 364): the certificate that answers a request.
+//! The four C calls certificate_request.h declares do the work, in an object built with
+//! CERTIFICATE_REQUEST=on, and chapulin.zig declares this file as chapulin.certificate_request. No
+//! output of a call may overlap an input of it. docs/zig.md is the reference.
 const chapulin = @import("chapulin.zig");
 const c = chapulin.c;
 
 const has_requests = @hasDecl(c, "ch_certificate_request_write");
 
 /// CH_P256_KEY_RANDOM_LEN, CH_P256_KEY_PEM_LEN, CH_CERTIFICATE_REQUEST_NOISE_LEN,
-/// CH_CERTIFICATE_REQUEST_NAMES_MAX and CH_DNS_NAME_LEN_MAX.
+/// CH_CERTIFICATE_REQUEST_NAMES_MAX, CH_DNS_NAME_LEN_MAX, CH_CERTIFICATE_SERIAL_LEN and
+/// CH_CERTIFICATE_AUTHORITY_LEN_MAX.
 pub const key_random_len = if (has_requests) c.CH_P256_KEY_RANDOM_LEN else @compileError("chapulin.certificate_request.key_random_len needs CERTIFICATE_REQUEST=on");
 pub const key_pem_len = if (has_requests) c.CH_P256_KEY_PEM_LEN else @compileError("chapulin.certificate_request.key_pem_len needs CERTIFICATE_REQUEST=on");
 pub const noise_len = if (has_requests) c.CH_CERTIFICATE_REQUEST_NOISE_LEN else @compileError("chapulin.certificate_request.noise_len needs CERTIFICATE_REQUEST=on");
 pub const names_max = if (has_requests) c.CH_CERTIFICATE_REQUEST_NAMES_MAX else @compileError("chapulin.certificate_request.names_max needs CERTIFICATE_REQUEST=on");
 pub const name_len_max = if (has_requests) c.CH_DNS_NAME_LEN_MAX else @compileError("chapulin.certificate_request.name_len_max needs CERTIFICATE_REQUEST=on");
+pub const serial_len = if (has_requests) c.CH_CERTIFICATE_SERIAL_LEN else @compileError("chapulin.certificate_request.serial_len needs CERTIFICATE_REQUEST=on");
+pub const authority_len_max = if (has_requests) c.CH_CERTIFICATE_AUTHORITY_LEN_MAX else @compileError("chapulin.certificate_request.authority_len_max needs CERTIFICATE_REQUEST=on");
 
 /// ch_p256_key_generate: a new key pair, in key, from random bytes that the caller drew from a strong
 /// source for this key alone and wipes after the call. error.Invalid for a Cpu the object refuses,
@@ -68,5 +72,52 @@ fn write_of(cpu: chapulin.Cpu, der: []u8, options: *const WriteOptions) error{ C
         der.len,
         &der_len,
     ));
+    return der[0..der_len];
+}
+
+/// CH_CERTIFICATE_LEN_MAX: the longest certificate for a name of name_len bytes under an authority
+/// certificate of authority_len bytes.
+pub const certificate_len_max = if (has_requests) certificate_len_max_of else @compileError("chapulin.certificate_request.certificate_len_max needs CERTIFICATE_REQUEST=on");
+fn certificate_len_max_of(authority_len: usize, name_len: usize) usize {
+    return c.CH_CERTIFICATE_LEN_MAX(authority_len, name_len);
+}
+
+/// ch_certificate_order: the DER of the request and of the authority's certificate, the authority's
+/// private key, noise_len random bytes and serial_len more that the caller drew for this call
+/// alone, the noise secret, the one name of the certificate, and the first and the last second of
+/// its validity, since 1970-01-01T00:00:00Z.
+pub const CertificateOrder = if (has_requests) struct {
+    request: []const u8,
+    authority: []const u8,
+    authority_private_key: *const [32]u8,
+    noise: *const [noise_len]u8,
+    serial: *const [serial_len]u8,
+    name: []const u8,
+    not_before: u64,
+    not_after: u64,
+} else @compileError("chapulin.certificate_request.CertificateOrder needs CERTIFICATE_REQUEST=on");
+
+/// ch_certificate_sign: the DER of the server certificate that answers the request, signed by the
+/// authority. It is the start of der that the call filled, and certificate_len_max gives a length
+/// that fits. The call takes the public key alone from the request, so the caller decides which
+/// requester gets which name. error.Cap for a der that is too short. error.Invalid for what
+/// certificate_request.h refuses: a request whose signature does not verify and an authority
+/// certificate that is not the private key's, among others.
+pub const sign_certificate = if (has_requests) sign_certificate_of else @compileError("chapulin.certificate_request.sign_certificate needs CERTIFICATE_REQUEST=on");
+fn sign_certificate_of(cpu: chapulin.Cpu, der: []u8, order: *const CertificateOrder) error{ Cap, Invalid }![]const u8 {
+    const passed: c.ch_certificate_order = .{
+        .request = order.request.ptr,
+        .request_len = order.request.len,
+        .authority = order.authority.ptr,
+        .authority_len = order.authority.len,
+        .authority_priv = order.authority_private_key,
+        .noise = order.noise,
+        .serial = order.serial,
+        .name = .{ .name = order.name.ptr, .len = order.name.len },
+        .not_before = order.not_before,
+        .not_after = order.not_after,
+    };
+    var der_len: usize = 0;
+    try chapulin.from_code(error{ Cap, Invalid }, c.ch_certificate_sign(chapulin.cpu_bits(cpu), &passed, der.ptr, der.len, &der_len));
     return der[0..der_len];
 }

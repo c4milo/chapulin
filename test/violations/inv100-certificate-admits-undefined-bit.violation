@@ -1,0 +1,12 @@
+invariant: INV-100
+file: src/certificate_sign.c
+catches: certificate_sign_test
+reason: ch_certificate_sign takes any value that holds CH_CPU_PROBED, a bit this
+  object does not define among them, where the header refuses each value
+  an init call refuses (cpu.h). bin/certificate_sign_test calls it with
+  every value test/test_cpu.h lists as refused.
+
+--- old
+    if (!cpu_value_ok(cpu) || !pointers_ok
+--- new
+    if ((cpu & CH_CPU_PROBED) == 0 || !pointers_ok
