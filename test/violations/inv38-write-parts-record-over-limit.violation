@@ -10,4 +10,4 @@ reason: ch_write_parts fills a record with up to the limit from each part
 --- old
         size_t space = limit - w->len;
 --- new
-        size_t before = limit;
+        size_t space = limit;
