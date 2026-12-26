@@ -1,0 +1,13 @@
+invariant: INV-100
+file: src/certificate_sign_read.c
+catches: certificate_sign_test
+reason: certificate_read_authority takes a certificate that holds another key
+  than the caller's, so no verifier takes what the call signs.
+  bin/certificate_sign_test hands the call another private key.
+
+--- old
+    if (cert.spki.alg != WEBPKI_KEY_P256 ||
+        !ct_memeq_public(cert.spki.key, point + 1, P256_POINT_LEN - 1)) {
+--- new
+    (void)point;
+    if (cert.spki.alg != WEBPKI_KEY_P256) {

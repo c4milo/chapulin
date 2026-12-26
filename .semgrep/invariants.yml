@@ -542,7 +542,9 @@ rules:
       verifier docs/webpki.md describes, which only that object packages,
       and webpki_crl.c and webpki_crl_check.c read the CRLs a server of
       that object checks its client's chain against (docs/decisions.md
-      262).
+      262). certificate_sign_read.c reads a certificate request, and the
+      issuer's fields of the certificate of the authority that answers it,
+      for the caller of ch_certificate_sign (docs/decisions.md 364).
       A call anywhere else is a parser growing. Tripwire grade: this
       catches honest drift by name, not a reintroduction under another
       name.
@@ -555,7 +557,7 @@ rules:
                 x509_extension_or_address.c, x509_extension_policies.c, x509_extension_resources.c,
                 x509_public_key_check.c, pem_files.c, webpki.h,
                 webpki_time.c, webpki_name.c, webpki_spki.c, webpki_sigalg.c, webpki_ext.c, webpki_cert.c,
-                webpki_crl.c, webpki_crl_check.c, webpki_values.c]
+                webpki_crl.c, webpki_crl_check.c, webpki_values.c, certificate_sign_read.c]
     patterns:
       - pattern: $F(...)
       # The prefix has to start a name component: the whole identifier,

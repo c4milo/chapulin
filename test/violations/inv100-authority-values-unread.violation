@@ -1,0 +1,13 @@
+invariant: INV-100
+file: src/certificate_sign_read.c
+catches: certificate_sign_test
+reason: certificate_read_authority skips the rules on the values of the
+  authority's certificate, so the call signs under a subject that a
+  session's walk refuses as an issuer. bin/certificate_sign_test puts a
+  byte that is no UTF-8 in a name of the certificate.
+
+--- old
+                                        &alert) != CH_OK ||
+        !webpki_values_ok(authority, authority_len)) {
+--- new
+                                        &alert) != CH_OK) {
