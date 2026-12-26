@@ -35,12 +35,13 @@
 //    hostname only as the server_name to send. Such a pin names a leaf
 //    key, so it breaks when the operator rotates that key; RFC 7858 §4.2
 //    asks for a backup pin.
-//    Pins alone take a Certificate message of any number of entries,
-//    each of up to 16375 bytes, the most one entry holds in the 16 KiB
-//    body a handshake message may take, where CH_MIN_RXBUF holds the message
-//    the walk takes, four entries of up to 3072 bytes. A caller whose
-//    server sends a larger message sizes buf_len to hold all of it
-//    (docs/decisions.md 65).
+//    A Certificate message may hold any number of entries, with anchors
+//    or with pins alone (docs/decisions.md 367). An entry holds up to 3072
+//    bytes with anchors. With pins alone it holds up to 16375, the most
+//    that fits in the 16 KiB body a handshake message may take
+//    (docs/decisions.md 65). CH_MIN_RXBUF holds four entries of 3072
+//    bytes, and a larger message ends the connection with CH_ECAP. A
+//    caller whose server sends one sizes buf_len to hold all of it.
 //  - peer_chain: peer_chain_cap bytes of the caller's, where the session
 //    copies the certificates of the path it verified, for
 //    ch_peer_certificate (session_report.h, docs/decisions.md 259). NULL

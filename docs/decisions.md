@@ -29536,10 +29536,11 @@ does nothing more.
     - **What does not change.** No limit, no size of a session and no receive floor.
       `CH_TRUST_MIN_RXBUF` holds four entries of `CH_WEBPKI_CERT_MAX` bytes, which is more than the
       five that Stripe sends. The 0x4000-byte message body and the receive buffer bound the list, as
-      they do under pins alone.
+      they do under pins alone. A server that walks a client's chain has the same rule.
     - **A cap of five or eight was refused.** It would raise the receive floor by 3,077 bytes for
       each entry, or break its meaning, and the next server that sends one more would fail again.
     - **What holds it.** `test_flight_entries_boundary` accepts a fifth and a sixth entry, and
-      refuses each framing fault on the last. The differential test compares a list of five with
+      refuses three framing
+      faults on the last. The differential test compares a list of five with
       `Spec.Webpki.readEntries?`. `inv14-webpki-fifth-entry-refused` restores the old cap, and
       `inv14-webpki-later-entry-unframed` skips the framing of a later entry.

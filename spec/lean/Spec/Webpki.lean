@@ -416,7 +416,8 @@ anchor 0, and at anchor 1 behind the impostor anchor, which names the
 issuer and verifies nothing; and one refusal per rule: the clock one
 second past the leaf's notAfter and one before its notBefore, a hostname
 no dNSName names, an anchor whose Name matches over another key, no
-anchor at all, a fifth entry, and an empty list. Then an anchor that
+anchor at all, and an empty list. A list of five entries ends at the same
+anchor, and is refused when the fifth has an extensions vector. Then an anchor that
 carries its certificate: the root's admits, the intermediate's names
 another subject and refuses, the root's after it still admits, and bytes
 the issuer arm refuses. Then the values check: it refuses the chain for
@@ -434,7 +435,7 @@ def selftest (_ : Unit) : Bool :=
   let host := fun (h : String) =>
     verifyChain { r2Config with hostname := h.toUTF8.toList } r2List
   let anchors := fun (a : List Anchor) => verifyChain { r2Config with anchors := a } r2List
-  let five := r2List ++ entry r2Leaf ++ entry r2Leaf ++ entry r2Leaf
+  let four := r2List ++ entry r2Leaf ++ entry r2Leaf
   let rekeyed :=
     anchors [⟨rootP384Name, impostorP384Spki, none, false⟩, ⟨rootP384Name, rootP384Spki, none, false⟩]
   let carried := fun (cert : ByteArray) => (⟨rootP384Name, rootP384Spki, some cert, false⟩ : Anchor)
@@ -460,7 +461,10 @@ def selftest (_ : Unit) : Bool :=
      | _ => false) &&
     (anchors [carried (rootP384Certificate ++ ByteArray.mk #[0])]).name == "rejected" &&
     (anchors []).name == "unknown_ca" &&
-    (verifyChain r2Config five).name == "rejected" &&
+    (match verifyChain r2Config (four ++ entry r2Leaf) with
+     | .ok _ _ path anchor => path == 2 && anchor == 0
+     | _ => false) &&
+    (verifyChain r2Config (four ++ ByteArray.mk #[0, 0, 1, 0x30, 0, 1])).name == "rejected" &&
     (verifyChain r2Config ByteArray.empty).name == "rejected" &&
     (verifyChain r2Config (entry r2Issuer)).name == "rejected" &&
     (verifyChain (failing r2Leaf) r2List).name == "rejected" &&

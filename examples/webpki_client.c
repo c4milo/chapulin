@@ -20,8 +20,8 @@
  *      the leaf must carry, sent as the ClientHello's server_name, and
  *      ch_cfg.now_seconds is your clock, a function ch_connect calls
  *      once, compared exactly with no skew tolerance.
- *   3. CH_MIN_RXBUF is 12,338 bytes. The build derives it from the
- *      largest chain it admits, and this file sizes its buffer from the
+ *   3. CH_MIN_RXBUF is 12,338 bytes. The build derives it from
+ *      four certificates of the largest size, and this file sizes its buffer from the
  *      constant.
  *   4. The CPU. On an arm64 or x86-64 host the library is a host object
  *      (docs/decisions.md 89), which takes your description of the CPU
@@ -378,10 +378,10 @@ int main(int argc, char **argv) {
     // The receive buffer. Its size minus record overhead goes out as
     // the client's record_size_limit (RFC 8449), so the server can
     // never send a record this buffer cannot hold. CH_MIN_RXBUF is the
-    // floor ch_connect accepts: the largest Certificate message the
-    // mode admits, four entries of 3,072 bytes, plus the record that
-    // completes it. A larger buffer is fine and raises the limit the
-    // client advertises.
+    // floor ch_connect accepts: a Certificate message of four entries
+    // of 3,072 bytes, plus the record that completes it. A larger
+    // buffer takes a larger message, and raises the limit the client
+    // advertises.
     static uint8_t rxbuf[CH_MIN_RXBUF];
     ch_cfg cfg = {0};
     configure(&cfg, &fd, argv[3], anchor_count, rxbuf, sizeof rxbuf);

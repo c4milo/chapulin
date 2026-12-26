@@ -6186,7 +6186,8 @@ harness proves.
   Asserting 0 at the success tail fails, so the tail is reached.
 - **Bound:** lists ≤ 48 B, which holds eight framed entries of 6 bytes
   each, so entries past `CH_WEBPKI_FLIGHT_ENTRIES`, which are framed and
-  not stored, and the `CH_WEBPKI_CHAIN_MAX` refusal are inside it; 2 anchors of ≤ 8 B each.
+  not stored, and the `CH_WEBPKI_CHAIN_MAX` refusal are inside it; 2 anchors of ≤ 8 B
+  each.
 - **Not proved:** which chains it accepts. The verify and match stubs
   answer an unconstrained verdict, so the formula says nothing about
   soundness. The `ct_memeq` stub asserts that it may read both Names and

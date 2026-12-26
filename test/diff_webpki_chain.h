@@ -59,8 +59,8 @@
 #include "webpki_corpus.h"
 #include "webpki_pin.h"
 
-// The largest list any row or mutation carries: the flight cap plus one
-// entry, each at the certificate cap.
+// The largest list any row or mutation carries: one entry more than
+// the walk stores, each at the certificate cap.
 #define DIFF_CHAIN_ENTRIES ((size_t)CH_WEBPKI_FLIGHT_ENTRIES + 1)
 #define DIFF_CHAIN_LIST_MAX (DIFF_CHAIN_ENTRIES * (CH_WEBPKI_CERT_MAX + 5))
 // The most anchors a case carries: a row's anchors after decoys. So the

@@ -2206,7 +2206,10 @@ launch fast:8 full webpki_client_chain 49 "main.0:3,fill_nondet.0:49,read_entrie
 # (docs/decisions.md 334). Measured on arm64 macOS
 # (PROVE_ONLY=webpki_client_chain_host PROVE_NO_CACHE=1 /usr/bin/time -l,
 # one proof at a time): 1595 properties in 91 s, and webpki_client_chain
-# 1575 in 89 s.
+# 1575 in 89 s. With the entries past the stored ones in the bound
+# (docs/decisions.md 367), the three side by side on x86-64 Linux:
+# webpki_chain 1532 properties in 191 s, webpki_client_chain 1590 in
+# 182 s and webpki_client_chain_host 1610 in 201 s.
 launch fast:8 full webpki_client_chain_host 49 "main.0:3,fill_nondet.0:49,read_entries.0:9,anchor_ends_path.0:3,walk.0:5,sha256_final_cpu.0:33" -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST -DCH_CPU_RUNTIME -DCH_PROOF_LIST_LEN=48 src/buf.c
 # webpki_pin: the SPKI pin calls of webpki_pin.c (webpki_pin.h). The raw
 # public key half runs at its real bound, a list one byte past an entry at
