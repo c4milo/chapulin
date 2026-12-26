@@ -1,0 +1,15 @@
+invariant: INV-98
+file: src/xchacha20.c
+catches: xchacha20_test
+reason: ch_chacha20_poly1305_seal takes any cpu value and any length, where
+  xchacha20.h refuses each value an init call refuses and each length above
+  CH_XCHACHA20_LEN_MAX. bin/xchacha20_test calls both AEADs with every value
+  test/test_cpu.h lists as refused.
+
+--- old
+        return CH_EINVAL;
+    }
+    seal_short(cpu, key, nonce, aad,
+--- new
+    }
+    seal_short(cpu, key, nonce, aad,

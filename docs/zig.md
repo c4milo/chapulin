@@ -2,13 +2,14 @@
 
 A Zig program runs chapulin's tcp-nonblocking and QUIC sessions through Zig
 values, Zig errors and session types it places in its own memory. It
-never builds a `ch_cfg` or writes a C callback. The API is nineteen files
+never builds a `ch_cfg` or writes a C callback. The API is twenty files
 at the repository root: `chapulin.zig`, `chapulin_tcp.zig`,
 `chapulin_tcp_io.zig`, `chapulin_quic.zig`, `chapulin_quic_token.zig`,
 `chapulin_session.zig`, `chapulin_ticket.zig`, `chapulin_identity.zig`,
 `chapulin_pem.zig`, `chapulin_x509.zig`, `chapulin_dnssec.zig`,
 `chapulin_jws.zig`, `chapulin_scram.zig`, `chapulin_hash.zig`,
-`chapulin_xchacha20.zig`, `chapulin_certificate_request.zig`, `chapulin_cpu.zig`,
+`chapulin_xchacha20.zig`, `chapulin_chacha20_poly1305.zig`,
+`chapulin_certificate_request.zig`, `chapulin_cpu.zig`,
 `chapulin_pair.zig` and `chapulin_cfg.zig`.
 `chapulin_tcp_io.zig` holds the slice a record session's callbacks copy
 into, `chapulin_quic_token.zig` holds the Retry token calls,
@@ -22,6 +23,8 @@ a request for a client's certificate, `chapulin_pem.zig` holds `Chain`,
 `chapulin_scram.zig` holds the parts of SCRAM-SHA-256,
 `chapulin_hash.zig` holds the hashes, HMAC and HKDF,
 `chapulin_xchacha20.zig` holds XChaCha20-Poly1305 for stored data,
+`chapulin_chacha20_poly1305.zig` holds ChaCha20-Poly1305 for a key that
+seals one message,
 `chapulin_certificate_request.zig` holds new P-256 key pairs and
 certificate requests,
 `chapulin_cpu.zig` holds `Cpu` and `cpu_bits`, `chapulin_pair.zig` is
@@ -188,7 +191,8 @@ for a `@compileError` declaration too.
 | `jws.Algorithm`, `jws.VerifyOptions`, `jws.verify`, `jws.base64url_encode`, `jws.base64url_decode`, `jws.base64url_len`, `jws.base64url_decoded_len_max` | `jws.h`'s three calls and two length macros (JWS=on) |
 | `scram.pbkdf2_hmac_sha256`, `scram.timing_safe_eql`, `scram.base64_encode`, `scram.base64_decode`, `scram.tls_server_end_point` | `scram.h`'s five calls (SCRAM=on, which needs HASH=on); `timing_safe_eql` is `ch_ct_compare` as a bool; SCRAM's H() and HMAC() are `hash.sha256` and `hash.hmac` |
 | `hash.Sha256`, `hash.Sha384`, `hash.Sha512`, `hash.Sha512_256`, `hash.sha256`, `hash.sha384`, `hash.sha512`, `hash.sha512_256`, `hash.sha3_256`, `hash.sha3_512`, `hash.Shake128`, `hash.Shake256`, `hash.shake128`, `hash.shake256`, `hash.Algorithm`, `hash.hmac`, `hash.hkdf_extract`, `hash.hkdf_expand` | `hash.h`'s 28 calls (HASH=on) |
-| `xchacha20.seal`, `xchacha20.open`, `xchacha20.SealOptions`, `xchacha20.OpenOptions`, `xchacha20.key_len`, `xchacha20.nonce_len`, `xchacha20.tag_len` | `xchacha20.h`'s two calls and its three lengths (XCHACHA20=on) |
+| `xchacha20.seal`, `xchacha20.open`, `xchacha20.SealOptions`, `xchacha20.OpenOptions`, `xchacha20.key_len`, `xchacha20.nonce_len`, `xchacha20.tag_len` | `xchacha20.h`'s two calls with a 24-byte nonce and their three lengths (XCHACHA20=on) |
+| `chacha20_poly1305.seal`, `chacha20_poly1305.open`, `chacha20_poly1305.SealOptions`, `chacha20_poly1305.OpenOptions`, `chacha20_poly1305.key_len`, `chacha20_poly1305.nonce_len`, `chacha20_poly1305.tag_len` | `xchacha20.h`'s two calls with a 12-byte nonce and their three lengths (XCHACHA20=on) |
 | `certificate_request.generate_key`, `certificate_request.key_to_pem`, `certificate_request.write`, `certificate_request.WriteOptions`, `certificate_request.room`, `certificate_request.key_random_len`, `certificate_request.key_pem_len`, `certificate_request.noise_len`, `certificate_request.names_max`, `certificate_request.name_len_max` | `certificate_request.h`'s three calls and its lengths (CERTIFICATE_REQUEST=on) |
 | `x509.Fields`, `x509.PublicKey`, `x509.Name`, `x509.Attributes`, `x509.Attribute`, `x509.Extensions`, `x509.Extension`, `x509.GeneralNames`, `x509.GeneralName`, `x509.GeneralNameTag`, `x509.Objects`, `x509.BasicConstraints`, `x509.KeyUsage`, `x509.SubjectKeyIdentifier`, `x509.AuthorityKeyIdentifier`, `x509.Integer`, `x509.Characters`, `x509.Time`, `x509.Arcs` | `x509_fields.h`'s nineteen calls (X509_FIELDS=on) |
 | `Error.Discard`, `Error.AeadLimit` | `CH_QUIC_DISCARD` (a QUIC object) |
@@ -663,6 +667,12 @@ const xchacha20 = chapulin.xchacha20;
 var tag: [xchacha20.tag_len]u8 = undefined;
 try xchacha20.seal(cpu, ciphertext, &tag, &.{ .key = &key, .nonce = &nonce, .aad = name, .plaintext = message });
 ```
+
+The same object gives `chapulin.chacha20_poly1305`, whose `seal` and
+`open` take the same options with a nonce of 12 bytes (RFC 8439). It is
+for a format that names this AEAD and derives a new key for each message,
+as COSE does (RFC 9053). Do not draw its nonces at random for many
+messages under one key.
 
 ### Certificate requests
 

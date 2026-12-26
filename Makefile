@@ -2112,8 +2112,9 @@ else
 $(error X509_FIELDS=$(X509_FIELDS) is not a setting; use X509_FIELDS=on or X509_FIELDS=off)
 endif
 # XChaCha20-Poly1305 for data a program stores (xchacha20.h,
-# docs/decisions.md 362), off by default. XCHACHA20=on adds two calls to
-# the object, a seal and an open under a 24-byte nonce, over the aead.c
+# docs/decisions.md 362), off by default. XCHACHA20=on adds four calls to
+# the object, a seal and an open under a 24-byte nonce, and the same two of
+# ChaCha20-Poly1305 for a key that seals one message, over the aead.c
 # every object holds. Each takes a description of the CPU, as HASH=on's
 # calls do. The axis takes a host TRUST=webpki object alone, as HASH=on
 # does, and each call carries the transport in its symbol name.
@@ -2126,7 +2127,8 @@ ifneq ($(TRUST),webpki)
 $(error XCHACHA20=on needs TRUST=webpki, the object every other axis of calls builds on)
 endif
 LIB_DEF += -DCH_XCHACHA20
-PUBLIC_XCHACHA20 := ch_xchacha20_poly1305_seal ch_xchacha20_poly1305_open
+PUBLIC_XCHACHA20 := ch_xchacha20_poly1305_seal ch_xchacha20_poly1305_open \
+                    ch_chacha20_poly1305_seal ch_chacha20_poly1305_open
 else ifeq ($(XCHACHA20),off)
 PUBLIC_XCHACHA20 :=
 else
@@ -3270,7 +3272,8 @@ DECLARES_x509_fields.h := ch_x509_fields_read ch_x509_sequence_open ch_x509_name
                           ch_x509_authority_key_identifier_read ch_x509_extension_value_check \
                           ch_x509_public_key_check ch_x509_rsa_public_key_read ch_x509_time_read \
                           ch_x509_object_arcs_read
-DECLARES_xchacha20.h := ch_xchacha20_poly1305_seal ch_xchacha20_poly1305_open
+DECLARES_xchacha20.h := ch_xchacha20_poly1305_seal ch_xchacha20_poly1305_open \
+                        ch_chacha20_poly1305_seal ch_chacha20_poly1305_open
 DECLARES_certificate_request.h := ch_p256_key_generate ch_p256_key_to_pem ch_certificate_request_write
 DECLARES_drbg.h := ch_drbg_seed
 DECLARES_rand.h := ch_rand_bytes

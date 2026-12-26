@@ -298,6 +298,25 @@ static void row_xchacha20_open(void) {
         residue_cpu, residue_secret, long_nonce, message, AAD_LEN, residue_output, SHORT_LEN,
         residue_output + SHORT_LEN, residue_secret_output);
 }
+
+// The two calls with a short nonce run under the caller's key itself.
+static int chacha20_poly1305_seal_of(void) {
+    message_fill();
+    return ch_chacha20_poly1305_seal(residue_cpu, residue_secret, long_nonce, message, AAD_LEN,
+                                     message, SHORT_LEN, residue_output,
+                                     residue_output + SHORT_LEN);
+}
+
+static void row_chacha20_poly1305_seal(void) {
+    residue_secret_output[0] = (uint8_t)chacha20_poly1305_seal_of();
+}
+
+static void row_chacha20_poly1305_open(void) {
+    residue_secret_output[SHORT_LEN] = (uint8_t)chacha20_poly1305_seal_of();
+    residue_secret_output[SHORT_LEN + 1] = (uint8_t)ch_chacha20_poly1305_open(
+        residue_cpu, residue_secret, long_nonce, message, AAD_LEN, residue_output, SHORT_LEN,
+        residue_output + SHORT_LEN, residue_secret_output);
+}
 #endif
 
 #define ROW(name, what, call, output_len, known) {name, what, call, output_len, known, 0}
@@ -331,6 +350,10 @@ const residue_row residue_rows_aead[] = {
     ROW("ch_xchacha20_poly1305_seal", "1,000 bytes", row_xchacha20_seal, SHORT_LEN + AEAD_TAG,
         NULL),
     ROW("ch_xchacha20_poly1305_open", "1,000 bytes it sealed", row_xchacha20_open,
+        SHORT_LEN + AEAD_TAG, NULL),
+    ROW("ch_chacha20_poly1305_seal", "1,000 bytes", row_chacha20_poly1305_seal,
+        SHORT_LEN + AEAD_TAG, NULL),
+    ROW("ch_chacha20_poly1305_open", "1,000 bytes it sealed", row_chacha20_poly1305_open,
         SHORT_LEN + AEAD_TAG, NULL),
 #endif
     ROW("rec_dir_init", "TLS_CHACHA20_POLY1305_SHA256", row_rec_dir_init, 0, NULL),
