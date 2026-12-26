@@ -16,8 +16,8 @@
 // that seals many messages under one key takes XChaCha20-Poly1305.
 //
 // No call keeps state, allocates, draws randomness or keeps a pointer
-// once it returns. The caller draws the nonce. No session calls either
-// one.
+// once it returns. The caller gives the nonce. No session calls any of
+// the four.
 //
 // One image may link one object of each transport, so each call carries
 // the object's transport in its symbol name, as ch_srv_check does

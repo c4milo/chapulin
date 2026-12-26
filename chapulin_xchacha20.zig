@@ -1,6 +1,6 @@
 //! XChaCha20-Poly1305 for data a program stores (docs/decisions.md 362): a seal and an open under a
-//! 24-byte nonce the caller draws at random for each message. The two C calls xchacha20.h declares
-//! do the work, in an object built with XCHACHA20=on, and chapulin.zig declares this file as
+//! 24-byte nonce the caller draws at random for each message. xchacha20.h's two ch_xchacha20_
+//! calls do the work, in an object built with XCHACHA20=on, and chapulin.zig declares this file as
 //! chapulin.xchacha20. It sits in a file of its own for the reason chapulin_dnssec.zig does.
 //! docs/zig.md is the reference.
 const chapulin = @import("chapulin.zig");

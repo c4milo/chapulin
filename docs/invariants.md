@@ -10196,9 +10196,9 @@ last `ROLE=server` stub, as the entry said it would.
 - **Mechanism.** `xchacha20.c` asks `cpu.h`'s `cpu_value_ok` first. It
   takes the subkey from `chacha20_block`, subtracts the public words of
   the starting state, and hands the subkey and the short nonce to
-  `aead_seal_cpu` or `aead_open_cpu`. The calls with a short nonce hand
-  over the caller's key and nonce. It wipes the block and the subkey,
-  and after a mismatch the plaintext, through `ct_wipe`.
+  `aead_seal_cpu` or `aead_open_cpu`. It wipes the block and the subkey,
+  and after a mismatch the plaintext, through `ct_wipe`. The calls with
+  a short nonce take no subkey, and hand over the caller's key and nonce.
 - **Check.** `bin/xchacha20_test` runs, for each AEAD, the published
   vector, 139 lengths under two CPU values, each changed byte and each
   refusal. The Wycheproof XChaCha20-Poly1305 test runs 306 cases. The `xchacha20`
