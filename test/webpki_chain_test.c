@@ -399,7 +399,7 @@ static void test_flight_entries_boundary(void) {
     CHECK(walk(letsencrypt, list, list_len, &leaf, &alert) == CH_EPROTO &&
           alert == ALERT_UNSUPPORTED_EXTENSION);
 
-    static uint8_t junk[CH_WEBPKI_CERT_MAX + 1];
+    static const uint8_t junk[CH_WEBPKI_CERT_MAX + 1] = {0};
     e.cert[e.count - 1] = junk;
     e.cert_len[e.count - 1] = CH_WEBPKI_CERT_MAX;
     CHECK(walk_framed(letsencrypt, &e, &alert) == CH_OK);
