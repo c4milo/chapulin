@@ -29343,8 +29343,8 @@ does nothing more.
       of a 24-byte nonce. The long nonce decides it. A program that stores data seals from
       several processes and restarts, so it cannot keep a counter. It can draw 24 bytes at random
       for each message for as long as it likes. A random 12-byte nonce repeats with a chance of
-      2^-33 after 2^32 messages, and one repeat gives away Poly1305's key. So no call exports the
-      AEAD under a 12-byte nonce. AES-256-GCM has the same 12 bytes, and needs AES instructions.
+      2^-33 after 2^32 messages, and one repeat gives away Poly1305's key. So the program that
+      seals many messages under one key takes this AEAD. AES-256-GCM has the same 12 bytes, and needs AES instructions.
       AES-GCM-SIV survives a repeat, and chapulin holds no code of it.
     - **The axis.** `XCHACHA20=on` defines `CH_XCHACHA20`, off by default. A host `TRUST=webpki`
       object alone takes it, on every transport, as `HASH=on` does (decision 246), and each call
@@ -29371,6 +29371,18 @@ does nothing more.
       calls against `std.crypto`. INV-98 states the rule.
     - **Not built.** A stream of messages under one key, as libsodium's secretstream. The Lean
       model of HChaCha20: the `chacha20` differential holds the block the subkey comes from.
+    - **Amended on 2026-12-26: ChaCha20-Poly1305 too.** The first form of this decision exported
+      no call with a 12-byte nonce. Camilo ruled on 2026-12-26 that stored secrets take COSE, the
+      IETF's format, in stdx. COSE names ChaCha20-Poly1305 (RFC 9053 section 4.3) and has no
+      number for XChaCha20-Poly1305. The reason for the refusal does not hold there: COSE's
+      direct+HKDF-SHA-256 (section 6.1.2) derives a new key for each message from a random salt,
+      so no key meets two nonces. `ch_chacha20_poly1305_seal` and `ch_chacha20_poly1305_open` are
+      two more calls of the same axis and the same header, with the same refusals and the same
+      zeros. The header states the rule for the key. chapulin cannot check that rule, because a
+      call keeps no state. The alternatives refused:
+        - An axis of its own. Both AEADs share their code, their objects and their one user.
+        - The COSE message in chapulin. It is a format and no cryptography, and stdx writes it
+          over `hash.h` and these calls.
 
 363. **CERTIFICATE_REQUEST=on makes a P-256 key pair and asks for its certificate.** An ACME client
     makes a key, saves it, and sends the authority a certificate request (RFC 8555 section 7.4).

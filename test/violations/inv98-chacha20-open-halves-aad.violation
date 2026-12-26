@@ -1,0 +1,12 @@
+invariant: INV-98
+file: src/xchacha20.c
+catches: xchacha20_test
+reason: ch_chacha20_poly1305_open hands the AEAD half of the aad, so it refuses
+  most messages that have one, and a message sealed under that half opens under
+  bytes that nobody sealed. bin/xchacha20_test opens messages under an aad of
+  each length to 11 bytes.
+
+--- old
+    return open_short(cpu, key, nonce, aad, aad_len,
+--- new
+    return open_short(cpu, key, nonce, aad, aad_len / 2,

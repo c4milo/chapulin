@@ -230,8 +230,11 @@ const public_hash = [_][]const u8{
     "ch_shake_absorb",    "ch_shake_squeeze",     "ch_shake_wipe",       "ch_shake128_hash",
     "ch_shake256_hash",   "ch_hmac",              "ch_hkdf_extract",     "ch_hkdf_expand",
 };
-// PUBLIC_XCHACHA20: XCHACHA20=on's two calls, each named for the transport.
-const public_xchacha20 = [_][]const u8{ "ch_xchacha20_poly1305_seal", "ch_xchacha20_poly1305_open" };
+// PUBLIC_XCHACHA20: XCHACHA20=on's four calls, each named for the transport.
+const public_xchacha20 = [_][]const u8{
+    "ch_xchacha20_poly1305_seal", "ch_xchacha20_poly1305_open",
+    "ch_chacha20_poly1305_seal",  "ch_chacha20_poly1305_open",
+};
 // PUBLIC_CERTIFICATE_REQUEST: CERTIFICATE_REQUEST=on's three calls, each named for the transport.
 const public_certificate_request = [_][]const u8{ "ch_p256_key_generate", "ch_p256_key_to_pem", "ch_certificate_request_write" };
 const public_tcp_nonblocking = [_][]const u8{
@@ -523,6 +526,7 @@ fn addObject(b: *std.Build, config: Config, target_option: std.Build.ResolvedTar
     _ = api_files.addCopyFile(b.path("chapulin_hash.zig"), "chapulin_hash.zig");
     _ = api_files.addCopyFile(b.path("chapulin_x509.zig"), "chapulin_x509.zig");
     _ = api_files.addCopyFile(b.path("chapulin_xchacha20.zig"), "chapulin_xchacha20.zig");
+    _ = api_files.addCopyFile(b.path("chapulin_chacha20_poly1305.zig"), "chapulin_chacha20_poly1305.zig");
     _ = api_files.addCopyFile(b.path("chapulin_certificate_request.zig"), "chapulin_certificate_request.zig");
     _ = api_files.addCopyFile(b.path("chapulin_cpu.zig"), "chapulin_cpu.zig");
     _ = api_files.addCopyFile(b.path("chapulin_cfg.zig"), "chapulin_cfg.zig");

@@ -2254,7 +2254,7 @@ The entries are grouped by area:
 
 - **Harness:** `xchacha20` (fast)
 - **Build:** a host object with `CH_XCHACHA20` (decision 362).
-- **Proves:** `xchacha20.c`'s two calls are memory safe and free of UB
+- **Proves:** `xchacha20.c`'s four calls are memory safe and free of UB
   over any CPU value, with a NULL pointer for each input of no bytes.
   Also:
   - both answer `CH_EINVAL` exactly for a value `cpu_value_ok` refuses or
@@ -2262,6 +2262,8 @@ The entries are grouped by area:
   - the AEAD runs under the caller's CPU value, the subkey
     draft-irtf-cfrg-xchacha-03 section 2.2 defines, for any state after
     ChaCha20's rounds, and section 2.3's nonce;
+  - under a short nonce the AEAD runs under the caller's key and nonce, and
+    no block runs;
   - an open answers `CH_EAUTH` exactly when the AEAD refuses the tag, and
     leaves zeros in the plaintext.
 - **Bound:** a message and an aad of up to 4 bytes, and every length the
@@ -2269,7 +2271,7 @@ The entries are grouped by area:
 - **Not proved:** the rounds and the AEAD, which stubs answer here. The
   `chacha20` and `aead` harnesses prove them, and `bin/xchacha20_test` and
   the Wycheproof XChaCha20-Poly1305 test hold the whole to vectors.
-- **Measured:** 471 properties, 2 s, 0.06 GB peak, on 2026-12-25 (cbmc
+- **Measured:** 504 properties, 2 s, 0.09 GB peak, on 2026-12-26 (cbmc
   6.11.0, kissat 4.0.4, x86-64 Linux).
 
 #### p256_key_pem
@@ -11011,7 +11013,7 @@ Three more suites run on every push and add evidence rather than proof.
   refusal before the counter wraps. `chacha20_xor` returns nothing: its
   callers bound the length, since a record or a packet is under 2^16
   bytes and its counter starts at 0 or 1. So those 3 do not run, and the
-  28 XChaCha20 cases have no call here: `xchacha20.h` exports the AEAD
+  28 XChaCha20 cases have no call here: `xchacha20.h` exports the AEADs
   alone (decision 362);
 - HKDF-SHA256, HMAC-SHA256, HKDF-SHA384 and HMAC-SHA384;
 - ECDSA over P-256 and P-384, at every digest length a certificate
@@ -11116,7 +11118,7 @@ refused (decision 246). It runs each under `CH_CPU_PROBED` and under the
 bits the CPU has, in a host object with `CH_HASH`. None of these cases is
 in the 7,036.
 
-The Wycheproof XChaCha20-Poly1305 test holds `xchacha20.h`'s two calls to
+The Wycheproof XChaCha20-Poly1305 test holds two calls of `xchacha20.h` to
 the 306 cases of `xchacha20_poly1305_test.json` whose nonce is 24 bytes
 (decision 362). A valid case must open and seal to the suite's bytes, and
 an invalid one must do neither. The suite's 9 other cases have a nonce of

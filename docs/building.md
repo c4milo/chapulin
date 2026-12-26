@@ -74,9 +74,10 @@ Other targets:
   Each takes the bits of `ch_cfg.cpu` and runs where a session's hash
   runs, so the object holds `sha512_hw.c` without `SUITE=aesgcm` too. It
   takes the same objects, and a `SCRAM=on` object holds it too.
-  `XCHACHA20=on` adds two calls (`xchacha20.h`, decision 362), an
+  `XCHACHA20=on` adds four calls (`xchacha20.h`, decision 362), an
   XChaCha20-Poly1305 seal and open for data a program stores, under a
-  24-byte nonce it draws at random. It takes the same objects.
+  24-byte nonce it draws at random, and a ChaCha20-Poly1305 seal and open
+  for a key that seals one message. It takes the same objects.
   `CERTIFICATE_REQUEST=on` adds three calls (`certificate_request.h`,
   decision 363), for a program that asks an authority for a P-256
   certificate: a new key pair, the PEM file of its private key, and a

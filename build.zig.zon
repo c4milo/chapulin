@@ -61,6 +61,7 @@
         "chapulin_identity.zig",
         "chapulin_x509.zig",
         "chapulin_xchacha20.zig",
+        "chapulin_chacha20_poly1305.zig",
         "chapulin_certificate_request.zig",
         "chapulin_jws.zig",
         "chapulin_pair.zig",

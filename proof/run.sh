@@ -4410,10 +4410,11 @@ launch fast full x509_extension_or_address 5 "fill_nondet.0:17,extension_attribu
 # /usr/bin/time -v): 305 properties, 12 s, 0.28 GB.
 launch fast full hash 6 "fill_nondet.0:241,all_zero.0:241,ct_wipe.0:241" -DCH_CPU_RUNTIME -DCH_HASH -DCH_TRUST_WEBPKI src/hash.c src/ct.c proof/ct_wipe_stub.c
 # xchacha20.c, XChaCha20-Poly1305 for stored data (docs/decisions.md 362),
-# over stubs of chacha20_block and the AEAD's two entries: each refusal,
-# the subkey, the short nonce, and the zeros of a refused open. The longest
-# loop counts a block's 64 bytes. Measured on 2026-12-25 (cbmc 6.11.0,
-# kissat 4.0.4, x86-64 Linux): 471 properties, 2 s, 0.06 GB.
+# and ChaCha20-Poly1305 beside it, over stubs of chacha20_block and the
+# AEAD's two entries: each refusal, the subkey, the nonces, and the zeros of
+# a refused open. The longest loop counts a block's 64 bytes. Measured on
+# 2026-12-26 (cbmc 6.11.0, kissat 4.0.4, x86-64 Linux): 504 properties, 2 s,
+# 0.09 GB.
 launch fast full xchacha20 33 "ct_wipe.0:65" -DCH_CPU_RUNTIME -DCH_XCHACHA20 -DCH_TRUST_WEBPKI src/xchacha20.c src/ct.c proof/ct_wipe_stub.c
 # p256_key_pem.c, a new P-256 key pair and its PEM file (docs/decisions.md
 # 363), over a stub of p256_ecdh_keygen_cpu. The longest loop unwound is

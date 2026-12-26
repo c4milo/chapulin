@@ -1,4 +1,4 @@
-// Proves: xchacha20.c's two calls are memory safe and free of UB over any
+// Proves: xchacha20.c's four calls are memory safe and free of UB over any
 // key, nonce, aad and message of up to the harness's bounds, NULL pointers
 // with a length of 0 among them, and any CPU value. And that they keep
 // what xchacha20.h states:
@@ -8,6 +8,8 @@
 //   draft-irtf-cfrg-xchacha-03 section 2.2 defines, words 0 to 3 and 12 to
 //   15 of the state after the rounds, and the nonce of section 2.3, four
 //   zero bytes and the last eight of the caller's;
+// - a call with a short nonce runs no block, and the AEAD runs under the
+//   caller's own key and nonce;
 // - an open answers CH_EAUTH exactly when the AEAD refuses the tag, and
 //   then the plaintext holds zeros.
 //
@@ -32,6 +34,9 @@
 static uint32_t cpu;
 static uint8_t key[CH_XCHACHA20_KEY_LEN];
 static uint8_t nonce[CH_XCHACHA20_NONCE_LEN];
+// Whether the call under proof is one of ChaCha20-Poly1305's, which reads
+// the first 12 bytes of nonce.
+static int is_short;
 
 // The state after the 20 rounds that the block stub picked.
 static uint32_t rounds[16];
@@ -83,13 +88,8 @@ void chacha20_block(const uint8_t block_key[CHACHA20_KEY],
     blocks++;
 }
 
-static void aead_inputs(uint32_t aead_cpu, const uint8_t *subkey, const uint8_t *short_nonce,
-                        const uint8_t *aad, size_t aad_len, const uint8_t *in, size_t n,
-                        const uint8_t *out) {
-    __CPROVER_assert(aead_cpu == cpu, "the AEAD runs under the caller's value");
-    __CPROVER_assert(__CPROVER_r_ok(aad, aad_len), "the aad is readable");
-    __CPROVER_assert(__CPROVER_r_ok(in, n), "the input is readable");
-    __CPROVER_assert(__CPROVER_w_ok(out, n), "the output is writable");
+// The subkey and the nonce that XChaCha20-Poly1305 gives the AEAD.
+static void long_nonce_inputs(const uint8_t *subkey, const uint8_t *short_nonce) {
     for (int i = 0; i < 4; i++) {
         __CPROVER_assert(word(subkey + 4 * i) == rounds[i], "words 0 to 3 of the subkey");
         __CPROVER_assert(word(subkey + 16 + 4 * i) == rounds[12 + i], "words 4 to 7 of the subkey");
@@ -97,6 +97,30 @@ static void aead_inputs(uint32_t aead_cpu, const uint8_t *subkey, const uint8_t 
     }
     for (int i = 0; i < 8; i++) {
         __CPROVER_assert(short_nonce[4 + i] == nonce[16 + i], "the short nonce ends as the nonce");
+    }
+}
+
+// The key and the nonce that ChaCha20-Poly1305 gives the AEAD.
+static void short_nonce_inputs(const uint8_t *aead_key, const uint8_t *short_nonce) {
+    for (int i = 0; i < AEAD_KEY; i++) {
+        __CPROVER_assert(aead_key[i] == key[i], "the AEAD runs under the caller's key");
+    }
+    for (int i = 0; i < AEAD_NONCE; i++) {
+        __CPROVER_assert(short_nonce[i] == nonce[i], "the AEAD runs under the caller's nonce");
+    }
+}
+
+static void aead_inputs(uint32_t aead_cpu, const uint8_t *subkey, const uint8_t *short_nonce,
+                        const uint8_t *aad, size_t aad_len, const uint8_t *in, size_t n,
+                        const uint8_t *out) {
+    __CPROVER_assert(aead_cpu == cpu, "the AEAD runs under the caller's value");
+    __CPROVER_assert(__CPROVER_r_ok(aad, aad_len), "the aad is readable");
+    __CPROVER_assert(__CPROVER_r_ok(in, n), "the input is readable");
+    __CPROVER_assert(__CPROVER_w_ok(out, n), "the output is writable");
+    if (is_short) {
+        short_nonce_inputs(subkey, short_nonce);
+    } else {
+        long_nonce_inputs(subkey, short_nonce);
     }
     aeads++;
 }
@@ -117,6 +141,18 @@ int aead_open_cpu(uint32_t aead_cpu, const uint8_t subkey[AEAD_KEY],
     fill_nondet(pt, n);
     aead_opens = nondet_u8() & 1;
     return aead_opens;
+}
+
+static int seal(const uint8_t *aad, size_t aad_len, const uint8_t *in, size_t n, uint8_t *out,
+                uint8_t *tag) {
+    return is_short ? ch_chacha20_poly1305_seal(cpu, key, nonce, aad, aad_len, in, n, out, tag)
+                    : ch_xchacha20_poly1305_seal(cpu, key, nonce, aad, aad_len, in, n, out, tag);
+}
+
+static int open(const uint8_t *aad, size_t aad_len, const uint8_t *in, size_t n, const uint8_t *tag,
+                uint8_t *out) {
+    return is_short ? ch_chacha20_poly1305_open(cpu, key, nonce, aad, aad_len, in, n, tag, out)
+                    : ch_xchacha20_poly1305_open(cpu, key, nonce, aad, aad_len, in, n, tag, out);
 }
 
 int main(void) {
@@ -142,12 +178,12 @@ int main(void) {
     const uint8_t *in_or_null = empty_null ? NULL : in;
     uint8_t *out_or_null = empty_null ? NULL : out;
     int seals = nondet_u8() & 1;
-    int rc = seals ? ch_xchacha20_poly1305_seal(cpu, key, nonce, aad_or_null, aad_len, in_or_null,
-                                                n, out_or_null, tag)
-                   : ch_xchacha20_poly1305_open(cpu, key, nonce, aad_or_null, aad_len, in_or_null,
-                                                n, tag, out_or_null);
+    is_short = nondet_u8() & 1;
+    int rc = seals ? seal(aad_or_null, aad_len, in_or_null, n, out_or_null, tag)
+                   : open(aad_or_null, aad_len, in_or_null, n, tag, out_or_null);
     __CPROVER_assert((rc == CH_EINVAL) == !taken, "a refusal is the value's or the length's");
-    __CPROVER_assert(blocks == taken && aeads == taken, "a refusal runs nothing");
+    __CPROVER_assert(aeads == taken, "a refusal runs no AEAD");
+    __CPROVER_assert(blocks == (taken && !is_short), "the long nonce alone takes a block");
     if (taken && seals) {
         __CPROVER_assert(rc == CH_OK, "a seal the call takes is made");
     }

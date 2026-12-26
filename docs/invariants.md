@@ -10183,32 +10183,36 @@ last `ROLE=server` stub, as the entry said it would.
   `inv96-error-macro-text-longer-than-the-room`.
 - See [decisions: Memory and runtime](decisions.md#memory-and-runtime).
 
-### INV-98 — xchacha20.h's calls are XChaCha20-Poly1305, and a refused open gives no plaintext
+### INV-98 — xchacha20.h's calls are the two AEADs it names, and a refused open gives no plaintext
 
 - **Claim.** In a `XCHACHA20=on` object `ch_xchacha20_poly1305_seal` and
   `ch_xchacha20_poly1305_open` compute the AEAD of
-  draft-irtf-cfrg-xchacha-03 section 2 (docs/decisions.md 362). Both
-  refuse with `CH_EINVAL` a CPU value an init call refuses, or a message
+  draft-irtf-cfrg-xchacha-03 section 2, and `ch_chacha20_poly1305_seal`
+  and `ch_chacha20_poly1305_open` RFC 8439's (docs/decisions.md 362). All
+  four refuse with `CH_EINVAL` a CPU value an init call refuses, or a message
   above `CH_XCHACHA20_LEN_MAX`, and write nothing. An open whose tag does
   not match returns `CH_EAUTH`, and the whole plaintext is zero. The
   subkey stays in no dead stack.
 - **Mechanism.** `xchacha20.c` asks `cpu.h`'s `cpu_value_ok` first. It
   takes the subkey from `chacha20_block`, subtracts the public words of
   the starting state, and hands the subkey and the short nonce to
-  `aead_seal_cpu` or `aead_open_cpu`. It wipes the block and the subkey,
+  `aead_seal_cpu` or `aead_open_cpu`. The calls with a short nonce hand
+  over the caller's key and nonce. It wipes the block and the subkey,
   and after a mismatch the plaintext, through `ct_wipe`.
-- **Check.** `bin/xchacha20_test` runs the draft's vector, 139 lengths
-  under two CPU values, each changed byte and each refusal. The
-  Wycheproof XChaCha20-Poly1305 test runs 306 cases. The `xchacha20`
+- **Check.** `bin/xchacha20_test` runs, for each AEAD, the published
+  vector, 139 lengths under two CPU values, each changed byte and each
+  refusal. The Wycheproof XChaCha20-Poly1305 test runs 306 cases. The `xchacha20`
   proof holds the subkey, the short nonce, the CPU value and each refusal
-  over stubs. `bin/residue_diff_host` runs both calls with two keys and
+  over stubs. `bin/residue_diff_host` runs the four calls with two keys and
   compares the dead stack.
 - **Violation.** A PR derives another subkey or nonce, or leaves out a
-  refusal or a wipe. Five mutants do so.
+  refusal, an input or a wipe. Seven mutants do so.
   `inv98-xchacha20-subkey-keeps-nonce` leaves the nonce in the subkey's
   second half, `inv98-xchacha20-short-nonce-from-the-start` takes the
   nonce's first bytes twice, `inv98-xchacha20-admits-undefined-bit`
-  tests `CH_CPU_PROBED` alone, and
+  tests `CH_CPU_PROBED` alone,
+  `inv98-chacha20-skips-the-refusal` tests nothing in one call,
+  `inv98-chacha20-open-halves-aad` drops half of the aad, and
   `inv98-xchacha20-refused-open-keeps-buffer` drops the last wipe.
   `bin/xchacha20_test` catches each. `inv98-xchacha20-block-unwiped`
   keeps the block, and `bin/residue_diff_host` catches it.

@@ -991,41 +991,44 @@ test "CERTIFICATE_REQUEST=on: a new key's file reads back, and its request holds
     }
 }
 
-test "XCHACHA20=on: seal and open match std.crypto, and a changed byte is refused" {
+test "XCHACHA20=on: both AEADs match std.crypto, and a changed byte is refused" {
     if (!@hasDecl(c, "ch_xchacha20_poly1305_seal")) return error.SkipZigTest;
-    const xchacha20 = chapulin.xchacha20;
-    const Reference = std.crypto.aead.chacha_poly.XChaCha20Poly1305;
-    const key = [_]u8{0x4b} ** xchacha20.key_len;
-    const nonce = [_]u8{0x6e} ** xchacha20.nonce_len;
+    try expect_stored_aead(chapulin.xchacha20, std.crypto.aead.chacha_poly.XChaCha20Poly1305);
+    try expect_stored_aead(chapulin.chacha20_poly1305, std.crypto.aead.chacha_poly.ChaCha20Poly1305);
+}
+
+fn expect_stored_aead(comptime aead: type, comptime Reference: type) !void {
+    const key = [_]u8{0x4b} ** aead.key_len;
+    const nonce = [_]u8{0x6e} ** aead.nonce_len;
     const aad = "a name";
     var message: [2100]u8 = undefined;
     for (&message, 0..) |*byte, i| byte.* = @truncate(i *% 5 +% 1);
     for ([_]chapulin.Cpu{ .{}, .{ .constant_time_multiply = true } }) |cpu| {
         for ([_]usize{ 0, 1, 64, 2100 }) |n| {
             var sealed: [message.len]u8 = undefined;
-            var tag: [xchacha20.tag_len]u8 = undefined;
-            try xchacha20.seal(cpu, sealed[0..n], &tag, &.{ .key = &key, .nonce = &nonce, .aad = aad, .plaintext = message[0..n] });
+            var tag: [aead.tag_len]u8 = undefined;
+            try aead.seal(cpu, sealed[0..n], &tag, &.{ .key = &key, .nonce = &nonce, .aad = aad, .plaintext = message[0..n] });
             var expected: [message.len]u8 = undefined;
             var expected_tag: [Reference.tag_length]u8 = undefined;
             Reference.encrypt(expected[0..n], &expected_tag, message[0..n], aad, nonce, key);
             try std.testing.expectEqualSlices(u8, expected[0..n], sealed[0..n]);
             try std.testing.expectEqualSlices(u8, &expected_tag, &tag);
             var opened: [message.len]u8 = undefined;
-            try xchacha20.open(cpu, opened[0..n], &.{ .key = &key, .nonce = &nonce, .aad = aad, .ciphertext = sealed[0..n], .tag = &tag });
+            try aead.open(cpu, opened[0..n], &.{ .key = &key, .nonce = &nonce, .aad = aad, .ciphertext = sealed[0..n], .tag = &tag });
             try std.testing.expectEqualSlices(u8, message[0..n], opened[0..n]);
             tag[0] ^= 1;
-            try expectError(error.Auth, xchacha20.open(cpu, opened[0..n], &.{ .key = &key, .nonce = &nonce, .aad = aad, .ciphertext = sealed[0..n], .tag = &tag }));
+            try expectError(error.Auth, aead.open(cpu, opened[0..n], &.{ .key = &key, .nonce = &nonce, .aad = aad, .ciphertext = sealed[0..n], .tag = &tag }));
             try std.testing.expect(std.mem.allEqual(u8, opened[0..n], 0));
         }
     }
     // A bit of the other architecture is one the object does not define.
     const other: chapulin.Cpu = if (@import("builtin").cpu.arch == .x86_64) .{ .constant_time_sha512 = true } else .{ .avx2 = true };
-    var tag: [xchacha20.tag_len]u8 = undefined;
-    try expectError(error.Invalid, xchacha20.seal(other, &.{}, &tag, &.{ .key = &key, .nonce = &nonce, .plaintext = "" }));
+    var tag: [aead.tag_len]u8 = undefined;
+    try expectError(error.Invalid, aead.seal(other, &.{}, &tag, &.{ .key = &key, .nonce = &nonce, .plaintext = "" }));
     // The C calls take one length, so a slice of another length is refused before them.
     var short: [3]u8 = undefined;
-    try expectError(error.Invalid, xchacha20.seal(.{}, &short, &tag, &.{ .key = &key, .nonce = &nonce, .plaintext = "four" }));
-    try expectError(error.Invalid, xchacha20.open(.{}, &short, &.{ .key = &key, .nonce = &nonce, .ciphertext = "four", .tag = &tag }));
+    try expectError(error.Invalid, aead.seal(.{}, &short, &tag, &.{ .key = &key, .nonce = &nonce, .plaintext = "four" }));
+    try expectError(error.Invalid, aead.open(.{}, &short, &.{ .key = &key, .nonce = &nonce, .ciphertext = "four", .tag = &tag }));
 }
 
 test "X509_FIELDS=on: a certificate's fields, its subject, its extension and its name are read, and broken bytes are refused" {
@@ -1219,7 +1222,10 @@ test "every declaration this object has compiles" {
     if (@hasDecl(c, "ch_dnssec_verify")) compile(chapulin.dnssec, &.{ "Algorithm", "DigestType", "Hash", "verify" });
     if (@hasDecl(c, "ch_x509_fields_read")) compile(chapulin.x509, &.{ "Fields", "PublicKey", "Name", "Attributes", "Attribute", "Extensions", "Extension", "GeneralNames", "GeneralName", "GeneralNameTag", "Objects", "BasicConstraints", "KeyUsage", "SubjectKeyIdentifier", "AuthorityKeyIdentifier", "Integer", "Characters", "Time", "Arcs" });
     if (@hasDecl(c, "ch_certificate_request_write")) compile(chapulin.certificate_request, &.{ "key_random_len", "key_pem_len", "noise_len", "names_max", "name_len_max", "generate_key", "key_to_pem", "room", "WriteOptions", "write" });
-    if (@hasDecl(c, "ch_xchacha20_poly1305_seal")) compile(chapulin.xchacha20, &.{ "key_len", "nonce_len", "tag_len", "SealOptions", "seal", "OpenOptions", "open" });
+    if (@hasDecl(c, "ch_xchacha20_poly1305_seal")) {
+        compile(chapulin.xchacha20, &.{ "key_len", "nonce_len", "tag_len", "SealOptions", "seal", "OpenOptions", "open" });
+        compile(chapulin.chacha20_poly1305, &.{ "key_len", "nonce_len", "tag_len", "SealOptions", "seal", "OpenOptions", "open" });
+    }
     if (@hasDecl(c, "ch_hkdf_expand")) compile(chapulin.hash, &.{ "Sha256", "Sha384", "Sha512", "Sha512_256", "sha256", "sha384", "sha512", "sha512_256", "sha3_256", "sha3_512", "Shake128", "Shake256", "shake128", "shake256", "Algorithm", "HmacOptions", "hmac", "HkdfExtractOptions", "hkdf_extract", "HkdfExpandOptions", "hkdf_expand", "hkdf_info_len_max" });
     const record = [_][]const u8{ "init", "record_in", "state", "alert_sent", "alert_received", "read", "seal", "writable_len", "side_len", "end", "close", "fail", "group", "psk_selected", "peer_limit", "read_closed", "reply_len" };
     const quic = [_][]const u8{ "init", "crypto_in", "initial_keys", "keys_ready", "peer_transport_params", "seal", "seal_close", "open", "retry_ok", "negotiated_version", "key_update", "key_phase", "drop_previous_keys", "discard", "state", "alert", "error_code", "close", "alpn_selected", "group", "psk_selected" };
