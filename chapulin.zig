@@ -38,8 +38,7 @@ const has_suite_order = has_server and @hasField(c.ch_srv_cfg, "cipher_suites");
 // ch_cfg (cfg.h), and quic.Version is the type that names one.
 const has_quic = @hasField(c.ch_cfg, "quic_original_version");
 const has_choose_version = has_server and @hasField(c.ch_srv_cfg, "choose_version");
-// A client that offers more than one suite (SUITE=aesgcm TRUST=webpki)
-// takes an order of its own in ch_cfg.cipher_suites (webpki_cfg.h).
+// SUITE=aesgcm TRUST=webpki: a client takes an order of suites of its own (webpki_cfg.h).
 const has_client_suite_order = @hasField(c.ch_cfg, "cipher_suites");
 // RAND=session: each session names its own source of random bytes in ch_cfg (cfg.h), where every
 // other build draws from the image's ch_rand_bytes.
@@ -261,8 +260,7 @@ pub const chacha20_poly1305 = @import("chapulin_chacha20_poly1305.zig");
 /// P-256 key pairs and certificate requests, with CERTIFICATE_REQUEST=on.
 pub const certificate_request = @import("chapulin_certificate_request.zig");
 
-/// The identities a server and a client present, and what a server does about its client's
-/// certificate (chapulin_identity.zig).
+/// The identities each role presents, and a server's rule for its client (chapulin_identity.zig).
 pub const EcdsaP256Identity = identity.EcdsaP256Identity;
 pub const RsaPssIdentity = identity.RsaPssIdentity;
 pub const MlDsa87Identity = identity.MlDsa87Identity;
