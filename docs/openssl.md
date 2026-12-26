@@ -47,6 +47,35 @@ cc -DCH_OPENSSL_API=3 -Iopenssl/include -o program program.c path/to/libssl.a
 The layer needs a hosted system on arm64 or x86-64: Linux or macOS, with sockets, files and
 `getentropy`.
 
+### From a Zig project
+
+A project whose `build.zig.zon` names chapulin gets the same archives from `build.zig`
+(decision 365). It passes the axes above and `OPENSSL_API`, and takes three named lazy paths:
+
+```zig
+const chapulin = b.dependency("chapulin", .{
+    .target = target,
+    .RAND = .session,
+    .TRUST = .webpki,
+    .TRANSPORT = .@"tcp-nonblocking",
+    .ROLE = .both,
+    .SUITE = .aesgcm,
+    .EXPORTER = .on,
+    .TX_RECORD = @as([]const u8, "16384"),
+    .HASH = .on,
+    .SCRAM = .on,
+    .X509_FIELDS = .on,
+    .OPENSSL_API = .@"3",
+});
+const headers = chapulin.namedLazyPath("openssl-include");
+const ssl = chapulin.namedLazyPath("libssl.a");
+const crypto = chapulin.namedLazyPath("libcrypto.a");
+```
+
+`openssl-include` holds `openssl/ssl.h` and the other headers. The archives link with `zig cc`,
+clang or gcc. `build.zig` refuses `OPENSSL_API` over any other configuration, and builds no
+layer when the option is absent. Without the option, chapulin is the object alone.
+
 ## The object
 
 The layer sits on one configuration of chapulin's packaged object. `openssl/chapulin_object.h`
@@ -600,6 +629,9 @@ the layer makes it, by the rule the owner gave stdx on 2026-11-26 (`openssl/cpu_
   thread's earlier value back when it returns.
 - On arm64 without FEAT_DIT it states no timing, and a session runs ChaCha20 on the portable
   multiply.
+
+On x86-64 the layer reads CPUID and XCR0 itself. The compiler's `__builtin_cpu_supports` needs a
+name that libgcc defines and Zig's runtime library does not (decision 365).
 
 ## Random bytes and the clock
 
@@ -1842,6 +1874,9 @@ What the columns say:
   deprecation marks: it must compile at the level of 1.1.1, with and without
   `OPENSSL_NO_DEPRECATED`, and must not compile at the line's own level, with
   `OPENSSL_NO_DEPRECATED` there, or at a level above the line.
+- `make lint-zig-build` builds the archives at both lines with `build.zig`, holds their sources
+  and names to make's, and runs `test/openssl_api_test.c` over them, linked by `zig cc`
+  ([INV-36](invariants.md)).
 - [INV-82](invariants.md) states the rule of the refusals, and `test/violations/inv82-*` hold a
   mutant for each one.
 - `check-openssl-api` also compiles `test/openssl_api_error_constant.c` five ways, for the texts

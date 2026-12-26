@@ -4331,7 +4331,10 @@ last `ROLE=server` stub, as the entry said it would.
   passes the host test, arm64 or x86-64 with NEON or SSE2 on a
   little-endian core and `unsigned __int128`, and give every other product
   and every other target the portable object; `cpu_cfg.h` stops the
-  define for a target that fails the test (decisions.md 89).
+  define for a target that fails the test (decisions.md 89). With
+  `OPENSSL_API` set, `build.zig` also gives the OpenSSL API's archives:
+  they compile make's sources of the layer, export the line's list of
+  calls and no other name, and link under `zig cc` (decisions.md 365).
 - **Mechanism.** `build.zig` repeats the Makefile's axis blocks, one
   function per block, and writes the lists it compiles to `lib-srcs.txt`
   and `lib-def.txt`. `tools/localize_symbols.zig` makes every defined
@@ -4467,7 +4470,11 @@ last `ROLE=server` stub, as the entry said it would.
   `chapulin.c` runs the comparison; and
   `inv36-header-pubkey-from-pem-outside-ca` declares `ch_pubkey_from_pem`
   outside a CA build, which the script's translation of `x509_ca.h`
-  refuses for the default object. The script also catches
+  refuses for the default object. On a host compiler the script builds
+  the OpenSSL API at both lines too, and runs its tests linked by `zig
+  cc`: `inv36-zig-openssl-api-drops-source` drops one source of the
+  layer, and `inv36-zig-openssl-api-needs-libgcc` names a symbol that
+  Zig's runtime library lacks. The script also catches
   `inv38-zig-writable-len-in-place-counts-key-update` (INV-38).
   The host test has rows of its own. `lint-trust-separation` sets
   `HOST_TARGET` to `yes` and to empty on each row's command line, and

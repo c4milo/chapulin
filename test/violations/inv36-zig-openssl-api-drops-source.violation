@@ -1,0 +1,10 @@
+invariant: INV-36
+file: openssl/library.zig
+catches: test/zig-build-check.sh
+reason: openssl/library.zig's copy of OPENSSL_API_SRCS loses ssl_info.c, so
+  the libssl.a that a Zig project gets lacks the calls of that file, which
+  make's libssl.a has.
+
+--- old
+    "ssl_info.c",
+--- new

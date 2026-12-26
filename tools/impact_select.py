@@ -461,7 +461,10 @@ def select_pairs(out, changed, lib):
 # The OpenSSL API (docs/decisions.md 256): the layer in openssl/, its
 # tests and its scripts. No packaged object compiles the layer's sources
 # and no bin/ rule names them.
-OPENSSL_API_PREFIXES = ("openssl/", "test/openssl_api", "test/openssl-api")
+# The layer and its C tests, which make lint-zig-build compiles too, and
+# the scripts beside them, which it does not run.
+OPENSSL_API_SOURCES = ("openssl/", "test/openssl_api")
+OPENSSL_API_PREFIXES = OPENSSL_API_SOURCES + ("test/openssl-api",)
 OPENSSL_API_BUILD = "check-openssl-api"
 OPENSSL_API_SCRIPT = "test/openssl-api.sh"
 # The layer's tests read the memory table of this document
@@ -708,11 +711,13 @@ def select_zig(out, changed, lib):
     """make lint-zig-build, which builds packaged objects with build.zig and
     holds each to make's: a source some object packages can break it, and
     so can the Zig build, the localizer and the files its scripts compile.
+    It builds the OpenSSL API too, and runs the layer's tests over it.
     test/zig-cache-check.sh is its third script, which holds the choice of
     the Zig cache directory."""
     for path in changed:
         if (path in lib or path in ZIG_BUILD_FILES
-                or path.startswith(("tools/localize_", "test/localize/", "test/zig-consumer/"))):
+                or path.startswith(("tools/localize_", "test/localize/", "test/zig-consumer/")
+                                   + OPENSSL_API_SOURCES)):
             out.add("modes", "make lint-zig-build",
                     f"{path} is packaged by some object or read by the Zig "
                     f"build's check, which builds objects both ways",

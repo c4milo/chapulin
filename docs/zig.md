@@ -1208,6 +1208,9 @@ runs inside `seal` and `open`, as in C (RFC 9001 §9.5).
 
 ## What stays out
 
+A Zig project that builds a C program written against OpenSSL takes the OpenSSL API from the same
+package, with the option `OPENSSL_API` (docs/openssl.md, "From a Zig project").
+
 - **The blocking transport.** `ch_connect` and `ch_srv_accept` call
   `cfg.send` and `cfg.recv`, which block. A tcp-blocking object's module
   offers the options, `build_matches`, `ServerOptions.check` and `chapulin.c`.

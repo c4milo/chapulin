@@ -18,8 +18,12 @@
 //! localized object, for a program that compiles the headers as C; and
 //! "include", the directory that holds chapulin/ and its API headers, for
 //! #include <chapulin/tls.h> (docs/decisions.md 185). It calls
-//! chapulin.build_matches once (build.h).
+//! chapulin.build_matches once (build.h). With OPENSSL_API=3 or 4 it also
+//! gets the OpenSSL API over the object, which openssl/library.zig builds:
+//! the named lazy paths "libssl.a", "libcrypto.a" and "openssl-include"
+//! (docs/decisions.md 365).
 const std = @import("std");
+const openssl_library = @import("openssl/library.zig");
 
 const Transport = enum { @"tcp-blocking", @"tcp-nonblocking", @"quic-nonblocking" };
 /// What TRANSPORT takes: one transport, or `nonblocking`, both nonblocking transports in one
@@ -71,6 +75,10 @@ const Config = struct {
     /// it to CFLAGS. It defaults off here for the same reason: it is a
     /// claim about the part that only the firmware author can make.
     aes_extern_constant_time: bool,
+    /// OPENSSL_API: the line of the OpenSSL API to build over the object, as `make openssl-api`
+    /// does, and null for the object alone. The Makefile's default is 3, and its target asks for
+    /// the layer; here the option does (docs/decisions.md 365).
+    openssl_api: ?openssl_library.Line,
 };
 
 const Names = []const []const u8;
@@ -376,9 +384,11 @@ pub fn build(b: *std.Build) void {
         .tx_record = nonEmpty(b.option([]const u8, "TX_RECORD", "The most plaintext one outgoing TLS record carries, 512 to 16384 (cfg.h's CH_TX_PT)")),
         .host_target = b.option([]const u8, "HOST_TARGET", "The host test's result, for a check: empty builds the device object on a host target"),
         .aes_extern_constant_time = b.option(bool, "CH_AES_EXTERN_CONSTANT_TIME", "State that ch_aes_block runs in constant time (ct.h)") orelse false,
+        .openssl_api = b.option(openssl_library.Line, "OPENSSL_API", "Build the OpenSSL API at this line too: libssl.a, libcrypto.a and their headers (docs/openssl.md)"),
     };
     const target_option = b.standardTargetOptions(.{});
     const localizer = addLocalizer(b);
+    if (config.openssl_api != null) refuseOpensslAxes(request, config);
     if (request == .nonblocking) return addPair(b, config, target_option, localizer);
     const built = addObject(b, config, target_option, localizer);
     b.addNamedLazyPath("chapulin.o", built.object);
@@ -388,6 +398,7 @@ pub fn build(b: *std.Build) void {
     // #include <chapulin/tls.h> with this path on its include path.
     b.addNamedLazyPath("include", b.path("include"));
     b.modules.put(b.graph.arena, "chapulin", built.api) catch @panic("OOM");
+    if (config.openssl_api) |line| openssl_library.add(b, line, built.library_object, localizer);
 
     // What make lint-zig-build compares with make print-lib-srcs and make
     // print-lib-def, one name per line, and the headers chapulin.c is
@@ -398,6 +409,9 @@ pub fn build(b: *std.Build) void {
     lists_step.dependOn(&b.addInstallFile(lists.add("lib-srcs.txt", sourceLines(b, plan.srcs)), "lib-srcs.txt").step);
     lists_step.dependOn(&b.addInstallFile(lists.add("lib-def.txt", lines(b, plan.defs)), "lib-def.txt").step);
     lists_step.dependOn(&b.addInstallFile(lists.add("lib-headers.txt", headerLines(b, plan.headers)), "lib-headers.txt").step);
+    if (config.openssl_api != null) {
+        lists_step.dependOn(&b.addInstallFile(lists.add("openssl-api-srcs.txt", lines(b, &openssl_library.srcs)), "openssl-api-srcs.txt").step);
+    }
 }
 
 /// The localizer, which hides every name of a partial object but its public ones. It runs on the
@@ -418,7 +432,13 @@ fn addLocalizer(b: *std.Build) *std.Build.Step.Compile {
 }
 
 /// One object, and the Zig API module over it.
-const Built = struct { plan: Plan, object: std.Build.LazyPath, api: *std.Build.Module };
+const Built = struct {
+    plan: Plan,
+    object: std.Build.LazyPath,
+    api: *std.Build.Module,
+    /// The object as the OpenSSL API's build takes it.
+    library_object: openssl_library.Object,
+};
 
 /// TRANSPORT=nonblocking (docs/decisions.md 245): the tcp-nonblocking object and the
 /// quic-nonblocking object of one configuration, and one module "chapulin" that carries both, as
@@ -467,7 +487,7 @@ fn addObject(b: *std.Build, config: Config, target_option: std.Build.ResolvedTar
     // see none of Zig's safety modes: sanitize_c, stack_protector and
     // stack_check are off. strip leaves out the debugging information make
     // lib does not ask for either.
-    const module = b.createModule(.{
+    const options = std.Build.Module.CreateOptions{
         .target = target,
         .optimize = .ReleaseFast,
         .link_libc = true,
@@ -475,7 +495,11 @@ fn addObject(b: *std.Build, config: Config, target_option: std.Build.ResolvedTar
         .sanitize_c = .off,
         .stack_protector = false,
         .stack_check = false,
-    });
+        // A shared library links libssl.a, as PostgreSQL's libpq.so does. Null leaves the choice
+        // to Zig.
+        .pic = if (config.openssl_api != null) true else null,
+    };
+    const module = b.createModule(options);
     module.addIncludePath(b.path("src"));
     module.addIncludePath(b.path("include/chapulin"));
     module.addCSourceFiles(.{ .root = b.path("src"), .files = plan.srcs, .flags = flags });
@@ -493,8 +517,9 @@ fn addObject(b: *std.Build, config: Config, target_option: std.Build.ResolvedTar
     // until a dependent imports the module below. Neither module sets a
     // target or an optimize mode, so each takes both from the module that
     // imports it.
+    const header = b.addWriteFiles().add("chapulin.h", includes(b, plan.headers));
     const translate = b.addTranslateC(.{
-        .root_source_file = b.addWriteFiles().add("chapulin.h", includes(b, plan.headers)),
+        .root_source_file = header,
         .target = target,
         .optimize = .ReleaseFast,
     });
@@ -543,7 +568,12 @@ fn addObject(b: *std.Build, config: Config, target_option: std.Build.ResolvedTar
     // object of its own: a second addObjectFile of the same object defines
     // every public name twice.
     api.addObjectFile(object);
-    return .{ .plan = plan, .object = object, .api = api };
+    return .{
+        .plan = plan,
+        .object = object,
+        .api = api,
+        .library_object = .{ .path = object, .header = header, .options = options, .flags = flags },
+    };
 }
 
 /// The Makefile's refusals of a SUITE or KEX value beside PROFILE=cnsa2,
@@ -553,6 +583,21 @@ fn refuseProfileAxes(profile: Profile, suite: ?Suite, kex: ?Kex) void {
     if (profile != .cnsa2) return;
     if (suite) |value| std.process.fatal("PROFILE=cnsa2 fixes the cipher suite at TLS_AES_256_GCM_SHA384: drop SUITE={t}", .{value});
     if (kex) |value| std.process.fatal("PROFILE=cnsa2 fixes the key exchange at ML-KEM-1024: drop KEX={t}", .{value});
+}
+
+/// OPENSSL_API_AXES: the one configuration the OpenSSL API sits on. openssl/chapulin_object.h stops
+/// the compile of an object that lacks what the layer needs or imports a hook. This refusal comes
+/// before any compile, and takes no axis whose calls the archives would hide.
+fn refuseOpensslAxes(request: TransportRequest, config: Config) void {
+    const matches = request == .@"tcp-nonblocking" and config.role == .both and config.trust == .webpki and
+        config.rand == .session and config.suite == .aesgcm and config.exporter == .on and
+        config.hash == .on and config.scram == .on and config.x509_fields == .on and
+        config.keylog == .off and config.dnssec == .off and config.jws == .off and
+        config.xchacha20 == .off and config.certificate_request == .off and
+        std.mem.eql(u8, config.tx_record orelse "", "16384");
+    if (matches) return;
+    std.process.fatal("OPENSSL_API={t} sits on one configuration: RAND=session TRUST=webpki TRANSPORT=tcp-nonblocking " ++
+        "ROLE=both SUITE=aesgcm EXPORTER=on TX_RECORD=16384 HASH=on SCRAM=on X509_FIELDS=on", .{config.openssl_api.?});
 }
 
 /// Every $(error) the Makefile's axis blocks raise for a combination of

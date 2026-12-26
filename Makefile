@@ -3646,7 +3646,7 @@ endif
 	ar rcs $@ $(@D)/libssl.o
 	ar rcs $(@D)/libcrypto.a $(@D)/libssl.o
 
-.PHONY: openssl-api openssl-api-check openssl-api-header
+.PHONY: openssl-api openssl-api-check openssl-api-header print-openssl-api-srcs print-openssl-api-axes
 openssl-api: $(OPENSSL_API_LIB)
 	@echo $(OPENSSL_API_LIB)
 
@@ -3654,6 +3654,14 @@ openssl-api: $(OPENSSL_API_LIB)
 # sources and build nothing: it prints the directory that holds it.
 openssl-api-header: $(LIB_HEADER)
 	@echo $(dir $(LIB_HEADER))
+
+# test/zig-build-check.sh compares these names with the list that
+# openssl/library.zig compiles, and builds under these axes
+# (docs/decisions.md 365).
+print-openssl-api-srcs:
+	@echo $(notdir $(OPENSSL_API_SRCS))
+print-openssl-api-axes:
+	@echo $(OPENSSL_API_AXES)
 
 # Builds the library and runs the layer's tests as a program would link
 # them: against libssl.a and the layer's headers alone. Then it holds the
@@ -9170,8 +9178,10 @@ lint: lint-toolchain lint-pins lint-workflow-tokens lint-proof-cover lint-size-f
 # exports for it and runs the API's unit tests and, for each ROLE=both
 # object, a client and a server through the API, across an AES-GCM write
 # key's ceiling under SUITE=aesgcm, then links two Zig objects of
-# different transports into one image and runs it. check-slow runs the
-# last over every lib-check build's configuration. With every object and
+# different transports into one image and runs it. It also builds the
+# OpenSSL API with build.zig at both lines and runs the layer's tests over
+# it, linked by zig cc (docs/decisions.md 365). check-slow runs the
+# script over every lib-check build's configuration. With every object and
 # program built the script takes 5 s on an M-series Mac, 20 to 23 s
 # after an edit to cfg.h, and 44 to 45 s with no Zig build
 # (docs/decisions.md 73). The SUITE=aesgcm object added 2 to 5 s to the
@@ -9191,7 +9201,7 @@ lint: lint-toolchain lint-pins lint-workflow-tokens lint-proof-cover lint-size-f
 # tools beside $(LLVM_NM) and the system's linker, so the stamp covers
 # every file git does not ignore, those tools' versions and the system's
 # release (tools/stamp.py).
-ZIG_SRCS := build.zig build.zig.zon $(wildcard chapulin*.zig tools/*.zig test/zig-consumer/*.zig) test/zig-consumer/build.zig.zon
+ZIG_SRCS := build.zig build.zig.zon openssl/library.zig $(wildcard chapulin*.zig tools/*.zig test/zig-consumer/*.zig) test/zig-consumer/build.zig.zon
 .PHONY: lint-zig-build lint-zig-build-run
 lint-zig-build:
 ifeq ($(ZIG),)

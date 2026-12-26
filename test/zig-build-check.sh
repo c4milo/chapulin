@@ -13,7 +13,8 @@
 # files build.zig.zon's .paths names, because that is what a dependent
 # receives.
 # Before the copy, .paths must name every library source and header git
-# tracks, the Zig API's files, every tools/localize_*.zig file, and
+# tracks, the Zig API's files, every tools/localize_*.zig file, the
+# OpenSSL API's sources, headers and lists of calls, and
 # nothing else but the build files, the license and the README.
 #
 # Both builds must refuse SCRAM=on without HASH=on, and each must give
@@ -101,6 +102,15 @@
 # left once docs/decisions.md 89 merged the AES rows took 5.4 s at a load
 # average of 8, and the seven left once it removed the CHACHA row took 5.0
 # to 5.1 s at a load average of 28 to 30.
+#
+# On a host compiler the script also builds the OpenSSL API with
+# build.zig, once for each line of it (docs/decisions.md 365). Its sources
+# must be make's OPENSSL_API_SRCS, and its archives must export the line's
+# list of calls and no other name. Then zig cc links the layer's tests,
+# a configure script's probe and a shared library against the archives,
+# and the tests run. zig cc is the linker on purpose: its runtime library
+# lacks the names that libgcc alone defines, such as __cpu_model. Last,
+# build.zig must refuse the layer over any other configuration.
 #
 # test/violations.py runs a script by path and reads its exit status.
 cd "$(dirname "$0")/.." || exit 1
@@ -267,6 +277,7 @@ stage_package() {
         git ls-files '*.hpp' 'chapulin*.zig' | grep -v /
         git ls-files 'src/*.c' 'src/*.h' 'include/chapulin/*.h'
         git ls-files 'tools/localize_*.zig'
+        git ls-files 'openssl/*.c' 'openssl/*.h' 'openssl/*.zig' 'openssl/calls_api*.txt'
         printf '%s\n' build.zig build.zig.zon LICENSE README.md
     } | sort)
     if [ "$listed" != "$want" ]; then
@@ -608,6 +619,55 @@ refused_scram_alone() {
     echo "lint-zig-build: scram-alone: make and build.zig each refuse SCRAM=on without HASH=on"
 }
 
+# openssl_api LINE
+#
+# Builds the OpenSSL API at one line with build.zig, and links it as a
+# program does.
+openssl_api() {
+    local line=$1 name=openssl-api-$1 dir=$out/openssl-api-$1
+    local program=(-std=c11 -D_DEFAULT_SOURCE "-DCH_OPENSSL_API=$line" -Iopenssl/include)
+    mkdir -p "$dir"
+    build_zig "$name" "$openssl_axes OPENSSL_API=$line" ""
+    same "$name: openssl/library.zig compiles other sources than make" \
+        "$(mk print-openssl-api-srcs | sorted)" "$(sorted < "$dir/openssl-api-srcs.txt")"
+    same "$name: libssl.a exports other names than openssl/calls_api$line.txt (< listed, > exported)" \
+        "$(sort "openssl/calls_api$line.txt")" "$(exports "$dir/lib/libssl.a")"
+    [ -z "$(imports "$dir/lib/libssl.a")" ] || fail "$name: libssl.a imports a chapulin hook from its program"
+    cmp -s "$dir/lib/libssl.a" "$dir/lib/libcrypto.a" || fail "$name: libcrypto.a is not a copy of libssl.a"
+    "$zig" cc "${program[@]}" -o "$dir/openssl_api_test" test/openssl_api_test.c "$dir/lib/libssl.a" ||
+        fail "$name: zig cc does not link the layer's tests against libssl.a"
+    "$dir/openssl_api_test" test/openssl_api_fixtures > "$dir/test.log" 2>&1 || {
+        tail -n 20 "$dir/test.log" >&2
+        fail "$name: the layer's tests failed over the archive build.zig made"
+    }
+    printf 'char SSL_new(void);\nint main(void) { return SSL_new(); }\n' > "$dir/probe.c"
+    "$zig" cc -o "$dir/probe" "$dir/probe.c" "-L$dir/lib" -lssl -lcrypto ||
+        fail "$name: a configure probe of SSL_new does not link with zig cc"
+    [ "$(uname)" = Darwin ] ||
+        "$zig" cc -shared -o "$dir/probe.so" -Wl,--whole-archive "$dir/lib/libssl.a" -Wl,--no-whole-archive ||
+        fail "$name: a shared library cannot link libssl.a"
+    echo "lint-zig-build: $name: make's sources, the list's $(exports "$dir/lib/libssl.a" | wc -l | tr -d ' ') calls, and $(tail -n 1 "$dir/test.log")"
+}
+
+# build.zig must refuse the layer over another configuration, with that
+# reason.
+refused_openssl_axes() {
+    local log=$out/openssl-axes.log row vars options v
+    # KEYLOG=on is one axis more: the archives would import ch_keylog.
+    for row in "RAND=session TRUST=webpki" "$openssl_axes KEYLOG=on"; do
+        options=()
+        read -r -a vars <<< "$row"
+        for v in "${vars[@]}"; do options+=("-D$v"); done
+        if (cd "$package" && "$zig" build lib-lists --summary none --prefix "$root/$out/openssl-axes" \
+            --cache-dir "$cache" "${options[@]}" -DOPENSSL_API=3) > "$log" 2>&1; then
+            fail "openssl-axes: build.zig builds the OpenSSL API over [$row]"
+        fi
+        grep -q "OPENSSL_API=3 sits on one configuration" "$log" ||
+            fail "openssl-axes: build.zig refuses [$row] for another reason: $(head -n 1 "$log")"
+    done
+    echo "lint-zig-build: openssl-axes: build.zig refuses the OpenSSL API over another configuration"
+}
+
 collect() {
     local i status=0
     for i in "${!names[@]}"; do
@@ -625,8 +685,10 @@ stage_package
 use_cache "$consumer" "$root/$out"
 host=$(mk print-host-target)
 lib_cflags=$(mk print-lib-cflags)
+openssl_axes=$(mk print-openssl-api-axes)
 # A compiler that fails the host test gets the host refusal first.
 [ -z "$host" ] || refused_scram_alone
+[ -z "$host" ] || refused_openssl_axes
 jobs=$(getconf _NPROCESSORS_ONLN 2> /dev/null || echo 4)
 names=()
 pids=()
@@ -651,6 +713,16 @@ for row in "${cross[@]}"; do
     pids+=("$!")
     [ ${#pids[@]} -lt "$jobs" ] || collect || rc=1
 done
+if [ -n "$host" ]; then
+    for line in 3 4; do
+        openssl_api "$line" > "$out/openssl-api-$line.out" 2>&1 &
+        names+=("openssl-api-$line")
+        pids+=("$!")
+        [ ${#pids[@]} -lt "$jobs" ] || collect || rc=1
+    done
+else
+    echo "SKIP lint-zig-build openssl-api: $cc fails the host test"
+fi
 collect || rc=1
 [ "$rc" -eq 0 ] || exit 1
 case " $skipped " in
