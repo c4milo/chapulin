@@ -15,7 +15,7 @@
 //   - every anchor given CH_ANCHOR_RFC5280, every flag cleared, and each
 //     anchor's flag changed alone (docs/decisions.md 296)
 //   - the entry list cut after each entry, one entry dropped, the last
-//     entry repeated to one past the flight cap, and DIFF_CHAIN_BYTES
+//     entry repeated to one more than the walk stores, and DIFF_CHAIN_BYTES
 //     single bytes of the list changed
 //   - the row itself under one SPKI pin at a time: on each entry's key,
 //     the ones past the path included, on each anchor's key, and on
@@ -322,7 +322,7 @@ static void diff_chain_hostnames(const diff_chain_case *base) {
 #include "diff_webpki_chain_anchors.h"
 
 // The list cut after each entry, one entry dropped, and the last entry
-// repeated until the list holds one entry past the flight cap.
+// repeated until the list holds one entry more than the walk stores.
 static void diff_chain_entry_sets(const diff_chain_case *base) {
     static uint8_t framed[DIFF_CHAIN_LIST_MAX];
     size_t off[DIFF_CHAIN_ENTRIES];

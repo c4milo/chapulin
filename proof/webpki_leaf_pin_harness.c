@@ -27,8 +27,8 @@
 // goto model and unreached, so their readers need no stub here.
 //
 // The list is short so the framing loop stays small: 30 bytes hold five
-// one-byte entries, one past the walk's CH_WEBPKI_FLIGHT_ENTRIES, which
-// pins alone accept because they store no entry after the leaf. So every
+// one-byte entries, one past CH_WEBPKI_FLIGHT_ENTRIES, which pins alone
+// accept because they store no entry after the leaf. So every
 // entry here is far shorter than CH_WEBPKI_LEAF_PIN_CERT_MAX, whose one
 // compare in webpki_read_entry webpki_pin proves at the raw key's cap,
 // and the key the call copies is at most 25 bytes; the copy is

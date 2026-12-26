@@ -175,9 +175,9 @@ def LeafVerdict.name : LeafVerdict → String
   | .unpinned => "unpinned"
 
 /-- The CertificateEntry list under pins alone: every entry framed as
-`readEntries?` frames it, with no `flightEntries` cap and with
-`leafPinCertificateMax` in place of `certificateMax`, because the rule
-keeps only the leaf and reads it only as far as its key
+`readEntries?` frames it, with `leafPinCertificateMax` in place of
+`certificateMax`, because the rule keeps only the leaf and reads it only
+as far as its key
 (docs/decisions.md 65). An entry takes at least six bytes, so one more
 fuel than the list has bytes reads every entry the list can hold. -/
 def readLeafEntries? (list : ByteArray) : Option (List ByteArray) :=
@@ -207,9 +207,8 @@ def r2LeafOfSize (size : Nat) : ByteArray :=
   r2LeafWith (zeros (size - frame))
 
 /-- The r2 chain under pins alone: accepted with a pin on its leaf's key,
-also with the leaf under eight copies of the intermediate, past the
-walk's `flightEntries`; refused with a pin on the intermediate's key or
-on nothing, refused with the entries swapped, where the leaf's pin names
+also with the leaf under eight copies of the intermediate; refused with
+a pin on the intermediate's key or on nothing, refused with the entries swapped, where the leaf's pin names
 entry 1, and refused for a framing the walk refuses, on the ninth entry
 too. `certificateKey?` reads the leaf's key where `certificateSpki?`
 does. The leaf rebuilt at `leafPinCertificateMax` bytes, and an entry

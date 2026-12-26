@@ -33,7 +33,7 @@
 // domain equals the accepted domain.
 #define CH_WEBPKI_CERT_MAX 3072    // one CertificateEntry's certificate
 #define CH_WEBPKI_CHAIN_MAX 3      // certificates the walk reads and verifies
-#define CH_WEBPKI_FLIGHT_ENTRIES 4 // entries a Certificate message may carry
+#define CH_WEBPKI_FLIGHT_ENTRIES 4 // entries stored, and those CH_TRUST_MIN_RXBUF counts
 #define CH_WEBPKI_EXT_COUNT_MAX 16 // extensions in one certificate
 #define CH_WEBPKI_EXT_TLV_MAX 1024 // one Extension TLV
 #define CH_WEBPKI_SERIAL_MAX 20    // serialNumber value bytes (RFC 5280 §4.1.2.2)
@@ -179,8 +179,7 @@ typedef struct {
 // knows better:
 //   malformed DER, an entry over CH_WEBPKI_CERT_MAX, a serial over
 //   CH_WEBPKI_SERIAL_MAX, more than CH_WEBPKI_EXT_COUNT_MAX extensions
-//   or an Extension over CH_WEBPKI_EXT_TLV_MAX, more than
-//   CH_WEBPKI_FLIGHT_ENTRIES entries             -> ALERT_BAD_CERTIFICATE, CH_EPROTO
+//   or an Extension over CH_WEBPKI_EXT_TLV_MAX   -> ALERT_BAD_CERTIFICATE, CH_EPROTO
 //   a non-empty per-entry extensions vector, on
 //   any entry (RFC 9846 §4.3: this client offered
 //   no extension a CertificateEntry answers)     -> ALERT_UNSUPPORTED_EXTENSION, CH_EPROTO
@@ -281,13 +280,12 @@ int webpki_read_entry(rbuf *r, size_t cert_max, const uint8_t **cert, size_t *ce
 // A whole CertificateEntry list, each entry framed as the walk frames it
 // but under the pins-alone cap: 1 to CH_WEBPKI_LEAF_PIN_CERT_MAX bytes
 // and an empty extensions vector, the entries filling the list exactly.
-// Unlike the walk it stores no entry after the leaf, so it takes any
-// number of entries the list holds, not CH_WEBPKI_FLIGHT_ENTRIES at most,
-// and an entry of any size a Certificate message can carry, not
-// CH_WEBPKI_CERT_MAX at most. Returns CH_OK with *leaf and *leaf_len
-// naming entry 0, and reads no entry's content. Otherwise CH_EPROTO,
-// with *alert as webpki_read_entry sets it, which is
-// ALERT_BAD_CERTIFICATE for an empty list.
+// Like the walk it takes any number of entries the list holds. Unlike the
+// walk it stores no entry after the leaf, and it takes an entry of any
+// size a Certificate message can carry, not CH_WEBPKI_CERT_MAX at most.
+// Returns CH_OK with *leaf and *leaf_len naming entry 0, and reads no
+// entry's content. Otherwise CH_EPROTO, with *alert as webpki_read_entry
+// sets it, which is ALERT_BAD_CERTIFICATE for an empty list.
 // webpki_verify_leaf_pin reads a chain with it (webpki_pin.h). Defined in
 // webpki.c.
 int webpki_read_leaf_entry(const uint8_t *list, size_t list_len, const uint8_t **leaf,

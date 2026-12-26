@@ -5832,11 +5832,11 @@ last `ROLE=server` stub, as the entry said it would.
   as far as its SubjectPublicKeyInfo, and CertificateVerify then verifies
   under that key (docs/decisions.md 65). A pin on any other entry or on a
   root names nothing there and is refused with bad_certificate, the list
-  framing refuses what the walk's refuses but for the entry count and
-  the entry size, where it takes any count and every entry up to
-  `CH_WEBPKI_LEAF_PIN_CERT_MAX` bytes, and a leaf key or signature
+  framing refuses what the walk's refuses but for the entry size, where it
+  takes every entry up to `CH_WEBPKI_LEAF_PIN_CERT_MAX` bytes, and a leaf key or signature
   algorithm the reader refuses is unsupported_certificate. The walk
-  keeps `CH_WEBPKI_FLIGHT_ENTRIES` and `CH_WEBPKI_CERT_MAX`. A
+  keeps `CH_WEBPKI_CERT_MAX`. It takes any count of entries too, and
+  stores the first `CH_WEBPKI_FLIGHT_ENTRIES` (docs/decisions.md 367). A
   `TRANSPORT=quic-nonblocking` client applies the same rules, because
   `ch_quic_init` checks the configuration with `webpki_cfg_ok` and the
   QUIC step table calls the same `hsa_server_auth` (docs/decisions.md
@@ -5850,7 +5850,7 @@ last `ROLE=server` stub, as the entry said it would.
   each under the arm the walk parsed it under, then that anchor's key.
   With no anchors `webpki_server_key` calls `webpki_verify_leaf_pin`,
   which frames every entry with `webpki_read_leaf_entry`, the walk's own
-  framing without its `CH_WEBPKI_FLIGHT_ENTRIES` cap and with
+  framing with
   `CH_WEBPKI_LEAF_PIN_CERT_MAX`, the largest entry a Certificate message
   holds, in place of `CH_WEBPKI_CERT_MAX`, because it keeps only the
   leaf; reads entry 0 with `webpki_read_certificate_key`, which stops
@@ -5889,7 +5889,7 @@ last `ROLE=server` stub, as the entry said it would.
   pin on the intermediate, the anchor's key or nothing with
   bad_certificate; it accepts leaves the walk refuses for a name, an
   extension, a date or their size, refuses a refused key, counts entry 0
-  alone, accepts five and nine entries, past the walk's cap, and refuses
+  alone, accepts five and nine entries, past what the walk stores, and refuses
   the walk's framing faults on every entry, the ninth included. The
   corpus leaf over `CH_WEBPKI_CERT_MAX`, 5,558 bytes, passes as the
   leaf, under eight intermediates and after the r2 leaf; the r2 leaf

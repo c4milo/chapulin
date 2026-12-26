@@ -12,6 +12,7 @@ reason: under pins alone the list framing stops after
     while (rb_left(&r) > 0) {
         const uint8_t *cert = NULL;
         size_t cert_len = 0;
+        rc = webpki_read_entry(&r, CH_WEBPKI_LEAF_PIN_CERT_MAX, &cert, &cert_len, alert);
 --- new
     for (size_t count = 1; rb_left(&r) > 0; count++) {
         const uint8_t *cert = NULL;
@@ -19,3 +20,4 @@ reason: under pins alone the list framing stops after
         if (count == CH_WEBPKI_FLIGHT_ENTRIES) {
             return CH_OK; // the rest is not framed
         }
+        rc = webpki_read_entry(&r, CH_WEBPKI_LEAF_PIN_CERT_MAX, &cert, &cert_len, alert);

@@ -6185,8 +6185,8 @@ harness proves.
 
   Asserting 0 at the success tail fails, so the tail is reached.
 - **Bound:** lists ≤ 48 B, which holds eight framed entries of 6 bytes
-  each, so both the `CH_WEBPKI_FLIGHT_ENTRIES` refusal and the
-  `CH_WEBPKI_CHAIN_MAX` one are inside it; 2 anchors of ≤ 8 B each.
+  each, so entries past `CH_WEBPKI_FLIGHT_ENTRIES`, which are framed and
+  not stored, and the `CH_WEBPKI_CHAIN_MAX` refusal are inside it; 2 anchors of ≤ 8 B each.
 - **Not proved:** which chains it accepts. The verify and match stubs
   answer an unconstrained verdict, so the formula says nothing about
   soundness. The `ct_memeq` stub asserts that it may read both Names and
@@ -6327,8 +6327,8 @@ harness proves.
     SubjectPublicKeyInfo the reader returned for it, matched one of the
     pins, and returns that key with a path of the leaf alone.
 - **Bound:** lists ≤ 30 B, which hold five one-byte entries, one past
-  the walk's `CH_WEBPKI_FLIGHT_ENTRIES`; pins alone store only the leaf,
-  so they cap no count. Every entry of so short a list is far shorter
+  `CH_WEBPKI_FLIGHT_ENTRIES`; pins alone store only the leaf, and cap no
+  count. Every entry of so short a list is far shorter
   than `CH_WEBPKI_LEAF_PIN_CERT_MAX`, the cap pins alone put on each
   entry: that cap is one compare in `webpki_read_entry`, which
   [webpki_pin](#webpki_pin) proves on both sides of its own cap, and

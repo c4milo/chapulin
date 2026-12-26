@@ -1,0 +1,15 @@
+invariant: INV-14
+file: src/webpki.c
+catches: webpki_chain_test
+reason: read_entries refuses a list of more entries than it stores, so a
+  client cannot connect to a server that sends two paths in one list, as
+  api.stripe.com does (docs/decisions.md 367). The fifth entry of the
+  flight entries test objects.
+
+--- old
+        if (out->count < CH_WEBPKI_FLIGHT_ENTRIES) {
+--- new
+        if (out->count == CH_WEBPKI_FLIGHT_ENTRIES) {
+            return CH_EPROTO;
+        }
+        if (out->count < CH_WEBPKI_FLIGHT_ENTRIES) {
