@@ -5850,8 +5850,8 @@ bin/certificate_request_test: test/certificate_request_test.c $(CERTIFICATE_REQU
 	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_CERTIFICATE_REQUEST $(PEM_FILES_TEST_DEFS) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ \
 	  test/certificate_request_test.c $(CERTIFICATE_REQUEST_TEST_SRCS)
 # ch_certificate_sign (docs/decisions.md 364): the signed part of two
-# certificates OpenSSL wrote, byte for byte, the walk of a session over each
-# certificate, a request and an authority with a byte changed, each length
+# certificates OpenSSL wrote, byte for byte, both walks over a certificate
+# of each purpose, a request and an authority with a byte changed, each length
 # of a name, each buffer and each other refusal.
 CERTIFICATE_SIGN_TEST_SRCS := $(sort $(CERTIFICATE_REQUEST_TEST_SRCS) $(call host_srcs,$(sort src/certificate_sign.c \
                               src/certificate_sign_read.c $(WEBPKI_CHAIN_TEST_SRC))))

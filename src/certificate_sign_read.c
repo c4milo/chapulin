@@ -86,12 +86,14 @@ static int read_key_identifier(const uint8_t *authority, size_t authority_len,
     return 0;
 }
 
-int certificate_read_authority(const uint8_t *authority, size_t authority_len,
+int certificate_read_authority(const uint8_t *authority, size_t authority_len, uint8_t purpose,
                                const uint8_t point[P256_POINT_LEN], certificate_issuer *issuer) {
     webpki_cert cert;
     uint8_t alert = 0; // no session here sends it
-    if (webpki_parse_anchor_certificate(authority, authority_len, WEBPKI_ARM_ISSUER, &cert,
-                                        &alert) != CH_OK ||
+    // An extendedKeyUsage of the authority must hold the purpose.
+    int arm =
+        purpose == CH_CERTIFICATE_PURPOSE_CLIENT ? WEBPKI_ARM_CLIENT_ISSUER : WEBPKI_ARM_ISSUER;
+    if (webpki_parse_anchor_certificate(authority, authority_len, arm, &cert, &alert) != CH_OK ||
         !webpki_values_ok(authority, authority_len)) {
         return 0;
     }

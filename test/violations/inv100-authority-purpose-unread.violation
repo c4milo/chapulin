@@ -1,0 +1,13 @@
+invariant: INV-100
+file: src/certificate_sign_read.c
+catches: certificate_sign_test
+reason: certificate_read_authority reads each authority as one for servers, so
+  an authority limited to servers signs for a client. A server whose anchor
+  carries the authority's certificate refuses the client. bin/certificate_sign_test limits an authority to each purpose.
+
+--- old
+    int arm =
+        purpose == CH_CERTIFICATE_PURPOSE_CLIENT ? WEBPKI_ARM_CLIENT_ISSUER : WEBPKI_ARM_ISSUER;
+--- new
+    int arm = WEBPKI_ARM_ISSUER;
+    (void)purpose;

@@ -29455,7 +29455,7 @@ does nothing more.
       certificate: the caller trusts it.
     - **One profile.** Version 3, ecdsa-with-SHA256, a P-256 key, an empty subject with a critical
       subjectAltName of one dNSName, critical keyUsage with digitalSignature, extendedKeyUsage with
-      serverAuth, and authorityKeyIdentifier. There is no basicConstraints: its absence says that
+      serverAuth (or clientAuth, decision 368), and authorityKeyIdentifier. There is no basicConstraints: its absence says that
       the certificate is no CA's. There is no subjectKeyIdentifier, which RFC 5280 only recommends
       for such a certificate and which would need SHA-1 or a second rule.
     - **The caller draws the serial**, 16 bytes with the first two bits set to 01. So every serial is
@@ -29471,8 +29471,8 @@ does nothing more.
       in each byte of a request. Three proofs, `certificate_sign`, `certificate_sign_read` and
       `webpki_write_time`, hold memory safety, the refusals and the length. The Zig test reads a
       certificate with `std.crypto`. INV-100 states the rule.
-    - **Not built.** More than one name, IP addresses, client certificates, an intermediate
-      authority, a revocation list, and other key types.
+    - **Not built.** More than one name, IP addresses, an intermediate authority, a revocation list, and
+      other key types. Decision 368 adds certificates for clients.
 
 365. **build.zig builds the OpenSSL API, for a Zig project that builds a program written against
     OpenSSL.** Such a project took chapulin as a package, and the package had no `openssl/`. It
@@ -29544,3 +29544,25 @@ does nothing more.
       faults on the last. The differential test compares a list of five with
       `Spec.Webpki.readEntries?`. `inv14-webpki-fifth-entry-refused` restores the old cap, and
       `inv14-webpki-later-entry-unframed` skips the framing of a later entry.
+
+368. **ch_certificate_sign writes a certificate for a client too.** In mutual TLS each
+    side needs a certificate, and the call of decision 364 wrote only certificates for servers. A
+    chapulin server that verifies its clients' chains refuses such a certificate from a client,
+    because it names no id-kp-clientAuth.
+
+    - **The order names one purpose.** `ch_certificate_order.purpose` is
+      `CH_CERTIFICATE_PURPOSE_SERVER`, which is 0, or `CH_CERTIFICATE_PURPOSE_CLIENT`. An order that
+      an initializer fills, and that names no purpose, is for a server. Any other value is
+      `CH_EINVAL`. In the signed part the purpose changes only the last byte of extendedKeyUsage (RFC
+      5280 section 4.2.1.12). The length is the same, so `CH_CERTIFICATE_LEN_MAX` stays.
+    - **Both purposes in one certificate were refused.** A client that holds such a certificate can
+      also serve under its name. A program that is both a server and a client asks for two.
+    - **The authority is read for that purpose.** The parse runs under `WEBPKI_ARM_CLIENT_ISSUER` for
+      a client. An authority whose extendedKeyUsage leaves out the purpose is refused at the call,
+      and not at each server. An authority with no extendedKeyUsage signs for both.
+    - **The rest of the profile is the same for both purposes.** A client's certificate also has a
+      critical subjectAltName with one dNSName. A server's walk over a client's chain matches no name, so the program reads the
+      name from the certificate and decides who the client is (decision 259).
+    - **What holds it.** `bin/certificate_sign_test` compares the certificate with OpenSSL's bytes.
+      It runs both walks over a certificate of each purpose, and limits an authority to each. The
+      two proofs cover any purpose. Three mutants of INV-100 break the rule.

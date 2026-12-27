@@ -82,10 +82,14 @@ fn certificate_len_max_of(authority_len: usize, name_len: usize) usize {
     return c.CH_CERTIFICATE_LEN_MAX(authority_len, name_len);
 }
 
+/// What a certificate authenticates (RFC 5280 section 4.2.1.12): a TLS server, or a TLS client
+/// that presents it to a server.
+pub const Purpose = enum { server, client };
+
 /// ch_certificate_order: the DER of the request and of the authority's certificate, the authority's
 /// private key, noise_len random bytes and serial_len more that the caller drew for this call
 /// alone, the noise secret, the one name of the certificate, and the first and the last second of
-/// its validity, since 1970-01-01T00:00:00Z.
+/// its validity, since 1970-01-01T00:00:00Z, and the purpose, a server's unless the caller sets it.
 pub const CertificateOrder = if (has_requests) struct {
     request: []const u8,
     authority: []const u8,
@@ -95,9 +99,10 @@ pub const CertificateOrder = if (has_requests) struct {
     name: []const u8,
     not_before: u64,
     not_after: u64,
+    purpose: Purpose = .server,
 } else @compileError("chapulin.certificate_request.CertificateOrder needs CERTIFICATE_REQUEST=on");
 
-/// ch_certificate_sign: the DER of the server certificate that answers the request, signed by the
+/// ch_certificate_sign: the DER of the certificate that answers the request, signed by the
 /// authority. It is the start of der that the call filled, and certificate_len_max gives a length
 /// that fits. The call takes the public key alone from the request, so the caller decides which
 /// requester gets which name. error.Cap for a der that is too short. error.Invalid for what
@@ -116,6 +121,10 @@ fn sign_certificate_of(cpu: chapulin.Cpu, der: []u8, order: *const CertificateOr
         .name = .{ .name = order.name.ptr, .len = order.name.len },
         .not_before = order.not_before,
         .not_after = order.not_after,
+        .purpose = switch (order.purpose) {
+            .server => c.CH_CERTIFICATE_PURPOSE_SERVER,
+            .client => c.CH_CERTIFICATE_PURPOSE_CLIENT,
+        },
     };
     var der_len: usize = 0;
     try chapulin.from_code(error{ Cap, Invalid }, c.ch_certificate_sign(chapulin.cpu_bits(cpu), &passed, der.ptr, der.len, &der_len));

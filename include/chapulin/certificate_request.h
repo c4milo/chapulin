@@ -66,6 +66,12 @@
 // an authority certificate of authority_len bytes.
 #define CH_CERTIFICATE_LEN_MAX(authority_len, name_len) ((size_t)384 + (authority_len) + (name_len))
 
+// What a certificate authenticates, which its extendedKeyUsage names (RFC
+// 5280 section 4.2.1.12): a TLS server, or a TLS client that presents the
+// certificate to a server.
+#define CH_CERTIFICATE_PURPOSE_SERVER 0
+#define CH_CERTIFICATE_PURPOSE_CLIENT 1
+
 // One DNS name as text: "example.com", or "*.example.com" for a wildcard.
 typedef struct {
     const uint8_t *name;
@@ -94,6 +100,9 @@ typedef struct {
     // 1970-01-01T00:00:00Z.
     uint64_t not_before;
     uint64_t not_after;
+    // CH_CERTIFICATE_PURPOSE_SERVER, which is 0, or
+    // CH_CERTIFICATE_PURPOSE_CLIENT.
+    uint8_t purpose;
 } ch_certificate_order;
 
 #ifdef CH_CERTIFICATE_REQUEST
@@ -171,13 +180,14 @@ int CH_MUST_USE ch_certificate_request_write(uint32_t cpu, const uint8_t priv[32
                                              const ch_dns_name *names, size_t name_count,
                                              uint8_t *der, size_t der_cap, size_t *der_len);
 
-// Writes to der the DER of the server certificate that answers
-// order->request, signed by the authority with ecdsa-with-SHA256: version
-// 3, the public key of the request, and order->name as the one dNSName. The
-// subject is empty, so subjectAltName is critical (RFC 5280 section
-// 4.2.1.6). keyUsage is digitalSignature, extendedKeyUsage is serverAuth,
-// and with no basicConstraints it is no CA's certificate. The issuer and
-// the authorityKeyIdentifier come from the authority's certificate.
+// Writes to der the DER of the certificate that answers order->request,
+// signed by the authority with ecdsa-with-SHA256: version 3, the public
+// key of the request, and order->name as the one dNSName. The subject is
+// empty, so subjectAltName is critical (RFC 5280 section 4.2.1.6).
+// keyUsage is digitalSignature, extendedKeyUsage is the one purpose of
+// order->purpose, and with no basicConstraints it is no CA's
+// certificate. The issuer and the authorityKeyIdentifier come from the
+// authority's certificate.
 //
 // The call takes the public key alone from the request, after it checked
 // the request's signature under that key, which shows that the requester
@@ -197,13 +207,14 @@ int CH_MUST_USE ch_certificate_request_write(uint32_t cpu, const uint8_t priv[32
 //   signed under ecdsa-with-SHA256, or whose signature is not the key's;
 // - an authority certificate over CH_CERTIFICATE_AUTHORITY_LEN_MAX bytes,
 //   or one that a session refuses as the certificate of an anchor for
-//   server certificates. So it is a CA's, and it has no nameConstraints
-//   and no critical extension that chapulin does not read. It also has a
-//   subject and a
+//   certificates of order->purpose. So it is a CA's, an extendedKeyUsage
+//   in it holds that purpose, and it has no nameConstraints and no critical
+//   extension that chapulin does not read. It also has a subject and a
 //   subjectKeyIdentifier of one byte or more (RFC 5280 sections 4.1.2.6 and
 //   4.2.1.2);
 // - an authority_priv that is not that certificate's P-256 key;
 // - a name that ch_certificate_request_write refuses;
+// - a purpose that is neither of the two;
 // - a not_after that is not after not_before, is after the end of the
 //   authority's certificate, or is after the year 9999;
 // - a noise or a serial of zeros alone;

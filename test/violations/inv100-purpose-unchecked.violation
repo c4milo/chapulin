@@ -1,0 +1,11 @@
+invariant: INV-100
+file: src/certificate_sign.c
+catches: certificate_sign_test
+reason: order_ok takes any purpose, so a caller that names one the header does
+  not define gets a certificate for a server. bin/certificate_sign_test names
+  each of the other 254.
+
+--- old
+           (order->purpose == CH_CERTIFICATE_PURPOSE_SERVER ||
+            order->purpose == CH_CERTIFICATE_PURPOSE_CLIENT) &&
+--- new

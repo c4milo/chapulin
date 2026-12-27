@@ -193,7 +193,7 @@ for a `@compileError` declaration too.
 | `hash.Sha256`, `hash.Sha384`, `hash.Sha512`, `hash.Sha512_256`, `hash.sha256`, `hash.sha384`, `hash.sha512`, `hash.sha512_256`, `hash.sha3_256`, `hash.sha3_512`, `hash.Shake128`, `hash.Shake256`, `hash.shake128`, `hash.shake256`, `hash.Algorithm`, `hash.hmac`, `hash.hkdf_extract`, `hash.hkdf_expand` | `hash.h`'s 28 calls (HASH=on) |
 | `xchacha20.seal`, `xchacha20.open`, `xchacha20.SealOptions`, `xchacha20.OpenOptions`, `xchacha20.key_len`, `xchacha20.nonce_len`, `xchacha20.tag_len` | `xchacha20.h`'s two calls with a 24-byte nonce and their three lengths (XCHACHA20=on) |
 | `chacha20_poly1305.seal`, `chacha20_poly1305.open`, `chacha20_poly1305.SealOptions`, `chacha20_poly1305.OpenOptions`, `chacha20_poly1305.key_len`, `chacha20_poly1305.nonce_len`, `chacha20_poly1305.tag_len` | `xchacha20.h`'s two calls with a 12-byte nonce and their three lengths (XCHACHA20=on) |
-| `certificate_request.generate_key`, `certificate_request.key_to_pem`, `certificate_request.write`, `certificate_request.WriteOptions`, `certificate_request.request_len_max`, `certificate_request.key_random_len`, `certificate_request.key_pem_len`, `certificate_request.noise_len`, `certificate_request.names_max`, `certificate_request.name_len_max`, `certificate_request.sign_certificate`, `certificate_request.CertificateOrder`, `certificate_request.certificate_len_max`, `certificate_request.serial_len`, `certificate_request.authority_len_max` | `certificate_request.h`'s four calls and its lengths (CERTIFICATE_REQUEST=on) |
+| `certificate_request.generate_key`, `certificate_request.key_to_pem`, `certificate_request.write`, `certificate_request.WriteOptions`, `certificate_request.request_len_max`, `certificate_request.key_random_len`, `certificate_request.key_pem_len`, `certificate_request.noise_len`, `certificate_request.names_max`, `certificate_request.name_len_max`, `certificate_request.sign_certificate`, `certificate_request.CertificateOrder`, `certificate_request.Purpose`, `certificate_request.certificate_len_max`, `certificate_request.serial_len`, `certificate_request.authority_len_max` | `certificate_request.h`'s four calls and its lengths (CERTIFICATE_REQUEST=on) |
 | `x509.Fields`, `x509.PublicKey`, `x509.Name`, `x509.Attributes`, `x509.Attribute`, `x509.Extensions`, `x509.Extension`, `x509.GeneralNames`, `x509.GeneralName`, `x509.GeneralNameTag`, `x509.Objects`, `x509.BasicConstraints`, `x509.KeyUsage`, `x509.SubjectKeyIdentifier`, `x509.AuthorityKeyIdentifier`, `x509.Integer`, `x509.Characters`, `x509.Time`, `x509.Arcs` | `x509_fields.h`'s nineteen calls (X509_FIELDS=on) |
 | `Error.Discard`, `Error.AeadLimit` | `CH_QUIC_DISCARD` (a QUIC object) |
 | `Error.KeyUpdateLimit` | `CH_KEY_UPDATE_LIMIT` (a TCP object) |
@@ -704,8 +704,8 @@ const request = try certificate_request.write(cpu, &der, &.{ .private_key = &key
 
 A program that is a private authority itself answers a request with
 `sign_certificate(cpu, der, &order)` (docs/decisions.md 364). It returns
-the part of `der` it filled with a server certificate for the request's
-public key and `order.name`. `certificate_len_max` gives a length that
+the part of `der` it filled with a certificate for the request's public
+key and `order.name`. `certificate_len_max` gives a length that
 always fits.
 
 - `order.authority` is the DER of the authority's certificate, at most
@@ -713,6 +713,8 @@ always fits.
 - `order.noise` and `order.serial` are random bytes for this call alone.
 - `order.not_before` and `order.not_after` are seconds since 1970, and the
   certificate may not end after the authority's.
+- `order.purpose` is `.server`, the default, or `.client` for the
+  certificate that a TLS client presents to a server (docs/decisions.md 368).
 
 The call checks the request's signature and takes the public key alone from
 the request. It reads no name there, so the program decides which requester

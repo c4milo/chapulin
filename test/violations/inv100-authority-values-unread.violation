@@ -7,7 +7,7 @@ reason: certificate_read_authority skips the rules on the values of the
   byte that is no UTF-8 in a name of the certificate.
 
 --- old
-                                        &alert) != CH_OK ||
+authority_len, arm, &cert, &alert) != CH_OK ||
         !webpki_values_ok(authority, authority_len)) {
 --- new
-                                        &alert) != CH_OK) {
+authority_len, arm, &cert, &alert) != CH_OK) {
