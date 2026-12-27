@@ -1,7 +1,8 @@
 // Proves: ch_certificate_sign (certificate_sign.c, over
 // certificate_write.c) is memory safe and free of UB over any CPU value,
-// key, noise, serial, dates and buffer, a name of up to 5 bytes and any issuer
-// the harness's bounds hold, each pointer NULL or not. And that it keeps
+// key, noise, serial, dates, purpose and buffer, a name of up to 5 bytes
+// and any issuer the harness's bounds hold, each pointer NULL or not. And
+// that it keeps
 // what certificate_request.h states:
 // - it reads the authority and the request only for an order whose own
 //   rules hold, and signs only when both readers took theirs and the
@@ -35,6 +36,7 @@
 uint64_t nondet_u64(void);
 
 static uint32_t caller_cpu;
+static uint8_t caller_purpose;
 static int key_ok;
 static int authority_ok;
 static int request_ok;
@@ -110,9 +112,10 @@ int p256_sign_hedged_cpu(uint32_t cpu, const uint8_t priv[P256_PRIV_LEN],
     return signer_verdict;
 }
 
-int certificate_read_authority(const uint8_t *authority, size_t authority_len,
+int certificate_read_authority(const uint8_t *authority, size_t authority_len, uint8_t purpose,
                                const uint8_t point[P256_POINT_LEN], certificate_issuer *issuer) {
     __CPROVER_assert(authority != NULL && authority_len == AUTHORITY_HERE, "the caller's bytes");
+    __CPROVER_assert(purpose == caller_purpose, "the authority is read for the caller's purpose");
     __CPROVER_assert(key_ok && __CPROVER_r_ok(point, P256_POINT_LEN), "the point of a usable key");
     authority_reads++;
     authority_ok = nondet_u8() & 1;
@@ -204,6 +207,8 @@ int main(void) {
     __CPROVER_assume(order.name.len <= sizeof name || order.name.len > CH_DNS_NAME_LEN_MAX);
     order.not_before = nondet_u64();
     order.not_after = nondet_u64();
+    caller_purpose = nondet_u8();
+    order.purpose = caller_purpose;
     size_t cap = nondet_size_t();
     __CPROVER_assume(cap <= sizeof der);
     size_t der_len = nondet_size_t();
@@ -217,6 +222,7 @@ int main(void) {
         order.authority != NULL && order.authority_priv != NULL && order.noise != NULL &&
         order.serial != NULL && certificate_name_ok(&order.name) &&
         order.not_before < order.not_after && order.not_after <= WEBPKI_SECONDS_MAX &&
+        order.purpose <= CH_CERTIFICATE_PURPOSE_CLIENT &&
         certificate_random_ok(noise, sizeof noise) && certificate_random_ok(serial, sizeof serial);
     // The last call of webpki_pack_seconds packed not_after.
     int taken = inputs_ok && key_ok && authority_ok && request_ok && last_packed <= issuer_end;

@@ -62,6 +62,15 @@ test "CERTIFICATE_REQUEST=on: a private authority answers a request, and std.cry
         try expectError(error.CertificateExpired, subject.verify(issuer, start + 61));
         try std.testing.expectEqualSlices(u8, &key.public_key, subject.pubKey()[1..]);
 
+        // extendedKeyUsage's value: id-kp-serverAuth, or id-kp-clientAuth for a client.
+        const server_auth = hex("0603551d25040c300a06082b06010505070301");
+        const client_auth = hex("0603551d25040c300a06082b06010505070302");
+        try std.testing.expect(std.mem.find(u8, certificate, &server_auth) != null);
+        order.purpose = .client;
+        const for_client = try certificate_request.sign_certificate(cpu, &der, &order);
+        try std.testing.expect(std.mem.find(u8, for_client, &client_auth) != null);
+        try std.testing.expect(std.mem.find(u8, for_client, &server_auth) == null);
+
         try expectError(error.Cap, certificate_request.sign_certificate(cpu, der[0..100], &order));
         order.authority_private_key = &key.private_key;
         try expectError(error.Invalid, certificate_request.sign_certificate(cpu, &der, &order));

@@ -2322,8 +2322,8 @@ The entries are grouped by area:
 - **Harness:** `certificate_sign` (fast)
 - **Build:** a host object with `CH_CERTIFICATE_REQUEST` (decision 364).
 - **Proves:** `ch_certificate_sign` is memory safe and free of UB over any
-  CPU value, key, noise, serial, dates and `der_cap`, each pointer NULL or
-  not, but `der` and `der_len`. Also:
+  CPU value, key, noise, serial, dates, purpose and `der_cap`, each pointer
+  NULL or not, but `der` and `der_len`. Also:
   - it reads the authority's certificate only for an order whose own rules
     hold, and signs once at most, only when both readers took theirs and
     the certificate ends no later than its authority;
@@ -2339,7 +2339,7 @@ The entries are grouped by area:
   move the length alone. `bin/certificate_sign_test` holds them to
   OpenSSL's. The two readers, the dates, the signer and the key pair are
   stubs too.
-- **Measured:** 899 properties, 30 s, on 2026-12-26 (cbmc 6.11.0, kissat
+- **Measured:** 936 properties, 37 s, on 2026-12-27 (cbmc 6.11.0, kissat
   4.0.4, x86-64 Linux).
 
 #### certificate_sign_read
@@ -2353,7 +2353,8 @@ The entries are grouped by area:
     request, and the hashed bytes start behind the outer header and hold
     the point;
   - `certificate_read_authority` takes a certificate only when the walk's
-    parser did and `webpki_values_ok` holds, with the caller's P-256 key, a subject and a
+    parser took it as an issuer of certificates for the caller's purpose
+    and `webpki_values_ok` holds, with the caller's P-256 key, a subject and a
     subjectKeyIdentifier that are not empty.
 - **Bound:** a request of up to 264 bytes, whose outer header takes each of
   its three lengths, and two extensions.
@@ -2361,7 +2362,7 @@ The entries are grouped by area:
   readers of its fields, which are stubs here. The `webpki_cert` and
   `x509_fields` harnesses prove them. SHA-256 and the verifier are stubs
   too.
-- **Measured:** 1,139 properties, 13 s, on 2026-12-26 (cbmc 6.11.0, kissat
+- **Measured:** 1,139 properties, 14 s, on 2026-12-27 (cbmc 6.11.0, kissat
   4.0.4, x86-64 Linux).
 
 #### webpki_write_time

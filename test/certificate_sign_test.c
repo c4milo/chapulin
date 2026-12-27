@@ -1,8 +1,10 @@
 // ch_certificate_sign (docs/decisions.md 364) against certificates that
 // OpenSSL wrote (certificate_sign_vectors.h), under CH_CPU_PROBED and under
-// the multiply bit. The walk of a TRUST=webpki session (webpki.c) takes each
-// certificate under its authority as the one anchor. The binary builds as a
-// host object with CH_CERTIFICATE_REQUEST.
+// the multiply bit. The walk of a client's TRUST=webpki session (webpki.c)
+// takes each server's certificate under its authority as the one anchor. The
+// walk that a server runs over its client's chain takes each client's
+// certificate. The binary builds as a host object with
+// CH_CERTIFICATE_REQUEST.
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdnoreturn.h>
@@ -77,18 +79,35 @@ static int sign_rc(uint32_t cpu, const ch_certificate_order *order) {
     return rc;
 }
 
-// The verdict of a session that reads der as the whole chain, at now, for
-// the host name, with the authority as its one anchor.
-static int walk(uint32_t cpu, const uint8_t *der, size_t der_len, const char *name, uint64_t now) {
-    static uint8_t list[4096];
+// The authority as a trust anchor.
+static ch_trust_anchor authority_anchor(void) {
     webpki_cert root;
     uint8_t alert = 0;
     CHECK(webpki_parse_anchor_certificate(authority, sizeof authority, WEBPKI_ARM_ISSUER, &root,
                                           &alert) == CH_OK);
-    const ch_trust_anchor anchor = {.name = root.subject,
-                                    .name_len = root.subject_len,
-                                    .spki = root.spki_tlv,
-                                    .spki_len = root.spki_tlv_len};
+    return (ch_trust_anchor){.name = root.subject,
+                             .name_len = root.subject_len,
+                             .spki = root.spki_tlv,
+                             .spki_len = root.spki_tlv_len};
+}
+
+// Writes the certificate_list that holds der alone, and returns its length.
+static size_t one_entry(uint8_t *list, size_t list_cap, const uint8_t *der, size_t der_len) {
+    wbuf w;
+    wb_init(&w, list, list_cap);
+    wb_u24(&w, (uint32_t)der_len);
+    wb_bytes(&w, der, der_len);
+    wb_u16(&w, 0);
+    CHECK(!w.err);
+    return w.len;
+}
+
+// The verdict of a session that reads der as the whole chain, at now, for
+// the host name, with the authority as its one anchor.
+static int walk(uint32_t cpu, const uint8_t *der, size_t der_len, const char *name, uint64_t now) {
+    static uint8_t list[4096];
+    const ch_trust_anchor anchor = authority_anchor();
+    uint8_t alert = 0;
     ch_cfg cfg;
     memset(&cfg, 0, sizeof cfg);
     cfg.cpu = cpu;
@@ -96,14 +115,23 @@ static int walk(uint32_t cpu, const uint8_t *der, size_t der_len, const char *na
     cfg.anchor_count = 1;
     cfg.hostname = (const uint8_t *)name;
     cfg.hostname_len = strlen(name);
-    wbuf w;
-    wb_init(&w, list, sizeof list);
-    wb_u24(&w, (uint32_t)der_len);
-    wb_bytes(&w, der, der_len);
-    wb_u16(&w, 0);
-    CHECK(!w.err);
     webpki_leaf_info leaf;
-    return webpki_verify_chain(list, w.len, &cfg, now, &leaf, &alert);
+    return webpki_verify_chain(list, one_entry(list, sizeof list, der, der_len), &cfg, now, &leaf,
+                               &alert);
+}
+
+// The verdict of a server that asked its client for a certificate and reads
+// der as the client's whole chain, at now, with the authority as its one
+// anchor.
+static int walk_client(uint32_t cpu, const uint8_t *der, size_t der_len, uint64_t now) {
+    static uint8_t list[4096];
+    const ch_trust_anchor anchor = authority_anchor();
+    const webpki_client_trust trust = {.anchors = &anchor, .anchor_count = 1, .cpu = cpu};
+    webpki_leaf_info leaf;
+    uint8_t spki_hash[CH_SPKI_PIN_LEN];
+    uint8_t alert = 0;
+    return webpki_verify_client_chain(list, one_entry(list, sizeof list, der, der_len), &trust, now,
+                                      &leaf, spki_hash, &alert);
 }
 
 // The signed part is OpenSSL's, byte for byte, for both forms of a date.
@@ -133,6 +161,49 @@ static void test_bytes(uint32_t cpu) {
         CHECK(walk(cpu, der, der_len, host, order.not_after + 1) == CH_EAUTH);
         CHECK(walk(cpu, der, der_len, "db-2.compute.internal", order.not_before) == CH_EAUTH);
     }
+}
+
+// A certificate for a client is OpenSSL's too. A server takes it from its
+// client, and a client refuses it from its server. A certificate for a
+// server gets the two opposite verdicts.
+static void test_purpose(uint32_t cpu) {
+    uint8_t want[sizeof openssl_info_utc];
+    memcpy(want, openssl_info_utc, sizeof want);
+    want[OPENSSL_PURPOSE_AT] = 0x02;
+    ch_certificate_order order = good_order();
+    uint8_t der[BUFFER_CAP];
+    size_t der_len = 0;
+    CHECK(ch_certificate_sign(cpu, &order, der, sizeof der, &der_len) == CH_OK);
+    CHECK(walk(cpu, der, der_len, host, START) == CH_OK);
+    CHECK(walk_client(cpu, der, der_len, START) == CH_EPROTO);
+    order.purpose = CH_CERTIFICATE_PURPOSE_CLIENT;
+    CHECK(ch_certificate_sign(cpu, &order, der, sizeof der, &der_len) == CH_OK);
+    CHECK(der_len > 4 + sizeof want && memcmp(der + 4, want, sizeof want) == 0);
+    CHECK(walk_client(cpu, der, der_len, START) == CH_OK);
+    CHECK(walk_client(cpu, der, der_len, END + 1) == CH_EAUTH);
+    CHECK(walk(cpu, der, der_len, host, START) == CH_EPROTO);
+    for (unsigned purpose = CH_CERTIFICATE_PURPOSE_CLIENT + 1; purpose <= UINT8_MAX; purpose++) {
+        order.purpose = (uint8_t)purpose;
+        CHECK(sign_rc(cpu, &order) == CH_EINVAL);
+    }
+}
+
+// An authority whose extendedKeyUsage names one purpose signs for that
+// purpose alone. A walk whose anchor carries the authority's certificate
+// refuses every other certificate under it.
+static void test_authority_purpose(uint32_t cpu) {
+    uint8_t limited[sizeof authority_client_only];
+    memcpy(limited, authority_client_only, sizeof limited);
+    ch_certificate_order order = good_order();
+    order.authority = limited;
+    order.authority_len = sizeof limited;
+    CHECK(sign_rc(cpu, &order) == CH_EINVAL);
+    order.purpose = CH_CERTIFICATE_PURPOSE_CLIENT;
+    CHECK(sign_rc(cpu, &order) == CH_OK);
+    limited[AUTHORITY_CLIENT_ONLY_PURPOSE_AT] = 0x01;
+    CHECK(sign_rc(cpu, &order) == CH_EINVAL);
+    order.purpose = CH_CERTIFICATE_PURPOSE_SERVER;
+    CHECK(sign_rc(cpu, &order) == CH_OK);
 }
 
 // Each name's length moves the length fields around it, and those are the
@@ -349,6 +420,8 @@ static void test_refusals(void) {
 int main(void) {
     for (size_t i = 0; i < COUNT(cpus); i++) {
         test_bytes(cpus[i]);
+        test_purpose(cpus[i]);
+        test_authority_purpose(cpus[i]);
         test_names(cpus[i]);
         test_capacity(cpus[i]);
         test_serial(cpus[i]);

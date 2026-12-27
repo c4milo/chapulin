@@ -27,11 +27,11 @@ typedef struct {
     uint64_t not_after;           // packed, see webpki_read_time
 } certificate_issuer;
 
-// Reads the authority_len bytes at authority as a CA's certificate, as
-// webpki_parse_anchor_certificate reads one for server certificates, whose
-// key is the P-256 key of point. Returns 1 with *issuer written, and 0 for
-// anything else.
-int certificate_read_authority(const uint8_t *authority, size_t authority_len,
+// Reads the authority_len bytes at authority as the certificate of a CA that
+// may issue for purpose, a CH_CERTIFICATE_PURPOSE_ value, by the rules of
+// webpki_parse_anchor_certificate. Its key must be the P-256 key of point.
+// Returns 1 with *issuer written, and 0 for anything else.
+int certificate_read_authority(const uint8_t *authority, size_t authority_len, uint8_t purpose,
                                const uint8_t point[P256_POINT_LEN], certificate_issuer *issuer);
 
 #endif

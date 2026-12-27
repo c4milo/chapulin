@@ -770,9 +770,9 @@ Home: github.com/c4milo.
   and 364) has five sources. `p256_key_pem.c` makes a P-256 key pair and writes its
   PEM file, over `p256_ecdh.c` and `base64.c`'s constant-time characters.
   `certificate_request.c` writes a PKCS #10 request, and
-  `certificate_sign.c` the server certificate with which a private
-  authority answers one, both through `certificate_write.[ch]` over
-  `p256_sign.c`. `certificate_sign_read.[ch]` reads the request, whose
+  `certificate_sign.c` the certificate, for a server or a client, with
+  which a private authority answers one. Both write through
+  `certificate_write.[ch]` over `p256_sign.c`. `certificate_sign_read.[ch]` reads the request, whose
   signature it checks, and the authority's certificate through `webpki.c`'s
   parser and `x509_fields.c`'s readers.
   No session calls them, and each carries the transport in its symbol

@@ -10271,25 +10271,33 @@ last `ROLE=server` stub, as the entry said it would.
   authority's certificate is a CA's and holds the public key of
   `authority_priv`, and the certificate ends no later than the
   authority's. The certificate names `order->name` and no name of the
-  request, is no CA's, and serves a server alone. Its serial number is
+  request, is no CA's, and has the one purpose of `order->purpose`, a
+  server's or a client's. An authority whose extendedKeyUsage leaves that
+  purpose out signs nothing (docs/decisions.md 368). Its serial number is
   positive. Every other input is `CH_EINVAL` with `*der_len` 0.
 - **Mechanism.** `certificate_read_request` frames the whole request with
   `x509_der.c`'s canonical readers and runs `p256_ecdsa_verify_cpu` over
   the bytes it framed. `certificate_read_authority` calls
-  `webpki_parse_anchor_certificate` under `WEBPKI_ARM_ISSUER`, the rules a
+  `webpki_parse_anchor_certificate` under `WEBPKI_ARM_ISSUER`, or
+  `WEBPKI_ARM_CLIENT_ISSUER` for a client's certificate, the rules a
   session's walk keeps for an issuer, and `webpki_values_ok`, and compares
-  the key. `gather`
-  compares the two ends. `write_info` writes fixed extensions, and hands no
-  byte of the request but its point to the writer.
+  the key. `order_ok` refuses a purpose that is neither of the two.
+  `gather` compares the two ends. `write_info` takes only the point from
+  the request. Every other field is fixed, or comes from the order or the
+  authority's certificate.
 - **Check.** `bin/certificate_sign_test` compares the signed part with
   OpenSSL's bytes, runs a session's walk over each certificate, and changes
-  each byte of a request and each rule of an authority. The
+  each byte of a request and each rule of an authority. The walk a server
+  runs over its client's chain takes the certificate for a client and
+  refuses the one for a server, and a client's walk does the opposite. The
   `certificate_sign` and `certificate_sign_read` proofs cover any input
   within their bounds. `make ct-taint` marks the key and the noise.
 - **Violation.** A PR drops one of the checks, or writes the serial as it
   was drawn. `inv100-request-signature-unchecked`,
   `inv100-authority-key-unmatched`, `inv100-authority-values-unread`,
-  `inv100-certificate-outlives-the-authority`, `inv100-serial-as-drawn` and
+  `inv100-certificate-outlives-the-authority`, `inv100-serial-as-drawn`,
+  `inv100-purpose-ignored`, `inv100-purpose-unchecked`,
+  `inv100-authority-purpose-unread` and
   `inv100-certificate-admits-undefined-bit` each do so, and
   `bin/certificate_sign_test` catches each.
 - See [decisions: Cryptography](decisions.md#cryptography).

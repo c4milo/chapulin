@@ -1,9 +1,9 @@
 // ch_certificate_sign (certificate_request.h, docs/decisions.md 364): the
-// DER of a server certificate (RFC 5280 section 4.1) that answers a
-// certificate request. The private key and the noise pass through to
-// p256_ecdh.c and p256_sign.c, and this file reads no byte of the key.
-// Every other byte is public. Outside a CH_CERTIFICATE_REQUEST build the
-// file holds nothing.
+// DER of the certificate (RFC 5280 section 4.1), a server's or a client's,
+// that answers a certificate request. The private key and the noise pass
+// through to p256_ecdh.c and p256_sign.c, and this file reads no byte of the
+// key. Every other byte is public. Outside a CH_CERTIFICATE_REQUEST build
+// the file holds nothing.
 #include "certificate_request.h"
 
 #ifdef CH_CERTIFICATE_REQUEST
@@ -27,13 +27,16 @@ static const uint8_t VERSION[] = {0xa0, 0x03, 0x02, 0x01, 0x02};
 static const uint8_t EMPTY_SUBJECT[] = {0x30, 0x00};
 // id-ce-authorityKeyIdentifier, 2.5.29.35.
 static const uint8_t AUTHORITY_KEY_IDENTIFIER[] = {0x06, 0x03, 0x55, 0x1d, 0x23};
-// Two whole Extensions: keyUsage, critical, with digitalSignature alone
-// (RFC 5280 section 4.2.1.3), and extendedKeyUsage with id-kp-serverAuth
-// (section 4.2.1.12).
-static const uint8_t USAGES[] = {0x30, 0x0e, 0x06, 0x03, 0x55, 0x1d, 0x0f, 0x01, 0x01, 0xff,
-                                 0x04, 0x04, 0x03, 0x02, 0x07, 0x80, 0x30, 0x13, 0x06, 0x03,
-                                 0x55, 0x1d, 0x25, 0x04, 0x0c, 0x30, 0x0a, 0x06, 0x08, 0x2b,
-                                 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x01};
+// Two whole Extensions but for their last byte: keyUsage, critical, with
+// digitalSignature alone (RFC 5280 section 4.2.1.3), and extendedKeyUsage
+// with one id-kp purpose, whose last arc write_extensions writes (section
+// 4.2.1.12).
+static const uint8_t USAGES[] = {0x30, 0x0e, 0x06, 0x03, 0x55, 0x1d, 0x0f, 0x01, 0x01,
+                                 0xff, 0x04, 0x04, 0x03, 0x02, 0x07, 0x80, 0x30, 0x13,
+                                 0x06, 0x03, 0x55, 0x1d, 0x25, 0x04, 0x0c, 0x30, 0x0a,
+                                 0x06, 0x08, 0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03};
+#define SERVER_AUTH 0x01 // id-kp-serverAuth, { id-kp 1 }
+#define CLIENT_AUTH 0x02 // id-kp-clientAuth, { id-kp 2 }
 // critical: BOOLEAN TRUE.
 static const uint8_t CRITICAL[] = {0x01, 0x01, 0xff};
 
@@ -45,6 +48,7 @@ typedef struct {
     ch_dns_name name;
     uint64_t not_before; // both packed, see webpki_read_time
     uint64_t not_after;
+    uint8_t purpose_arc; // the last arc of the id-kp purpose
 } certificate_parts;
 
 // The lengths of the content of each constructed value, from the inside
@@ -73,7 +77,7 @@ static certificate_lengths measure(const certificate_parts *parts) {
     n.names_extension = CERTIFICATE_SUBJECT_ALT_NAME_LEN + sizeof CRITICAL +
                         certificate_element_len(n.names_octets);
     n.extensions = certificate_element_len(n.authority_extension) + sizeof USAGES +
-                   certificate_element_len(n.names_extension);
+                   sizeof parts->purpose_arc + certificate_element_len(n.names_extension);
     n.extensions_field = certificate_element_len(n.extensions);
     n.validity = webpki_time_len(parts->not_before) + webpki_time_len(parts->not_after);
     n.info = sizeof VERSION + certificate_element_len(CH_CERTIFICATE_SERIAL_LEN) +
@@ -94,6 +98,7 @@ static void write_extensions(wbuf *w, const certificate_lengths *n,
     certificate_write_header(w, TAG_KEY_IDENTIFIER, parts->issuer.key_identifier.len);
     wb_bytes(w, parts->issuer.key_identifier.bytes, parts->issuer.key_identifier.len);
     wb_bytes(w, USAGES, sizeof USAGES);
+    wb_u8(w, parts->purpose_arc);
     certificate_write_header(w, CERTIFICATE_TAG_SEQUENCE, n->names_extension);
     wb_bytes(w, certificate_subject_alt_name, CERTIFICATE_SUBJECT_ALT_NAME_LEN);
     wb_bytes(w, CRITICAL, sizeof CRITICAL);
@@ -132,6 +137,8 @@ static int pointers_ok(const ch_certificate_order *order) {
 static int order_ok(const ch_certificate_order *order) {
     return certificate_name_ok(&order->name) && order->not_before < order->not_after &&
            order->not_after <= WEBPKI_SECONDS_MAX &&
+           (order->purpose == CH_CERTIFICATE_PURPOSE_SERVER ||
+            order->purpose == CH_CERTIFICATE_PURPOSE_CLIENT) &&
            certificate_random_ok(order->noise, CH_CERTIFICATE_REQUEST_NOISE_LEN) &&
            certificate_random_ok(order->serial, CH_CERTIFICATE_SERIAL_LEN);
 }
@@ -140,13 +147,15 @@ static int order_ok(const ch_certificate_order *order) {
 static int gather(uint32_t cpu, const ch_certificate_order *order, certificate_parts *parts) {
     uint8_t authority_point[P256_POINT_LEN];
     if (!certificate_public_point(cpu, order->authority_priv, authority_point) ||
-        !certificate_read_authority(order->authority, order->authority_len, authority_point,
-                                    &parts->issuer) ||
+        !certificate_read_authority(order->authority, order->authority_len, order->purpose,
+                                    authority_point, &parts->issuer) ||
         !certificate_read_request(cpu, order->request, order->request_len, &parts->point)) {
         return 0;
     }
     parts->serial = order->serial;
     parts->name = order->name;
+    parts->purpose_arc =
+        order->purpose == CH_CERTIFICATE_PURPOSE_CLIENT ? CLIENT_AUTH : SERVER_AUTH;
     parts->not_before = webpki_pack_seconds(order->not_before);
     parts->not_after = webpki_pack_seconds(order->not_after);
     return parts->not_after <= parts->issuer.not_after;

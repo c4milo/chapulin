@@ -7,8 +7,9 @@
 //   request, and what the verifier's digest covers starts right behind the
 //   outer header;
 // - certificate_read_authority takes a certificate only when the walk's
-//   parse took it as an issuer's and its values hold, with the caller's P-256 key, a subject
-//   that is not empty and a subjectKeyIdentifier of one byte or more.
+//   parse took it as an issuer of certificates for the caller's purpose and
+//   its values hold, with the caller's P-256 key, a subject that is not
+//   empty and a subjectKeyIdentifier of one byte or more.
 //
 // REQUEST_MAX_HERE lets the outer header take each of its three lengths, 2,
 // 3 and 4 bytes, on the path that takes a request. SHA-256, the verifier,
@@ -60,6 +61,7 @@ int p256_ecdsa_verify_cpu(uint32_t cpu, const uint8_t pub[64], const uint8_t msg
 static uint8_t authority_key[KEY_LEN];
 static uint8_t identifier_bytes[2][3];
 static uint8_t value_bytes[1];
+static uint8_t asked_purpose;
 static int parse_ok;
 static int values_ok;
 static uint8_t parsed_alg;
@@ -71,7 +73,10 @@ int webpki_parse_anchor_certificate(const uint8_t *cert, size_t cert_len, int ar
                                     uint8_t *alert) {
     __CPROVER_assert(cert_len == 0 || __CPROVER_r_ok(cert, cert_len),
                      "the certificate is readable");
-    __CPROVER_assert(arm == WEBPKI_ARM_ISSUER, "it reads an issuer of a server's chain");
+    __CPROVER_assert(arm == (asked_purpose == CH_CERTIFICATE_PURPOSE_CLIENT
+                                 ? WEBPKI_ARM_CLIENT_ISSUER
+                                 : WEBPKI_ARM_ISSUER),
+                     "it reads an issuer of the purpose's chain");
     *alert = nondet_u8();
     parse_ok = nondet_u8() & 1;
     if (!parse_ok) {
@@ -159,7 +164,8 @@ static void read_an_authority(void) {
     size_t at = nondet_size_t();
     __CPROVER_assume(at < KEY_LEN);
     certificate_issuer issuer;
-    if (certificate_read_authority(authority, sizeof authority, point, &issuer)) {
+    asked_purpose = nondet_u8();
+    if (certificate_read_authority(authority, sizeof authority, asked_purpose, point, &issuer)) {
         __CPROVER_assert(parse_ok && values_ok && parsed_alg == WEBPKI_KEY_P256,
                          "an issuer with a P-256 key");
         __CPROVER_assert(authority_key[at] == point[1 + at], "the caller's key");
