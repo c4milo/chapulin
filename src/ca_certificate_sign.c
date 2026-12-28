@@ -95,10 +95,6 @@ static ch_x509_range write_ca_extensions(uint32_t cpu, uint8_t extensions[EXTENS
     return (ch_x509_range){.bytes = extensions, .len = w.len};
 }
 
-static int is_root(const ch_ca_certificate_order *order) {
-    return order->request == NULL && order->authority == NULL;
-}
-
 // Whether each pointer of the order is there: the request and the authority's
 // certificate both, or neither. common_name_ok refuses a NULL name.
 static int pointers_ok(const ch_ca_certificate_order *order) {
@@ -109,7 +105,8 @@ static int pointers_ok(const ch_ca_certificate_order *order) {
 // The parts that come from the root's certificate and the request. The
 // certificates under the intermediate are for servers and for clients, so the
 // root must be able to issue for both. The two names differ, because a
-// verifier looks an issuer up by its name. A pathLenConstraint of 0 in the
+// verifier looks an issuer up by its name. The two keys differ, because an
+// intermediate exists so that the root's key signs rarely. A pathLenConstraint of 0 in the
 // root's certificate admits no intermediate, and -1 stands for none.
 static int gather_intermediate(uint32_t cpu, const ch_ca_certificate_order *order,
                                const uint8_t *authority_point, tbs_certificate *tbs) {
@@ -126,7 +123,8 @@ static int gather_intermediate(uint32_t cpu, const ch_ca_certificate_order *orde
     const int same_name =
         issuer.subject.len == tbs->subject.len &&
         ct_memeq_public(issuer.subject.bytes, tbs->subject.bytes, tbs->subject.len);
-    return issuer.path_len != 0 && !same_name && tbs->not_after <= issuer.not_after;
+    const int same_key = ct_memeq_public(authority_point, tbs->point, P256_POINT_LEN);
+    return issuer.path_len != 0 && !same_name && !same_key && tbs->not_after <= issuer.not_after;
 }
 
 int ch_ca_certificate_sign(uint32_t cpu, const ch_ca_certificate_order *order, uint8_t *der,
@@ -148,7 +146,7 @@ int ch_ca_certificate_sign(uint32_t cpu, const ch_ca_certificate_order *order, u
         .subject = write_subject(subject, order->common_name, order->common_name_len),
     };
     uint8_t path_len = INTERMEDIATE_PATH_LEN;
-    if (is_root(order)) {
+    if (order->request == NULL) { // a root
         tbs.issuer = tbs.subject;
         tbs.point = authority_point;
         path_len = ROOT_PATH_LEN;

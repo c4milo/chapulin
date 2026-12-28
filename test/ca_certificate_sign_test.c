@@ -123,15 +123,20 @@ static certificate good_root(uint32_t cpu) {
     return root;
 }
 
+static certificate good_intermediate(uint32_t cpu, const certificate *root) {
+    const ch_ca_certificate_order order = intermediate_order(root);
+    certificate intermediate;
+    CHECK(sign_rc(cpu, &order, &intermediate) == CH_OK);
+    return intermediate;
+}
+
 // The signed part is OpenSSL's, byte for byte, behind the outer header of
 // four bytes.
 static void test_bytes(uint32_t cpu) {
     const certificate root = good_root(cpu);
     CHECK(root.len > 4 + sizeof openssl_root_info &&
           memcmp(root.der + 4, openssl_root_info, sizeof openssl_root_info) == 0);
-    const ch_ca_certificate_order order = intermediate_order(&root);
-    certificate intermediate;
-    CHECK(sign_rc(cpu, &order, &intermediate) == CH_OK);
+    const certificate intermediate = good_intermediate(cpu, &root);
     CHECK(intermediate.len > 4 + sizeof openssl_intermediate_info &&
           memcmp(intermediate.der + 4, openssl_intermediate_info,
                  sizeof openssl_intermediate_info) == 0);
@@ -188,7 +193,9 @@ static int walk(uint32_t cpu, const certificate *const *chain, size_t count,
     const ch_trust_anchor anchor = {.name = parsed.subject,
                                     .name_len = parsed.subject_len,
                                     .spki = parsed.spki_tlv,
-                                    .spki_len = parsed.spki_tlv_len};
+                                    .spki_len = parsed.spki_tlv_len,
+                                    .certificate = root->der,
+                                    .certificate_len = root->len};
     webpki_leaf_info leaf;
     if (purpose == CH_CERTIFICATE_PURPOSE_CLIENT) {
         const webpki_client_trust trust = {.anchors = &anchor, .anchor_count = 1, .cpu = cpu};
@@ -206,17 +213,19 @@ static int walk(uint32_t cpu, const certificate *const *chain, size_t count,
 }
 
 // A server's and a client's certificate under the intermediate pass with the
-// intermediate behind them, and fail without it, after its end and under a
-// root with another key. One directly under the root passes alone.
+// intermediate behind them, and fail without it, after its end, after the
+// root's end and under a root with another key. One directly under the root passes alone.
 static void test_paths(uint32_t cpu) {
     const certificate root = good_root(cpu);
     ch_ca_certificate_order other_order = root_order();
     other_order.authority_priv = leaf_priv;
     certificate other_root;
     CHECK(sign_rc(cpu, &other_order, &other_root) == CH_OK);
-    const ch_ca_certificate_order order = intermediate_order(&root);
-    certificate intermediate;
-    CHECK(sign_rc(cpu, &order, &intermediate) == CH_OK);
+    ch_ca_certificate_order short_order = root_order();
+    short_order.not_after = START + 10;
+    certificate short_root;
+    CHECK(sign_rc(cpu, &short_order, &short_root) == CH_OK);
+    const certificate intermediate = good_intermediate(cpu, &root);
     static const uint8_t purposes[] = {CH_CERTIFICATE_PURPOSE_SERVER,
                                        CH_CERTIFICATE_PURPOSE_CLIENT};
     for (size_t i = 0; i < COUNT(purposes); i++) {
@@ -228,6 +237,8 @@ static void test_paths(uint32_t cpu) {
         CHECK(walk(cpu, chain, 2, &root, purpose, END + 1) == CH_EAUTH);
         CHECK(walk(cpu, chain, 1, &root, purpose, START) == CH_EAUTH);
         CHECK(walk(cpu, chain, 2, &other_root, purpose, START) == CH_EAUTH);
+        CHECK(walk(cpu, chain, 2, &short_root, purpose, START + 10) == CH_OK);
+        CHECK(walk(cpu, chain, 2, &short_root, purpose, START + 11) == CH_EAUTH);
         const certificate direct = leaf_under(cpu, &root, authority_priv, purpose);
         const certificate *const alone[] = {&direct};
         CHECK(walk(cpu, alone, 1, &root, purpose, START) == CH_OK);
@@ -235,12 +246,17 @@ static void test_paths(uint32_t cpu) {
 }
 
 // Under a root the pathLenConstraint is 1, or absent as in the vectors'
-// authority. An intermediate, whose own is 0, signs no other one.
+// authority. An intermediate, whose own is 0, signs no other one, here for a
+// third key, because it also signs none for its own.
 static void test_path_len(uint32_t cpu) {
     const certificate root = good_root(cpu);
+    const certificate intermediate = good_intermediate(cpu, &root);
+    const ch_dns_name name = host_name();
+    uint8_t third_request[sizeof request];
     ch_ca_certificate_order order = intermediate_order(&root);
-    certificate intermediate;
-    CHECK(sign_rc(cpu, &order, &intermediate) == CH_OK);
+    CHECK(ch_certificate_request_write(cpu, leaf_priv, noise, &name, 1, third_request,
+                                       sizeof third_request, &order.request_len) == CH_OK);
+    order.request = third_request;
     order.authority = intermediate.der;
     order.authority_len = intermediate.len;
     order.authority_priv = openssl_priv;
@@ -266,11 +282,16 @@ static void test_authority_purpose(uint32_t cpu) {
     refused(cpu, &order);
 }
 
+// The names and the lengths do not depend on the CPU value, so the slow
+// portable path signs three of the 64.
 static void test_names(uint32_t cpu) {
     const certificate root = good_root(cpu);
     char text[CH_CA_NAME_LEN_MAX + 2] = {0};
     for (size_t len = 1; len <= CH_CA_NAME_LEN_MAX; len++) {
         text[len - 1] = len % 2 == 1 ? ' ' : '~';
+        if (cpu == CH_CPU_PROBED && len % 32 > 1) {
+            continue;
+        }
         ch_ca_certificate_order orders[] = {root_order(), intermediate_order(&root)};
         const size_t caps[] = {CH_CA_CERTIFICATE_LEN_MAX(0), CH_CA_CERTIFICATE_LEN_MAX(root.len)};
         for (size_t i = 0; i < COUNT(orders); i++) {
@@ -362,6 +383,18 @@ static void test_inputs_changed(uint32_t cpu) {
     refused(cpu, &order);
 }
 
+// A request for the root's own key.
+static void test_root_key(uint32_t cpu) {
+    const certificate root = good_root(cpu);
+    const ch_dns_name name = host_name();
+    uint8_t root_request[sizeof request];
+    ch_ca_certificate_order order = intermediate_order(&root);
+    CHECK(ch_certificate_request_write(cpu, authority_priv, noise, &name, 1, root_request,
+                                       sizeof root_request, &order.request_len) == CH_OK);
+    order.request = root_request;
+    refused(cpu, &order);
+}
+
 static void test_refusals(void) {
     static const uint8_t zeros[32];
     const uint32_t cpu = cpus[0];
@@ -401,6 +434,7 @@ int main(void) {
         test_capacity(cpus[i]);
         test_dates(cpus[i]);
         test_inputs_changed(cpus[i]);
+        test_root_key(cpus[i]);
     }
     test_refusals();
     if (failures == 0) {
