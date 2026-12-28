@@ -281,6 +281,10 @@ uint64_t SSL_get_options(const SSL *s) {
     return s->options;
 }
 
+int SSL_get_read_ahead(const SSL *s) {
+    return s->read_ahead != 0;
+}
+
 void SSL_set_verify(SSL *s, int mode, SSL_verify_cb callback) {
     s->verify_mode = mode;
     s->verify_callback = callback;

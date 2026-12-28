@@ -84,6 +84,8 @@ static void test_one_record_at_a_time(long read_ahead) {
     CHECK(SSL_CTX_set_read_ahead(pair.client_ctx, read_ahead) == 0);
     CHECK(SSL_CTX_get_read_ahead(pair.client_ctx) == read_ahead);
     join_pair(&pair, 0);
+    CHECK(SSL_get_read_ahead(pair.client) == read_ahead);
+    CHECK(SSL_get_read_ahead(pair.server) == 0);
     connect_pair(&pair);
     CHECK(SSL_write(pair.server, "one", 3) == 3);
     CHECK(SSL_write(pair.server, "two", 3) == 3);

@@ -128,7 +128,7 @@ gives line 3 the same answer: each call that returns 0 or less writes why into i
 
 ## What a program calls
 
-`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 409 and 416 names. Each
+`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 413 and 423 names. Each
 header states its calls' contracts. By group:
 
 | Group | Calls |
@@ -140,7 +140,7 @@ header states its calls' contracts. By group:
 | Identity | `SSL_CTX_use_certificate_chain_file`, `SSL_CTX_use_certificate_file`, `SSL_CTX_use_PrivateKey_file`, `SSL_CTX_check_private_key`, `SSL_get_certificate`, `SSL_CTX_set_default_passwd_cb`, `_userdata`, `SSL_use_PrivateKey_file`, `SSL_check_private_key` |
 | Keys and certificates from memory | `PEM_read_bio_PrivateKey`, `d2i_PrivateKey_bio`, `EVP_PKEY_free`, `d2i_X509`, `d2i_X509_bio`, `SSL_CTX_use_certificate`, `SSL_CTX_use_PrivateKey`, `SSL_CTX_use_cert_and_key`, `X509_check_private_key`, `SSL_CTX_set_security_level`, and the macros `SSL_CTX_clear_chain_certs`, `SSL_CTX_add0_chain_cert`, `SSL_CTX_add1_chain_cert` and `SSL_CTX_set0_chain`, and `SSL_CTX_add_extra_chain_cert`, which refuses |
 | PKCS #12 | `d2i_PKCS12_bio`, `PKCS12_parse`, `PKCS12_free`, each of which refuses |
-| Connection | `SSL_new`, `SSL_free`, `SSL_set_fd`, `SSL_set_bio`, `SSL_connect`, `SSL_accept`, `SSL_do_handshake`, `SSL_read`, `SSL_read_ex`, `SSL_peek`, `SSL_write`, `SSL_write_ex`, `SSL_pending`, `SSL_shutdown`, `SSL_get_error` |
+| Connection | `SSL_new`, `SSL_free`, `SSL_set_fd`, `SSL_set_bio`, `SSL_connect`, `SSL_accept`, `SSL_do_handshake`, `SSL_read`, `SSL_read_ex`, `SSL_peek`, `SSL_write`, `SSL_write_ex`, `SSL_pending`, `SSL_get_read_ahead`, `SSL_shutdown`, `SSL_get_error` |
 | A program's own pointers | `CRYPTO_get_ex_new_index`, `CRYPTO_free_ex_index`, `CRYPTO_new_ex_data`, `CRYPTO_free_ex_data`, `CRYPTO_set_ex_data`, `CRYPTO_get_ex_data`, the `_set_ex_data` and `_get_ex_data` calls of `SSL`, `SSL_CTX`, `X509_STORE` and `X509_STORE_CTX` with their `_get_ex_new_index` and `_app_data` macros, `SSL_get_ex_data_X509_STORE_CTX_idx` |
 | Names and ALPN | `SSL_set_tlsext_host_name`, `SSL_set1_host`, `SSL_get_servername`, `SSL_CTX_set_alpn_protos`, `SSL_set_alpn_protos`, `SSL_get0_alpn_selected`, `SSL_CTX_set_alpn_select_cb`, `SSL_select_next_proto` |
 | Report | `SSL_get_version`, `SSL_get_current_cipher`, the `SSL_CIPHER_` getters, `SSL_session_reused`, `SSL_get_peer_signature_type_nid`, `SSL_export_keying_material`, `SSL_CTX_set_info_callback`, `SSL_state_string_long`, `SSL_get_current_compression` |
@@ -350,7 +350,7 @@ build leaves out still counts. It counts the functions OpenSSL exports, so a mac
 | Program part | Functions it names | The layer has | The layer lacks |
 | --- | --- | --- | --- |
 | PostgreSQL 18.6, the server's TLS | 81 | 81 | 0 |
-| PostgreSQL 18.6, libpq's TLS | 70 | 62 | 8 |
+| PostgreSQL 18.6, libpq's TLS | 70 | 63 | 7 |
 | PostgreSQL 18.6, hashes, HMAC and random bytes | 21 | 21 | 0 |
 | curl 8.23.0, the TLS backend | 243 | 179 | 64 |
 | curl 8.23.0, hashes and NTLM | 13 | 8 | 5 |
@@ -369,11 +369,12 @@ the layer held. The layer now reads one record at a time ("Input and output" bel
   then `SSL_CTX_set_ciphersuites`, `X509_get_signature_info`, `SSL_CTX_set_num_tickets` and
   `SSL_CTX_set_keylog_callback`. It does not find `SSL_CTX_set_cert_cb`, and PostgreSQL builds
   without it. The names that libpq lacks stand under an `#ifdef` that this build leaves out:
-  `SSL_CTX_set_cert_cb`, the engine calls with the `SSL_use_PrivateKey` of their key, and an
-  assertion's `SSL_get_read_ahead`. The layer keeps the keylog callback without a call, so
-  libpq's `sslkeylogfile` writes no line, and libpq prints no warning. The script requires
-  configure to find these names, the build to pass with `-Werror`, no file to read a header of
-  another OpenSSL, and no program to load a shared OpenSSL.
+  `SSL_CTX_set_cert_cb` and the engine calls with the `SSL_use_PrivateKey` of their key. A build
+  with `--enable-cassert` also calls `SSL_get_read_ahead`, which the layer has. The layer keeps
+  the keylog callback without a call, so libpq's `sslkeylogfile` writes no line, and libpq
+  prints no warning. The script requires configure to find these names, the build to pass with
+  `-Werror`, no file to read a header of another OpenSSL, and no program to load a shared
+  OpenSSL.
 - **The server and psql** run over the layer, under the layer's P-256 test identity, with
   `cert` authentication and a map of each client's common name. The server's `ssl_groups` is
   `X25519MLKEM768`, so each connection runs the hybrid key exchange. psql with
