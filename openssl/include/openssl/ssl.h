@@ -75,6 +75,8 @@ long SSL_ctrl(SSL *ssl, int cmd, long larg, void *parg);
 uint64_t SSL_set_options(SSL *s, uint64_t op);
 uint64_t SSL_clear_options(SSL *s, uint64_t op);
 uint64_t SSL_get_options(const SSL *s);
+// The read_ahead that SSL_new took from the context (ssl_ctx.h).
+int SSL_get_read_ahead(const SSL *s);
 #define SSL_set_mode(ssl, op) SSL_ctrl((ssl), SSL_CTRL_MODE, (op), NULL)
 #define SSL_clear_mode(ssl, op) SSL_ctrl((ssl), SSL_CTRL_CLEAR_MODE, (op), NULL)
 #define SSL_get_mode(ssl) SSL_ctrl((ssl), SSL_CTRL_MODE, 0, NULL)
