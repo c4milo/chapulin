@@ -298,6 +298,7 @@ int CH_MUST_USE ch_certificate_sign(uint32_t cpu, const ch_certificate_order *or
 //   for a certificate of either purpose;
 // - an authority certificate whose pathLenConstraint is 0, or whose subject
 //   is the subject of this certificate, byte for byte;
+// - a request for the public key of authority_priv;
 // - an authority_priv that is no P-256 key, or is not the key of the
 //   authority certificate;
 // - a common_name that breaks the rule above;

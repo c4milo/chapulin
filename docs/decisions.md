@@ -29594,6 +29594,9 @@ does nothing more.
       certificate against a pathLenConstraint. The call compares the bytes of the two names, as
       `webpki.c` does. It does not fold case as RFC 5280 section 7.1 does, so a caller with a root
       of another tool picks a name that differs in more than case.
+    - **The two keys differ.** An intermediate with the root's key would put that key on the machine
+      that signs often, which the intermediate exists to avoid. So a request for the root's own key
+      is refused.
     - **One profile.** Version 3, ecdsa-with-SHA256, a P-256 key, a subject of one commonName as a
       UTF8String, critical basicConstraints and critical keyUsage with keyCertSign alone. The
       CA signs no revocation list, so keyUsage has no cRLSign. The name is 1 to 64 printable

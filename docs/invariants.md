@@ -10313,26 +10313,29 @@ last `ROLE=server` stub, as the entry said it would.
   hold: the request's signature verifies under the public key it carries,
   the authority's certificate is a CA's for servers and for clients and
   holds the public key of `authority_priv`, its pathLenConstraint is not 0,
-  its subject is not the intermediate's, byte for byte, and the
-  intermediate ends no later. An order with one of the two alone, or that
-  breaks a rule above, is `CH_EINVAL`. A short buffer is `CH_ECAP`. Both
-  leave `*der_len` 0.
+  its subject is not the intermediate's, byte for byte, the request's
+  public key is not the root's, and the intermediate ends no later. An
+  order with one of the two alone, or that breaks a rule above, is
+  `CH_EINVAL`. A short buffer is `CH_ECAP`. Both leave `*der_len` 0.
 - **Mechanism.** `pointers_ok` refuses one of the two alone.
   `gather_intermediate` runs the two readers of INV-100, the authority's
-  once for each purpose, and compares the pathLenConstraint, the subjects
-  and the ends. The two path lengths are constants, and no field of the
+  once for each purpose, and compares the pathLenConstraint, the subjects,
+  the public keys and the ends. The two path lengths are constants, and no field of the
   order changes them.
 - **Check.** `bin/ca_certificate_sign_test` compares the signed part of a
   root and of an intermediate with OpenSSL's bytes. It signs a server's and
   a client's certificate under the intermediate, and both walks of
   `webpki.c` take each path. They refuse it without the intermediate, after
-  its end, and under a root with another key. It changes each byte of a
+  its end, after the root's end, and under a root with another key. It
+  changes each byte of a
   request. The `ca_certificate_sign` proof covers any input within its
   bounds. `make ct-taint` marks the key and the noise.
 - **Violation.** A PR drops one of the checks, or changes a path length.
   `inv101-intermediate-admits-another`,
   `inv101-intermediate-under-an-intermediate`,
   `inv101-intermediate-with-the-root-name`,
+  `inv101-intermediate-with-the-root-key`,
+  `inv101-root-admits-two-intermediates`,
   `inv101-intermediate-outlives-the-root`,
   `inv101-intermediate-client-purpose-unread`,
   `inv101-common-name-of-any-bytes` and `inv101-request-with-no-authority`

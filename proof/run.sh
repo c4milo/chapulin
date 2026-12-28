@@ -4436,7 +4436,7 @@ launch fast full certificate_request 7 "fill_nondet.0:114,ct_wipe.0:33,main.1:33
 launch fast full certificate_sign 7 "fill_nondet.0:114,ct_wipe.0:33,p256_sign_hedged_cpu.0:33,ct_memeq.0:33" -DCH_CPU_RUNTIME -DCH_CERTIFICATE_REQUEST -DCH_TRUST_WEBPKI src/webpki_name.c src/ct.c proof/ct_wipe_stub.c
 # ca_certificate_sign.c over the same stubs (docs/decisions.md 369): a root,
 # an intermediate, and an order with one of the request and the authority.
-launch fast full ca_certificate_sign 7 "fill_nondet.0:114,ct_wipe.0:33,p256_sign_hedged_cpu.0:33,ct_memeq.0:33" -DCH_CPU_RUNTIME -DCH_CERTIFICATE_REQUEST -DCH_TRUST_WEBPKI src/webpki_name.c src/ct.c proof/ct_wipe_stub.c
+launch fast full ca_certificate_sign 7 "fill_nondet.0:114,ct_wipe.0:33,p256_sign_hedged_cpu.0:33,ct_memeq.0:66" -DCH_CPU_RUNTIME -DCH_CERTIFICATE_REQUEST -DCH_TRUST_WEBPKI src/webpki_name.c src/ct.c proof/ct_wipe_stub.c
 # certificate_sign_read.c: any request of up to 264 bytes through the real
 # x509_der.c, and the authority's certificate over stubs of the walk's parse.
 launch fast full certificate_sign_read 5 "fill_nondet.0:265,ct_memeq.0:65" -DCH_CPU_RUNTIME -DCH_CERTIFICATE_REQUEST -DCH_TRUST_WEBPKI src/buf.c src/x509_der.c src/ct.c proof/ct_wipe_stub.c

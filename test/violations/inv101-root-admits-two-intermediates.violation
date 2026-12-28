@@ -1,0 +1,11 @@
+invariant: INV-101
+file: src/ca_certificate_sign.c
+catches: ca_certificate_sign_test
+reason: a root's pathLenConstraint is 2, so a path under it may have two
+  intermediates. bin/ca_certificate_sign_test compares the root with the
+  one OpenSSL wrote.
+
+--- old
+#define ROOT_PATH_LEN 1
+--- new
+#define ROOT_PATH_LEN 2

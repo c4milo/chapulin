@@ -1,9 +1,10 @@
 //! What a program needs to ask an authority for a P-256 certificate (docs/decisions.md 363): a new
 //! key pair, the PEM file of its private key, and a certificate request. And what a program needs to
 //! be a private authority itself (docs/decisions.md 364 and 369): the authority's own certificates,
-//! and the certificate that answers a request. The five C calls certificate_request.h declares do the work, in an object built with
-//! CERTIFICATE_REQUEST=on, and chapulin.zig declares this file as chapulin.certificate_request. No
-//! output of a call may overlap an input of it. docs/zig.md is the reference.
+//! and the certificate that answers a request. The five C calls certificate_request.h declares do
+//! the work, in an object built with CERTIFICATE_REQUEST=on, and chapulin.zig declares this file as
+//! chapulin.certificate_request. No output of a call may overlap an input of it. docs/zig.md is the
+//! reference.
 const chapulin = @import("chapulin.zig");
 const c = chapulin.c;
 
