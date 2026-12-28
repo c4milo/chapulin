@@ -1,0 +1,12 @@
+invariant: INV-101
+file: src/ca_certificate_sign.c
+catches: ca_certificate_sign_test
+reason: gather_intermediate reads the root as an issuer for servers alone,
+  so a root limited to servers signs an intermediate under which no client's
+  certificate passes. bin/ca_certificate_sign_test limits a root to each
+  purpose.
+
+--- old
+                                    CH_CERTIFICATE_PURPOSE_CLIENT, authority_point, &issuer) ||
+--- new
+                                    CH_CERTIFICATE_PURPOSE_SERVER, authority_point, &issuer) ||

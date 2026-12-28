@@ -257,7 +257,7 @@ pub const x509 = @import("chapulin_x509.zig");
 pub const xchacha20 = @import("chapulin_xchacha20.zig");
 /// ChaCha20-Poly1305 for a key that seals one message, with XCHACHA20=on too.
 pub const chacha20_poly1305 = @import("chapulin_chacha20_poly1305.zig");
-/// P-256 key pairs and certificate requests, with CERTIFICATE_REQUEST=on.
+/// P-256 keys, certificate requests and a private authority's certificates, with CERTIFICATE_REQUEST=on.
 pub const certificate_request = @import("chapulin_certificate_request.zig");
 
 /// The identities each role presents, and a server's rule for its client (chapulin_identity.zig).

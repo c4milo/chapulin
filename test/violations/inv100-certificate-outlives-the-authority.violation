@@ -6,6 +6,6 @@ reason: gather skips the authority's last second, and the call signs a
   bin/certificate_sign_test asks for one second more.
 
 --- old
-    return parts->not_after <= parts->issuer.not_after;
+    return tbs->not_after <= issuer.not_after;
 --- new
     return 1;

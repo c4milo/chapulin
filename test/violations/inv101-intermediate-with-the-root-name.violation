@@ -1,0 +1,11 @@
+invariant: INV-101
+file: src/ca_certificate_sign.c
+catches: ca_certificate_sign_test
+reason: gather_intermediate gives an intermediate the subject of its
+  issuer, so a verifier that looks an issuer up by its name can take one for
+  the other. bin/ca_certificate_sign_test asks for the root's name.
+
+--- old
+issuer.path_len != 0 && !same_name && 
+--- new
+issuer.path_len != 0 && same_name >= 0 && 

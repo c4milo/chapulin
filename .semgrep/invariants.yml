@@ -544,7 +544,8 @@ rules:
       that object checks its client's chain against (docs/decisions.md
       262). certificate_sign_read.c reads a certificate request, and the
       issuer's fields of the certificate of the authority that answers it,
-      for the caller of ch_certificate_sign (docs/decisions.md 364).
+      for the callers of ch_certificate_sign and ch_ca_certificate_sign
+      (docs/decisions.md 364 and 369).
       A call anywhere else is a parser growing. Tripwire grade: this
       catches honest drift by name, not a reintroduction under another
       name.

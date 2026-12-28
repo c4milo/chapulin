@@ -211,7 +211,8 @@ first value listed is the default.
 `CERTIFICATE_REQUEST` add calls to a host `TRUST=webpki` object: DNSSEC
 signatures, JSON Web Signatures, SCRAM-SHA-256, the hashes, HMAC and
 HKDF, the fields of a certificate, XChaCha20-Poly1305 for data a program
-stores, and P-256 key pairs with their certificate requests.
+stores, P-256 key pairs with their certificate requests, and the
+certificates of a private authority.
 
 On arm64 and x86-64, a web PKI client and the `ROLE=server` and
 `ROLE=both` objects build a *host object*. A host object holds fast paths

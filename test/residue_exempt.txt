@@ -169,3 +169,4 @@ ch_jws_verify public it verifies a signature under a public key
 ch_jws_sign pending a signature's R comes from the secret nonce, and the check cannot yet tell R's coordinates from residue
 ch_certificate_request_write pending a signature's R comes from the secret nonce, and the check cannot yet tell R's coordinates from residue
 ch_certificate_sign pending a signature's R comes from the secret nonce, and the check cannot yet tell R's coordinates from residue
+ch_ca_certificate_sign pending a signature's R comes from the secret nonce, and the check cannot yet tell R's coordinates from residue

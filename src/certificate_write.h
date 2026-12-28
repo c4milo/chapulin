@@ -1,5 +1,6 @@
 // What the writers of a certificate request (certificate_request.c) and of
-// a certificate (certificate_sign.c) share (docs/decisions.md 363 and 364):
+// a certificate (tbs_certificate.c, certificate_sign.c and
+// ca_certificate_sign.c) share (docs/decisions.md 363, 364 and 369):
 // the rule for a name, the DER of a header, a P-256 public key and a
 // signature, and the signature itself. Bodies in certificate_write.c, in a
 // CH_CERTIFICATE_REQUEST build alone.

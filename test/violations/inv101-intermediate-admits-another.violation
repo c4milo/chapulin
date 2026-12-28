@@ -1,0 +1,11 @@
+invariant: INV-101
+file: src/ca_certificate_sign.c
+catches: ca_certificate_sign_test
+reason: write_ca_extensions gets the root's pathLenConstraint for an
+  intermediate, so the key of an intermediate makes CAs of its own.
+  bin/ca_certificate_sign_test holds the intermediate to OpenSSL's bytes.
+
+--- old
+#define INTERMEDIATE_PATH_LEN 0
+--- new
+#define INTERMEDIATE_PATH_LEN 1

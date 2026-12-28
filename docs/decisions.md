@@ -29471,8 +29471,8 @@ does nothing more.
       in each byte of a request. Three proofs, `certificate_sign`, `certificate_sign_read` and
       `webpki_write_time`, hold memory safety, the refusals and the length. The Zig test reads a
       certificate with `std.crypto`. INV-100 states the rule.
-    - **Not built.** More than one name, IP addresses, an intermediate authority, a revocation list, and
-      other key types. Decision 368 adds certificates for clients.
+    - **Not built.** More than one name, IP addresses, a revocation list, and other key types.
+      Decision 368 adds certificates for clients, and decision 369 the authority's own.
 
 365. **build.zig builds the OpenSSL API, for a Zig project that builds a program written against
     OpenSSL.** Such a project took chapulin as a package, and the package had no `openssl/`. It
@@ -29566,3 +29566,47 @@ does nothing more.
     - **What holds it.** `bin/certificate_sign_test` compares the certificate with OpenSSL's bytes.
       It runs both walks over a certificate of each purpose, and limits an authority to each. The
       two proofs cover any purpose. Three mutants of INV-100 break the rule.
+
+369. **ch_ca_certificate_sign writes the authority's own certificates: a root, and an intermediate
+    under it.** An authority of decision 364 needed a root certificate that another tool made. Its
+    root key also signed every certificate, so each program that answered requests held the key
+    that every peer trusts. With an intermediate, that program holds a key that a short-lived
+    certificate limits, and the root's key stays on another machine.
+
+    - **The call, a fifth in `certificate_request.h`.** `ch_ca_certificate_sign` takes one
+      `ch_ca_certificate_order`. With no request and no authority it writes a root, for the public
+      key of `authority_priv`. With both it writes an intermediate, for the public key of the
+      request. One of the two alone is `CH_EINVAL`, so an authority that a caller forgot gives no
+      root.
+    - **A purpose of `ch_certificate_sign` was refused.** That order names one DNS name, and a CA has
+      a commonName and no DNS name. A caller that takes a purpose from a requester could also make
+      a CA by mistake. A separate call names what it does.
+    - **Two path lengths, fixed.** The root's pathLenConstraint is 1 and the intermediate's is 0 (RFC
+      5280 section 4.2.1.9). So a verifier refuses a CA certificate that an
+      intermediate signs. An authority whose pathLenConstraint is 0 is refused, because RFC 5280
+      section 6.1.4 refuses the path. An authority that another tool made with no pathLenConstraint
+      is taken, a root or not.
+    - **The root must issue for both purposes.** The intermediate signs certificates for servers and
+      for clients. The authority's certificate is read once for each (decision 368), so one whose
+      extendedKeyUsage leaves a purpose out is refused at this call.
+    - **The two names differ.** A verifier looks an issuer up by its name. An intermediate with the
+      root's name reads as self-issued, and RFC 5280 section 4.2.1.9 does not count such a
+      certificate against a pathLenConstraint. The call compares the bytes of the two names, as
+      `webpki.c` does. It does not fold case as RFC 5280 section 7.1 does, so a caller with a root
+      of another tool picks a name that differs in more than case.
+    - **One profile.** Version 3, ecdsa-with-SHA256, a P-256 key, a subject of one commonName as a
+      UTF8String, critical basicConstraints and critical keyUsage with keyCertSign alone. The
+      CA signs no revocation list, so keyUsage has no cRLSign. The name is 1 to 64 printable
+      characters of ASCII, the length of RFC 5280's `ub-common-name`.
+    - **The subjectKeyIdentifier is the first 160 bits of the SHA-256 of the public key** (RFC 7093
+      section 2, method 1). RFC 5280 section 4.2.1.2 describes SHA-1 and allows other methods, and a
+      `CERTIFICATE_REQUEST=on` object needs no SHA-1. A root has no authorityKeyIdentifier, which
+      section 4.2.1.1 lets a self-signed certificate leave out.
+    - **One writer.** `tbs_certificate.c` writes the TBSCertificate and the signature for both calls.
+      Each call builds its own extensions. The bytes of `ch_certificate_sign` are the same as before.
+    - **What holds it.** `bin/ca_certificate_sign_test` compares both signed parts with OpenSSL's
+      bytes. It runs both walks of `webpki.c` over a server's and a client's certificate with the
+      intermediate behind it. The proof `ca_certificate_sign` holds memory safety, the refusals and
+      the length. INV-101 states the rule.
+    - **Not built.** A chain of more than one intermediate, a revocation list, nameConstraints, and
+      other key types.

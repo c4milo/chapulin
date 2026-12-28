@@ -66,6 +66,8 @@ static int parse_ok;
 static int values_ok;
 static uint8_t parsed_alg;
 static size_t parsed_subject_len;
+static uint64_t parsed_end;
+static int parsed_path_len;
 static int extensions_left;
 static size_t given_identifier_len;
 
@@ -89,7 +91,10 @@ int webpki_parse_anchor_certificate(const uint8_t *cert, size_t cert_len, int ar
     out->spki.key_len = KEY_LEN;
     out->subject = cert;
     out->subject_len = parsed_subject_len;
-    out->not_after = nondet_u32();
+    parsed_end = nondet_u32();
+    out->not_after = parsed_end;
+    parsed_path_len = nondet_int();
+    out->path_len = parsed_path_len;
     return CH_OK;
 }
 
@@ -174,6 +179,8 @@ static void read_an_authority(void) {
         __CPROVER_assert(given_identifier_len != 0 &&
                              issuer.key_identifier.len == given_identifier_len,
                          "a key identifier that is not empty");
+        __CPROVER_assert(issuer.not_after == parsed_end && issuer.path_len == parsed_path_len,
+                         "the certificate's end and its pathLenConstraint");
     }
 }
 

@@ -1,4 +1,4 @@
-// What certificate_request.c and certificate_sign.c share. Contract in
+// What certificate_request.c and the writers of a certificate share. Contract in
 // certificate_write.h. The private key and the noise pass through to
 // p256_ecdh.c and p256_sign.c, and every other byte here is public. Outside
 // a CH_CERTIFICATE_REQUEST build the file holds nothing.

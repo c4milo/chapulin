@@ -109,6 +109,43 @@ static void case_certificate(uint32_t cpu) {
     check(rc == CH_OK && der_len > sizeof openssl_pub && der[0] == 0x30, "a certificate");
 }
 
+// A root, which hashes the public key, and an intermediate under the vectors'
+// authority.
+static void case_ca_certificate(uint32_t cpu) {
+    static const uint8_t name[] = {'C', 'A'};
+    static const uint8_t serial[CH_CERTIFICATE_SERIAL_LEN] = {0x43};
+    uint8_t priv[32];
+    uint8_t noise[CH_CERTIFICATE_REQUEST_NOISE_LEN];
+    memcpy(priv, authority_priv, sizeof priv);
+    memset(noise, 0x91, sizeof noise);
+    CT_SECRET(priv, sizeof priv);
+    CT_SECRET(noise, sizeof noise);
+    ch_ca_certificate_order order = {
+        .authority_priv = priv,
+        .noise = noise,
+        .serial = serial,
+        .common_name = name,
+        .common_name_len = sizeof name,
+        .not_before = 0,
+        .not_after = 1,
+    };
+    for (int intermediate = 0; intermediate <= 1; intermediate++) {
+        uint8_t der[CH_CA_CERTIFICATE_LEN_MAX(sizeof authority)];
+        size_t der_len = 0;
+        if (intermediate) {
+            order.request = openssl_request;
+            order.request_len = sizeof openssl_request;
+            order.authority = authority;
+            order.authority_len = sizeof authority;
+        }
+        int rc = ch_ca_certificate_sign(cpu, &order, der, sizeof der, &der_len);
+        CT_PUBLIC(&rc, sizeof rc);
+        CT_PUBLIC(&der_len, sizeof der_len);
+        CT_PUBLIC(der, sizeof der);
+        check(rc == CH_OK && der_len > sizeof openssl_pub && der[0] == 0x30, "a CA's certificate");
+    }
+}
+
 int main(int argc, char **argv) {
     test_take_cpu(argc, argv);
     (void)printf("%s Valgrind\n", CT_UNDER_VALGRIND() ? "under" : "not under");
@@ -116,6 +153,7 @@ int main(int argc, char **argv) {
     case_file(test_cpu);
     case_request(test_cpu);
     case_certificate(test_cpu);
+    case_ca_certificate(test_cpu);
     if (failures != 0) {
         (void)printf("ct_taint_certificate_request_test: %d cases failed\n", failures);
         return 1;
