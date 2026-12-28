@@ -1,0 +1,11 @@
+invariant: INV-101
+file: src/ca_certificate_sign.c
+catches: ca_certificate_sign_test
+reason: pointers_ok takes a request with no authority, and the reader of
+  the authority reads a NULL pointer. bin/ca_certificate_sign_test gives
+  each one alone.
+
+--- old
+order->serial != NULL && (order->request == NULL) == (order->authority == NULL);
+--- new
+order->serial != NULL;

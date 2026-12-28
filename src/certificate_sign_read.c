@@ -1,5 +1,5 @@
-// The readers of ch_certificate_sign. Contract in certificate_sign_read.h.
-// This is a certificate file (INV-5): it reads a request through
+// The readers of ch_certificate_sign and ch_ca_certificate_sign. Contract in
+// certificate_sign_read.h. This is a certificate file (INV-5): it reads a request through
 // x509_der.c's canonical readers, and the authority's certificate through
 // the readers a session's walk uses. Every byte here is public. Outside a
 // CH_CERTIFICATE_REQUEST build the file holds nothing.
@@ -108,6 +108,7 @@ int certificate_read_authority(const uint8_t *authority, size_t authority_len, u
     }
     issuer->subject = (ch_x509_range){.bytes = cert.subject, .len = cert.subject_len};
     issuer->not_after = cert.not_after;
+    issuer->path_len = cert.path_len;
     return 1;
 }
 

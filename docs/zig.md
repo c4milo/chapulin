@@ -26,7 +26,8 @@ a request for a client's certificate, `chapulin_pem.zig` holds `Chain`,
 `chapulin_chacha20_poly1305.zig` holds ChaCha20-Poly1305 for a key that
 seals one message,
 `chapulin_certificate_request.zig` holds new P-256 key pairs,
-certificate requests and the certificates that answer them,
+certificate requests, the certificates that answer them and the
+certificates of a private authority,
 `chapulin_cpu.zig` holds `Cpu` and `cpu_bits`, `chapulin_pair.zig` is
 the module of a `TRANSPORT=nonblocking` request (docs/decisions.md 245),
 and `chapulin_cfg.zig` builds each `ch_cfg`. The API is chapulin.hpp's kind of
@@ -193,7 +194,7 @@ for a `@compileError` declaration too.
 | `hash.Sha256`, `hash.Sha384`, `hash.Sha512`, `hash.Sha512_256`, `hash.sha256`, `hash.sha384`, `hash.sha512`, `hash.sha512_256`, `hash.sha3_256`, `hash.sha3_512`, `hash.Shake128`, `hash.Shake256`, `hash.shake128`, `hash.shake256`, `hash.Algorithm`, `hash.hmac`, `hash.hkdf_extract`, `hash.hkdf_expand` | `hash.h`'s 28 calls (HASH=on) |
 | `xchacha20.seal`, `xchacha20.open`, `xchacha20.SealOptions`, `xchacha20.OpenOptions`, `xchacha20.key_len`, `xchacha20.nonce_len`, `xchacha20.tag_len` | `xchacha20.h`'s two calls with a 24-byte nonce and their three lengths (XCHACHA20=on) |
 | `chacha20_poly1305.seal`, `chacha20_poly1305.open`, `chacha20_poly1305.SealOptions`, `chacha20_poly1305.OpenOptions`, `chacha20_poly1305.key_len`, `chacha20_poly1305.nonce_len`, `chacha20_poly1305.tag_len` | `xchacha20.h`'s two calls with a 12-byte nonce and their three lengths (XCHACHA20=on) |
-| `certificate_request.generate_key`, `certificate_request.key_to_pem`, `certificate_request.write`, `certificate_request.WriteOptions`, `certificate_request.request_len_max`, `certificate_request.key_random_len`, `certificate_request.key_pem_len`, `certificate_request.noise_len`, `certificate_request.names_max`, `certificate_request.name_len_max`, `certificate_request.sign_certificate`, `certificate_request.CertificateOrder`, `certificate_request.Purpose`, `certificate_request.certificate_len_max`, `certificate_request.serial_len`, `certificate_request.authority_len_max` | `certificate_request.h`'s four calls and its lengths (CERTIFICATE_REQUEST=on) |
+| `certificate_request.generate_key`, `certificate_request.key_to_pem`, `certificate_request.write`, `certificate_request.WriteOptions`, `certificate_request.request_len_max`, `certificate_request.key_random_len`, `certificate_request.key_pem_len`, `certificate_request.noise_len`, `certificate_request.names_max`, `certificate_request.name_len_max`, `certificate_request.sign_certificate`, `certificate_request.CertificateOrder`, `certificate_request.Purpose`, `certificate_request.certificate_len_max`, `certificate_request.serial_len`, `certificate_request.authority_len_max`, `certificate_request.sign_ca_certificate`, `certificate_request.CaCertificateOrder`, `certificate_request.ca_certificate_len_max`, `certificate_request.ca_name_len_max` | `certificate_request.h`'s five calls and its lengths (CERTIFICATE_REQUEST=on) |
 | `x509.Fields`, `x509.PublicKey`, `x509.Name`, `x509.Attributes`, `x509.Attribute`, `x509.Extensions`, `x509.Extension`, `x509.GeneralNames`, `x509.GeneralName`, `x509.GeneralNameTag`, `x509.Objects`, `x509.BasicConstraints`, `x509.KeyUsage`, `x509.SubjectKeyIdentifier`, `x509.AuthorityKeyIdentifier`, `x509.Integer`, `x509.Characters`, `x509.Time`, `x509.Arcs` | `x509_fields.h`'s nineteen calls (X509_FIELDS=on) |
 | `Error.Discard`, `Error.AeadLimit` | `CH_QUIC_DISCARD` (a QUIC object) |
 | `Error.KeyUpdateLimit` | `CH_KEY_UPDATE_LIMIT` (a TCP object) |
@@ -719,6 +720,24 @@ always fits.
 The call checks the request's signature and takes the public key alone from
 the request. It reads no name there, so the program decides which requester
 gets which name.
+
+`sign_ca_certificate(cpu, der, &order)` writes the authority's own
+certificates (docs/decisions.md 369). It returns the part of `der` it
+filled, and `ca_certificate_len_max` gives a length that always fits.
+
+- With no `order.request` and no `order.authority`, it writes a root: the
+  certificate of `order.authority_private_key`'s own public key.
+- With both, it writes an intermediate for the public key of the request,
+  signed by the root in `order.authority`. An intermediate signs
+  certificates for servers and clients, and no other CA's.
+- `order.common_name` is the CA's name, 1 to `ca_name_len_max` printable
+  characters of ASCII. A root and its intermediate must have different
+  names, and the intermediate may not end after the root.
+
+`sign_certificate` takes either certificate as its `order.authority`. A
+server or a client whose certificate comes from an intermediate sends both
+certificates, its own first. So the root's key can stay on another
+machine, and the program that answers requests holds the intermediate's.
 
 ### A certificate's fields
 

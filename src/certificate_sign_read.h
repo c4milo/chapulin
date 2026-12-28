@@ -1,7 +1,7 @@
-// What ch_certificate_sign reads (docs/decisions.md 364): the public key of
-// a certificate request, and the names, the end and the key of the
-// authority's certificate. A certificate file (INV-5). Bodies in
-// certificate_sign_read.c, in a CH_CERTIFICATE_REQUEST build alone.
+// What ch_certificate_sign and ch_ca_certificate_sign read
+// (docs/decisions.md 364 and 369): the public key of a certificate request,
+// and the names, the end and the key of the authority's certificate. A certificate file (INV-5).
+// Bodies in certificate_sign_read.c, in a CH_CERTIFICATE_REQUEST build alone.
 #ifndef CH_CERTIFICATE_SIGN_READ_H
 #define CH_CERTIFICATE_SIGN_READ_H
 
@@ -25,6 +25,7 @@ typedef struct {
     ch_x509_range subject;        // the Name's whole TLV
     ch_x509_range key_identifier; // subjectKeyIdentifier's content
     uint64_t not_after;           // packed, see webpki_read_time
+    int path_len;                 // pathLenConstraint, -1 when absent
 } certificate_issuer;
 
 // Reads the authority_len bytes at authority as the certificate of a CA that

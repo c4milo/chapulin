@@ -1,12 +1,12 @@
 invariant: INV-100
 file: src/certificate_sign.c
 catches: certificate_sign_test
-reason: gather gives every certificate the server's purpose, so a server
+reason: write_leaf_extensions gives every certificate the server's purpose, so a server
   refuses the certificate of each client. bin/certificate_sign_test runs the
   walk a server runs over a certificate for a client.
 
 --- old
-    parts->purpose_arc =
-        order->purpose == CH_CERTIFICATE_PURPOSE_CLIENT ? CLIENT_AUTH : SERVER_AUTH;
+    wb_u8(w, purpose == CH_CERTIFICATE_PURPOSE_CLIENT ? CLIENT_AUTH : SERVER_AUTH);
 --- new
-    parts->purpose_arc = SERVER_AUTH;
+    (void)purpose;
+    wb_u8(w, SERVER_AUTH);

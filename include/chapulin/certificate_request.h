@@ -3,7 +3,8 @@
 // and a certificate request, PKCS #10's CertificationRequest (RFC 2986). An
 // ACME client sends the request to finish an order (RFC 8555 section 7.4).
 // And what a program needs to be a private authority itself
-// (docs/decisions.md 364): the certificate that answers a request.
+// (docs/decisions.md 364 and 369): the authority's own certificates, and
+// the certificate that answers a request.
 // A host TRUST=webpki object built with CERTIFICATE_REQUEST=on, which
 // defines CH_CERTIFICATE_REQUEST, exports the calls below.
 //
@@ -66,6 +67,15 @@
 // an authority certificate of authority_len bytes.
 #define CH_CERTIFICATE_LEN_MAX(authority_len, name_len) ((size_t)384 + (authority_len) + (name_len))
 
+// The longest name of a CA, in bytes (RFC 5280 appendix A.1,
+// ub-common-name).
+#define CH_CA_NAME_LEN_MAX 64
+
+// The longest certificate that ch_ca_certificate_sign writes under an
+// authority certificate of authority_len bytes, in bytes. For a root
+// authority_len is 0.
+#define CH_CA_CERTIFICATE_LEN_MAX(authority_len) ((size_t)512 + (authority_len))
+
 // What a certificate authenticates, which its extendedKeyUsage names (RFC
 // 5280 section 4.2.1.12): a TLS server, or a TLS client that presents the
 // certificate to a server.
@@ -105,6 +115,35 @@ typedef struct {
     uint8_t purpose;
 } ch_certificate_order;
 
+// What ch_ca_certificate_sign takes. Every byte is public but authority_priv
+// and noise. A root has no request and no authority, and an intermediate
+// has both.
+typedef struct {
+    // The DER of the request, whose public key the intermediate certifies.
+    // NULL for a root, which certifies the public key of authority_priv.
+    const uint8_t *request;
+    size_t request_len;
+    // The DER of the root's certificate. NULL for a root.
+    const uint8_t *authority;
+    size_t authority_len;
+    // The private key of the root, 32 bytes.
+    const uint8_t *authority_priv;
+    // CH_CERTIFICATE_REQUEST_NOISE_LEN bytes that the caller drew for this
+    // call alone and keeps secret.
+    const uint8_t *noise;
+    // CH_CERTIFICATE_SERIAL_LEN bytes that the caller drew for this call
+    // alone.
+    const uint8_t *serial;
+    // The name of this CA, 1 to CH_CA_NAME_LEN_MAX printable characters of
+    // ASCII.
+    const uint8_t *common_name;
+    size_t common_name_len;
+    // The first and the last second of its validity, since
+    // 1970-01-01T00:00:00Z.
+    uint64_t not_before;
+    uint64_t not_after;
+} ch_ca_certificate_order;
+
 #ifdef CH_CERTIFICATE_REQUEST
 
 #ifdef CH_TRANSPORT_QUIC_NONBLOCKING
@@ -112,16 +151,19 @@ typedef struct {
 #define ch_p256_key_to_pem ch_p256_key_to_pem_quic_nonblocking
 #define ch_certificate_request_write ch_certificate_request_write_quic_nonblocking
 #define ch_certificate_sign ch_certificate_sign_quic_nonblocking
+#define ch_ca_certificate_sign ch_ca_certificate_sign_quic_nonblocking
 #elif defined(CH_TRANSPORT_TCP_NONBLOCKING)
 #define ch_p256_key_generate ch_p256_key_generate_tcp_nonblocking
 #define ch_p256_key_to_pem ch_p256_key_to_pem_tcp_nonblocking
 #define ch_certificate_request_write ch_certificate_request_write_tcp_nonblocking
 #define ch_certificate_sign ch_certificate_sign_tcp_nonblocking
+#define ch_ca_certificate_sign ch_ca_certificate_sign_tcp_nonblocking
 #else
 #define ch_p256_key_generate ch_p256_key_generate_tcp_blocking
 #define ch_p256_key_to_pem ch_p256_key_to_pem_tcp_blocking
 #define ch_certificate_request_write ch_certificate_request_write_tcp_blocking
 #define ch_certificate_sign ch_certificate_sign_tcp_blocking
+#define ch_ca_certificate_sign ch_ca_certificate_sign_tcp_blocking
 #endif
 
 // In every call cpu describes the CPU, as ch_cfg.cpu does (cpu_cfg.h), and
@@ -225,6 +267,54 @@ int CH_MUST_USE ch_certificate_request_write(uint32_t cpu, const uint8_t priv[32
 // has ended when the dates of the order ended before it too.
 int CH_MUST_USE ch_certificate_sign(uint32_t cpu, const ch_certificate_order *order, uint8_t *der,
                                     size_t der_cap, size_t *der_len);
+
+// Writes to der the DER of a CA's certificate, signed with authority_priv
+// under ecdsa-with-SHA256: version 3, order->common_name as the one
+// attribute of the subject, basicConstraints with cA TRUE, keyUsage
+// keyCertSign and a subjectKeyIdentifier, the first 20 bytes of the public
+// key's SHA-256 (RFC 7093 section 2, method 1). basicConstraints and keyUsage
+// are critical.
+// - A root certifies the key of authority_priv and is its own issuer. Its
+//   pathLenConstraint is 1, so a path has one intermediate at most. It has
+//   no authorityKeyIdentifier (RFC 5280 section 4.2.1.1).
+// - An intermediate certifies the key of the request. Its pathLenConstraint
+//   is 0, so it signs certificates for servers and clients and no other
+//   CA's. The issuer and the authorityKeyIdentifier come from the root's
+//   certificate.
+// ch_certificate_sign takes either one as its authority. A server or a
+// client then sends its own certificate and the intermediate's, in that
+// order, and the peer trusts the root.
+//
+// The request and the serial number are read as ch_certificate_sign reads
+// them. So the call reads no name of the request, and the caller decides
+// which requester becomes a CA.
+//
+// Returns CH_OK with *der_len the length. A der_cap of
+// CH_CA_CERTIFICATE_LEN_MAX always fits. Returns CH_ECAP when der_cap is too
+// small. Returns CH_EINVAL for:
+// - a cpu value the object refuses, a NULL order, or a NULL pointer in it,
+//   but for a request and an authority that are both NULL;
+// - a request or an authority certificate that ch_certificate_sign refuses,
+//   for a certificate of either purpose;
+// - an authority certificate whose pathLenConstraint is 0, or whose subject
+//   is the subject of this certificate, byte for byte;
+// - an authority_priv that is no P-256 key, or is not the key of the
+//   authority certificate;
+// - a common_name that breaks the rule above;
+// - a not_after that is not after not_before, is after the end of the
+//   authority's certificate, or is after the year 9999;
+// - a noise or a serial of zeros alone;
+// - a fault that the signer's check of its own arithmetic found.
+// On each refusal *der_len is 0, and der holds unspecified public bytes.
+//
+// The call reads no clock and does not compare not_before with the
+// authority's, so it signs under an authority certificate that ended or has
+// not started. It also takes an authority that is itself an intermediate,
+// when its pathLenConstraint is absent or above 0. A path then needs that
+// certificate too. No call writes a revocation list, so whoever holds a
+// leaked intermediate key can sign with it until the not_after.
+int CH_MUST_USE ch_ca_certificate_sign(uint32_t cpu, const ch_ca_certificate_order *order,
+                                       uint8_t *der, size_t der_cap, size_t *der_len);
 
 #endif
 

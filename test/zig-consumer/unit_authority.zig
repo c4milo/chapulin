@@ -1,5 +1,5 @@
-//! The unit test of chapulin.certificate_request's sign_certificate, apart from unit.zig for its
-//! authority: a certificate and a key that OpenSSL made. unit.zig imports this file.
+//! The unit tests of chapulin.certificate_request's sign_certificate and sign_ca_certificate, apart
+//! from unit.zig for their authority: a certificate and a key that OpenSSL made. unit.zig imports this file.
 const std = @import("std");
 const chapulin = @import("chapulin");
 const c = chapulin.c;
@@ -78,4 +78,63 @@ test "CERTIFICATE_REQUEST=on: a private authority answers a request, and std.cry
         order.name = "internal";
         try expectError(error.Invalid, certificate_request.sign_certificate(cpu, &der, &order));
     }
+}
+
+test "CERTIFICATE_REQUEST=on: a root, an intermediate and a server's certificate, each taken by std.crypto" {
+    if (!@hasDecl(c, "ch_ca_certificate_sign")) return error.SkipZigTest;
+    const certificate_request = chapulin.certificate_request;
+    const Certificate = std.crypto.Certificate;
+    const cpu: chapulin.Cpu = .{ .constant_time_multiply = true };
+    const noise = [_]u8{0x6e} ** certificate_request.noise_len;
+    const serial = [_]u8{0x43} ** certificate_request.serial_len;
+    const name = "db-1.compute.internal";
+    const start = 1798275600; // 2026-12-26T09:00:00Z
+
+    var order: certificate_request.CaCertificateOrder = .{
+        .authority_private_key = &authority_private_key,
+        .noise = &noise,
+        .serial = &serial,
+        .common_name = "Test Root",
+        .not_before = start,
+        .not_after = start + 3600,
+    };
+    var root_der: [512]u8 = undefined;
+    try expectEqual(root_der.len, certificate_request.ca_certificate_len_max(0));
+    const root = try certificate_request.sign_ca_certificate(cpu, &root_der, &order);
+    const root_parsed = try Certificate.parse(.{ .buffer = root, .index = 0 });
+    try root_parsed.verify(root_parsed, start);
+
+    const random = [_]u8{0x4b} ** certificate_request.key_random_len;
+    var key: chapulin.EcdsaP256Key = .{};
+    defer key.wipe();
+    try certificate_request.generate_key(cpu, &random, &key);
+    var request_der: [256 + name.len + 4]u8 = undefined;
+    const request = try certificate_request.write(cpu, &request_der, &.{ .private_key = &key.private_key, .noise = &noise, .names = &.{name} });
+
+    order.authority = root;
+    var der: [1024]u8 = undefined;
+    try expectError(error.Invalid, certificate_request.sign_ca_certificate(cpu, &der, &order));
+    order.request = request;
+    try expectError(error.Invalid, certificate_request.sign_ca_certificate(cpu, &der, &order));
+    order.common_name = "Test Intermediate";
+    try expectError(error.Cap, certificate_request.sign_ca_certificate(cpu, der[0..100], &order));
+    const intermediate = try certificate_request.sign_ca_certificate(cpu, &der, &order);
+    const intermediate_parsed = try Certificate.parse(.{ .buffer = intermediate, .index = 0 });
+    try intermediate_parsed.verify(root_parsed, start);
+    try std.testing.expectEqualStrings("Test Intermediate", intermediate_parsed.commonName());
+
+    var leaf_der: [1024]u8 = undefined;
+    const leaf = try certificate_request.sign_certificate(cpu, &leaf_der, &.{
+        .request = request,
+        .authority = intermediate,
+        .authority_private_key = &key.private_key,
+        .noise = &noise,
+        .serial = &serial,
+        .name = name,
+        .not_before = start,
+        .not_after = start + 3600,
+    });
+    const leaf_parsed = try Certificate.parse(.{ .buffer = leaf, .index = 0 });
+    try leaf_parsed.verify(intermediate_parsed, start);
+    try expectError(error.CertificateIssuerMismatch, leaf_parsed.verify(root_parsed, start));
 }

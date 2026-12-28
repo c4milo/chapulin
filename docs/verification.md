@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-182 of the 230 C sources in `src/` are compiled into a
+184 of the 232 C sources in `src/` are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -2339,7 +2339,35 @@ The entries are grouped by area:
   move the length alone. `bin/certificate_sign_test` holds them to
   OpenSSL's. The two readers, the dates, the signer and the key pair are
   stubs too.
-- **Measured:** 936 properties, 37 s, on 2026-12-27 (cbmc 6.11.0, kissat
+- **Measured:** 952 properties, 33 s, on 2026-12-28 (cbmc 6.11.0, kissat
+  4.0.4, x86-64 Linux).
+
+#### ca_certificate_sign
+
+- **Harness:** `ca_certificate_sign` (fast)
+- **Build:** a host object with `CH_CERTIFICATE_REQUEST` (decision 369).
+- **Proves:** `ch_ca_certificate_sign` is memory safe and free of UB over
+  any CPU value, key, noise, serial, dates and `der_cap`, each pointer NULL
+  or not, but `der` and `der_len`. Also:
+  - with no request and no authority it reads neither, and only the signer
+    can refuse an order whose own rules hold;
+  - with both it reads the authority's certificate once for each purpose,
+    and signs only when each reader took its part, the pathLenConstraint is
+    not 0 and the certificate ends no later than its authority;
+  - with one of the two alone it signs nothing;
+  - it signs once at most and answers one of its three codes, `CH_ECAP`
+    never for a `der_cap` of `CH_CA_CERTIFICATE_LEN_MAX`, and `*der_len` is
+    0 on each refusal;
+  - `CH_CA_CERTIFICATE_LEN_MAX` holds the certificate for a name of any
+    length up to `CH_CA_NAME_LEN_MAX`, a root's and an intermediate's under
+    an authority of any length up to `CH_CERTIFICATE_AUTHORITY_LEN_MAX`.
+- **Bound:** a name of up to 5 bytes, an issuer of up to 18 and a key
+  identifier of up to 4. The last claim has no such bound.
+- **Not proved:** the bytes, and that two equal names are refused, because
+  the writer's calls are stubs that move the length alone.
+  `bin/ca_certificate_sign_test` holds both. The stubs are those of
+  `certificate_sign`.
+- **Measured:** 955 properties, 18 s, on 2026-12-28 (cbmc 6.11.0, kissat
   4.0.4, x86-64 Linux).
 
 #### certificate_sign_read
@@ -2355,14 +2383,15 @@ The entries are grouped by area:
   - `certificate_read_authority` takes a certificate only when the walk's
     parser took it as an issuer of certificates for the caller's purpose
     and `webpki_values_ok` holds, with the caller's P-256 key, a subject and a
-    subjectKeyIdentifier that are not empty.
+    subjectKeyIdentifier that are not empty, and gives its end and its
+    pathLenConstraint.
 - **Bound:** a request of up to 264 bytes, whose outer header takes each of
   its three lengths, and two extensions.
 - **Not proved:** the parser of the authority's certificate and the
   readers of its fields, which are stubs here. The `webpki_cert` and
   `x509_fields` harnesses prove them. SHA-256 and the verifier are stubs
   too.
-- **Measured:** 1,139 properties, 14 s, on 2026-12-27 (cbmc 6.11.0, kissat
+- **Measured:** 1,152 properties, 19 s, on 2026-12-28 (cbmc 6.11.0, kissat
   4.0.4, x86-64 Linux).
 
 #### webpki_write_time

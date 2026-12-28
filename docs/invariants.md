@@ -377,7 +377,8 @@ last `ROLE=server` stub, as the entry said it would.
   `CERTIFICATE_REQUEST=on` object alone, reads a certificate request, and
   the certificate of the authority that answers it. It finds the issuer's
   key and names through `webpki.c`'s parser and `x509_fields.c`'s readers,
-  and no session calls it (docs/decisions.md 364, INV-100). A raw-pin client compiles
+  and no session calls it (docs/decisions.md 364 and 369, INV-100 and
+  INV-101). A raw-pin client compiles
   none of them: it hashes
   the certificate into the transcript and never reads it. The `TRUST=webpki` chain verifier ([webpki.md](webpki.md))
   is a second verifier with its own public profile: `webpki_time.c`
@@ -10282,8 +10283,8 @@ last `ROLE=server` stub, as the entry said it would.
   `WEBPKI_ARM_CLIENT_ISSUER` for a client's certificate, the rules a
   session's walk keeps for an issuer, and `webpki_values_ok`, and compares
   the key. `order_ok` refuses a purpose that is neither of the two.
-  `gather` compares the two ends. `write_info` takes only the point from
-  the request. Every other field is fixed, or comes from the order or the
+  `gather` compares the two ends, and takes only the point from the
+  request. `tbs_certificate.c` writes the certificate. Every other field is fixed, or comes from the order or the
   authority's certificate.
 - **Check.** `bin/certificate_sign_test` compares the signed part with
   OpenSSL's bytes, runs a session's walk over each certificate, and changes
@@ -10300,4 +10301,40 @@ last `ROLE=server` stub, as the entry said it would.
   `inv100-authority-purpose-unread` and
   `inv100-certificate-admits-undefined-bit` each do so, and
   `bin/certificate_sign_test` catches each.
+- See [decisions: Cryptography](decisions.md#cryptography).
+
+### INV-101 — ch_ca_certificate_sign writes a root, or an intermediate that admits no other CA
+
+- **Claim.** In a `CERTIFICATE_REQUEST=on` object `ch_ca_certificate_sign`
+  signs two kinds of certificate (docs/decisions.md 369). An order with no
+  request and no authority gives a root, for the public key of
+  `authority_priv`, with a pathLenConstraint of 1. An order with both gives
+  an intermediate with a pathLenConstraint of 0, and only when all of these
+  hold: the request's signature verifies under the public key it carries,
+  the authority's certificate is a CA's for servers and for clients and
+  holds the public key of `authority_priv`, its pathLenConstraint is not 0,
+  its subject is not the intermediate's, byte for byte, and the
+  intermediate ends no later. An order with one of the two alone, or that
+  breaks a rule above, is `CH_EINVAL`. A short buffer is `CH_ECAP`. Both
+  leave `*der_len` 0.
+- **Mechanism.** `pointers_ok` refuses one of the two alone.
+  `gather_intermediate` runs the two readers of INV-100, the authority's
+  once for each purpose, and compares the pathLenConstraint, the subjects
+  and the ends. The two path lengths are constants, and no field of the
+  order changes them.
+- **Check.** `bin/ca_certificate_sign_test` compares the signed part of a
+  root and of an intermediate with OpenSSL's bytes. It signs a server's and
+  a client's certificate under the intermediate, and both walks of
+  `webpki.c` take each path. They refuse it without the intermediate, after
+  its end, and under a root with another key. It changes each byte of a
+  request. The `ca_certificate_sign` proof covers any input within its
+  bounds. `make ct-taint` marks the key and the noise.
+- **Violation.** A PR drops one of the checks, or changes a path length.
+  `inv101-intermediate-admits-another`,
+  `inv101-intermediate-under-an-intermediate`,
+  `inv101-intermediate-with-the-root-name`,
+  `inv101-intermediate-outlives-the-root`,
+  `inv101-intermediate-client-purpose-unread`,
+  `inv101-common-name-of-any-bytes` and `inv101-request-with-no-authority`
+  each do so, and `bin/ca_certificate_sign_test` catches each.
 - See [decisions: Cryptography](decisions.md#cryptography).
