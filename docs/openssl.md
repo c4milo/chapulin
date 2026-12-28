@@ -369,11 +369,11 @@ the layer held. The layer now reads one record at a time ("Input and output" bel
   then `SSL_CTX_set_ciphersuites`, `X509_get_signature_info`, `SSL_CTX_set_num_tickets` and
   `SSL_CTX_set_keylog_callback`. It does not find `SSL_CTX_set_cert_cb`, and PostgreSQL builds
   without it. The names that libpq lacks stand under an `#ifdef` that this build leaves out:
-  `SSL_CTX_set_cert_cb` and the engine calls with the `SSL_use_PrivateKey` of their key. A build
-  with `--enable-cassert` also calls `SSL_get_read_ahead`, which the layer has. The layer keeps
-  the keylog callback without a call, so libpq's `sslkeylogfile` writes no line, and libpq
-  prints no warning. The script requires configure to find these names, the build to pass with
-  `-Werror`, no file to read a header of another OpenSSL, and no program to load a shared
+  `SSL_CTX_set_cert_cb` and the engine calls with the `SSL_use_PrivateKey` of their key. The
+  script builds with `--enable-cassert`, so libpq also calls `SSL_get_read_ahead`. The layer
+  keeps the keylog callback without a call, so libpq's `sslkeylogfile` writes no line, and
+  libpq prints no warning. The script requires configure to find these names, the build to pass
+  with `-Werror`, no file to read a header of another OpenSSL, and no program to load a shared
   OpenSSL.
 - **The server and psql** run over the layer, under the layer's P-256 test identity, with
   `cert` authentication and a map of each client's common name. The server's `ssl_groups` is

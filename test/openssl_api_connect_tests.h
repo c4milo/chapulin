@@ -338,6 +338,7 @@ static void run_connect_tests(void) {
     test_peek_and_pending();
     test_one_record_at_a_time(0);
     test_one_record_at_a_time(1);
+    test_one_record_at_a_time(2);
     test_alpn_and_names();
     test_exporter();
     test_shutdown();
