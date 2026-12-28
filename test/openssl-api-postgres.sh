@@ -10,7 +10,8 @@
 #
 #   1. Configures PostgreSQL with --with-ssl=openssl over a prefix that
 #      holds the layer's headers and its two archives, and requires
-#      configure to find the OpenSSL functions this script names. It
+#      configure to find the OpenSSL functions this script names. Its
+#      assertions are on, because one in libpq calls OpenSSL. It
 #      builds the server, libpq, psql and contrib/sslinfo with -Werror.
 #      The layer's headers are plain headers there, so a warning in one
 #      fails the build too. Each header of OpenSSL that PostgreSQL names
@@ -199,7 +200,8 @@ build_postgres() { # $1 = line
     local build=$WORK/build$1 prefix=$WORK/prefix$1
     mkdir -p "$build"
     (cd "$build" && "$WORK/src/configure" --prefix="$WORK/install$1" --with-ssl=openssl \
-        --enable-tap-tests --enable-depend --without-icu --without-readline --without-zlib \
+        --enable-cassert --enable-tap-tests --enable-depend \
+        --without-icu --without-readline --without-zlib \
         CPPFLAGS="-I$prefix/include -DCH_OPENSSL_API=$1" LDFLAGS="-L$prefix/lib") \
         > "$WORK/configure$1.log" 2>&1 || {
         tail -30 "$WORK/configure$1.log" >&2
