@@ -8336,8 +8336,10 @@ last `ROLE=server` stub, as the entry said it would.
   them. A path whose instructions Valgrind's virtual CPU lacks: it has no
   AVX-512, no VAES and no x86-64 SHA extensions, and Valgrind 3.27.1
   decodes no arm64 EOR3, so the values that name those print SKIP or
-  stay off the list. Every device object, and the code of any target
-  Valgrind does not run: the Cortex-M3, mips32r2 and riscv32 builds.
+  stay off the list. `xwing.c` and `aes256_gcm.c` (INV-102, INV-103): no
+  case of the test runs their five calls. Every device object, and the
+  code of any target Valgrind does not run: the Cortex-M3, mips32r2 and
+  riscv32 builds.
 - **Check.** Dynamic. `make ct-taint` in CI's arm64 and x86-64 kernels
   jobs (docs/decisions.md 155), and `make ct-taint-docker` in the
   docker-check image on a development machine.
@@ -10373,7 +10375,8 @@ last `ROLE=server` stub, as the entry said it would.
   compares the three calls with `Spec/XWing.lean`. The `xwing` proof holds
   the split of the bytes, the combiner's input and each refusal over
   stubs. `bin/residue_diff_host` runs the encapsulation with two inputs
-  and compares the dead stack.
+  and reports what the dead stack keeps. That row has ML-KEM's mark, so it
+  never fails on residue, and the search in `bin/xwing_test` holds the claim.
 - **Violation.** A PR changes an input of the combiner, or leaves out a
   refusal or a wipe. Five mutants do so, and `bin/xwing_test` catches
   each. `inv102-xwing-swaps-the-secrets` hashes X25519's secret first,
