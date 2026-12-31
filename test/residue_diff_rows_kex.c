@@ -11,6 +11,7 @@
 // generation's public key and an encapsulation's ciphertext are public,
 // and the rows write them to residue_output. A shared secret is a secret,
 // so its copies in dead stack are residue.
+#include <stdlib.h>
 #include <string.h>
 
 #include "mlkem.h"
@@ -208,9 +209,11 @@ static void row_mlkem1024_decaps(void) {
 // test/residue_exempt.txt says why the two calls that take a decapsulation
 // key have no row.
 static void row_xwing_encapsulate(void) {
-    (void)ch_xwing_encapsulation_key(residue_cpu, mlkem_ek, peer_scalar);
-    (void)ch_xwing_encapsulate(residue_cpu, residue_output, residue_secret_output, mlkem_ek,
-                               residue_secret);
+    if (ch_xwing_encapsulation_key(residue_cpu, mlkem_ek, peer_scalar) != CH_OK ||
+        ch_xwing_encapsulate(residue_cpu, residue_output, residue_secret_output, mlkem_ek,
+                             residue_secret) != CH_OK) {
+        abort();
+    }
 }
 #endif
 
