@@ -4606,7 +4606,7 @@ bin/xwing_test: test/xwing_test.c $(XWING_TEST_SRCS) $(HDRS) $(TESTH)
 # to 65 bytes, at each changed byte and at every refusal aes256_gcm.h
 # states (docs/decisions.md 371). It builds as a host object with
 # CH_AES256_GCM and the AES-GCM suites.
-AES256_GCM_TEST_SRCS := src/aes256_gcm.c src/aes.c $(AES_HW_SRCS) src/ct.c src/ct_wipe.c
+AES256_GCM_TEST_SRCS := src/aes256_gcm.c src/aes.c $(AES_HW_SRCS) $(AVX512_WIPE_SRCS) src/ct.c src/ct_wipe.c
 bin/aes256_gcm_test: test/aes256_gcm_test.c $(AES256_GCM_TEST_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) $(HOST_SUITE_DEF) -DCH_AES256_GCM -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ \
