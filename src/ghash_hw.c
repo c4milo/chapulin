@@ -20,8 +20,9 @@
 // puts the target attribute that turns it on onto each function in this
 // file, as ghash_vector.h's does onto each of its own, and on no function
 // outside them. gcm.c calls this file only for a schedule the AES
-// instructions run (aes_schedule.h), so a session whose caller did not
-// set CH_CPU_CONSTANT_TIME_AES runs no carry-less multiply.
+// instructions run (aes_schedule.h), and aes256_gcm.c refuses a call
+// without CH_CPU_CONSTANT_TIME_AES. So a caller that did not set the bit
+// runs no carry-less multiply.
 //
 // CBMC cannot read an intrinsic, so the proofs stay on gcm.c's
 // portable multiply and test/ghash_equiv_test.c holds this file to it:

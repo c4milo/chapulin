@@ -177,6 +177,7 @@ def selftestAll (_ : Unit) : String :=
     ("tls_write", Spec.TlsWrite.selftest),
     ("x25519", Spec.X25519.selftest),
     ("x25519_edwards", Spec.X25519Edwards.selftest),
+    ("xwing", Spec.XWing.selftest),
     ("x25519_adx", Spec.X25519Adx.selftest),
     ("p256", Spec.P256.selftest),
     ("p256_nonce", Spec.P256Nonce.selftest),
@@ -422,15 +423,15 @@ def dispatch : List String → Option String
     let k ← hexArg? key
     let n ← hexArg? iv
     -- AEAD_AES_256_GCM fixes the key at 256 bits; the IV is the 96 bits
-    -- gcm.h admits, as for AES-128.
-    guard (k.size == 32 && n.size == 12)
+    -- gcm.h admits, as for AES-128, or the 256 bits aes256_gcm.h takes.
+    guard (k.size == 32 && (n.size == 12 || n.size == 32))
     let (ct, tag) := Spec.Gcm.encrypt k n (← hexArg? aad) (← hexArg? pt)
     return s!"{emit ct} {emit tag}"
   | ["aes256gcm_open", key, iv, aad, ct, tag] => do
     let k ← hexArg? key
     let n ← hexArg? iv
     let t ← hexArg? tag
-    guard (k.size == 32 && n.size == 12 && t.size == 16)
+    guard (k.size == 32 && (n.size == 12 || n.size == 32) && t.size == 16)
     match Spec.Gcm.decrypt? k n (← hexArg? aad) (← hexArg? ct) t with
     | some pt => return emit pt
     | none => return "fail"
@@ -521,6 +522,24 @@ def dispatch : List String → Option String
     match Spec.Record.open? s q r with
     | some (content, ctype) => return s!"ok {ctype.toNat} {emit content}"
     | none => return "ERR rec_open reject"
+  | ["xwing_encapsulation_key", sk] => do
+    let k ← hexArg? sk
+    guard (k.size == 32)
+    return emit (Spec.XWing.encapsulationKey k)
+  | ["xwing_encaps", pk, eseed] => do
+    let p ← hexArg? pk
+    let e ← hexArg? eseed
+    guard (p.size == 1216 && e.size == 64)
+    match Spec.XWing.encaps p e with
+    | some (ct, ss) => return s!"{emit ct} {emit ss}"
+    | none => return "FAIL"
+  | ["xwing_decaps", sk, ct] => do
+    let k ← hexArg? sk
+    let c ← hexArg? ct
+    guard (k.size == 32 && c.size == 1120)
+    match Spec.XWing.decaps k c with
+    | some ss => return emit ss
+    | none => return "FAIL"
   | ["x25519", scalar, point] => do
     let k ← hexArg? scalar
     let u ← hexArg? point

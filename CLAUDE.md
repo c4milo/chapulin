@@ -766,6 +766,12 @@ Home: github.com/c4milo.
   ChaCha20-Poly1305 seal and open for a key that seals one message, over
   `chacha20_block` and the `aead.c` entries a session runs. No session
   calls them, and each carries the transport in its symbol name.
+  Another pair is `xwing.[ch]` (XWING=on, docs/decisions.md 370): the
+  X-Wing KEM over a session's ML-KEM-768, X25519 and SHA-3. Another is
+  `aes256_gcm.[ch]` (AES256_GCM=on, docs/decisions.md 371): an AES-256-GCM
+  seal and open under a 32-byte nonce, one block at a time over
+  `aes_encrypt_schedule` and `gcm_hash_data_hw`. No session calls either,
+  and each call carries the transport in its symbol name.
   `certificate_request.h` (CERTIFICATE_REQUEST=on, docs/decisions.md 363,
   364 and 369) has seven sources. `p256_key_pem.c` makes a P-256 key pair and writes its
   PEM file, over `p256_ecdh.c` and `base64.c`'s constant-time characters.
@@ -1292,8 +1298,8 @@ Home: github.com/c4milo.
   Destination Connection ID and each packet call derives what it needs on
   its own stack. A SUITE=aesgcm build's traffic keys take a second type,
   `aes_traffic_key`, whose body lives in `aes_traffic_key.h`, which only
-  `aes.c`, `gcm.c`, `record.c`, `quic_packet.c` and `srv_ticket.c`
-  include, so
+  `aes.c`, `gcm.c`, `record.c`, `quic_packet.c`, `srv_ticket.c` and
+  `aes256_gcm.c` include, so
   a traffic key and a public key never pass for each other and only the
   traffic path builds one. A host object keeps the schedule of each AES
   traffic key in `rec_dir`, `quic_keys` and `quic_hp_key` beside the key,

@@ -1,0 +1,14 @@
+invariant: INV-102
+file: src/xwing.c
+catches: xwing_test
+reason: ch_xwing_encapsulation_key takes any ch_cfg.cpu value, so a value
+  with a bit of another architecture, or none, picks a path without the
+  caller's statement. bin/xwing_test hands each call three values the object
+  refuses.
+
+--- old
+                               const uint8_t decapsulation_key[CH_XWING_DECAPSULATION_KEY_LEN]) {
+    if (!cpu_value_ok(cpu)) {
+--- new
+                               const uint8_t decapsulation_key[CH_XWING_DECAPSULATION_KEY_LEN]) {
+    if (0) {

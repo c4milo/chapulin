@@ -1,0 +1,11 @@
+invariant: INV-103
+file: src/aes256_gcm.c
+catches: aes256_gcm_test
+reason: ch_aes256_gcm_open compares 15 bytes of the tag, so a forger needs
+  2^120 tries and not 2^128, and a changed last byte opens.
+  bin/aes256_gcm_test changes each byte of the tag.
+
+--- old
+ct_memeq_public(want, tag, GCM_TAG)
+--- new
+ct_memeq_public(want, tag, GCM_TAG - 1)

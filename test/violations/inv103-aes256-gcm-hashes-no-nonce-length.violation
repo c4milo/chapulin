@@ -1,0 +1,12 @@
+invariant: INV-103
+file: src/aes256_gcm.c
+catches: aes256_gcm_test
+reason: J0 leaves out the length of the nonce, so the calls agree with each
+  other and with no other GCM. bin/aes256_gcm_test holds the ciphertext to
+  Wycheproof's case of a 32-byte nonce.
+
+--- old
+    hash(s, NULL, 0, nonce, CH_AES256_GCM_NONCE_LEN, s->first_counter);
+--- new
+    memset(s->first_counter, 0, AES_BLOCK);
+    gcm_hash_data_hw(s->first_counter, s->subkey, NULL, nonce, CH_AES256_GCM_NONCE_LEN);

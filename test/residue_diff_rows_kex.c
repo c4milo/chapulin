@@ -19,6 +19,7 @@
 #include "widemul.h"
 #include "widemul_answer.h"
 #include "x25519.h"
+#include "xwing.h"
 
 #ifdef CH_CPU_RUNTIME
 #include "p521_ecdh.h"
@@ -201,6 +202,18 @@ static void row_mlkem1024_decaps(void) {
     mlkem_decaps_row(MLKEM_RANK_1024);
 }
 
+#ifdef CH_XWING
+// xwing.h's encapsulation (docs/decisions.md 370), whose ciphertext is
+// public and whose mark is the one of ML-KEM's own row.
+// test/residue_exempt.txt says why the two calls that take a decapsulation
+// key have no row.
+static void row_xwing_encapsulate(void) {
+    (void)ch_xwing_encapsulation_key(residue_cpu, mlkem_ek, peer_scalar);
+    (void)ch_xwing_encapsulate(residue_cpu, residue_output, residue_secret_output, mlkem_ek,
+                               residue_secret);
+}
+#endif
+
 #define ROW(name, what, call, output_len, known) {name, what, call, output_len, known, 0}
 
 const residue_row residue_rows_kex[] = {
@@ -215,6 +228,10 @@ const residue_row residue_rows_kex[] = {
 #ifdef CH_CERTIFICATE_REQUEST
     ROW("ch_p256_key_generate", "a key pair", row_p256_key_generate, 64, NULL),
     ROW("ch_p256_key_to_pem", "a private key's file", row_p256_key_to_pem, P256_POINT_LEN, NULL),
+#endif
+#ifdef CH_XWING
+    ROW("ch_xwing_encapsulate", "a shared secret", row_xwing_encapsulate, CH_XWING_CIPHERTEXT_LEN,
+        MLKEM_KNOWN),
 #endif
     ROW("mlkem_encaps_derand_rank", "ML-KEM-768", row_mlkem768_encaps, MLKEM_CT_LEN_768,
         MLKEM_KNOWN),

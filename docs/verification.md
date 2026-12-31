@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-184 of the 232 C sources in `src/` are compiled into a
+186 of the 234 C sources in `src/` are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -2273,6 +2273,49 @@ The entries are grouped by area:
   the Wycheproof XChaCha20-Poly1305 test hold the whole to vectors.
 - **Measured:** 504 properties, 2 s, 0.09 GB peak, on 2026-12-26 (cbmc
   6.11.0, kissat 4.0.4, x86-64 Linux).
+
+#### xwing
+
+- **Harness:** `xwing` (fast)
+- **Build:** a host object with `CH_XWING` (decision 370).
+- **Proves:** `xwing.c`'s three calls are memory safe and free of UB over
+  any CPU value, key, ciphertext and random bytes. Also:
+  - each answers `CH_EINVAL` for a value `cpu_value_ok` refuses, and then
+    runs nothing;
+  - ML-KEM and X25519 get the parts of the 96 expanded bytes and of the
+    64 random bytes that draft-connolly-cfrg-xwing-kem-10 sections 5.2
+    and 5.4 name;
+  - SHA3-256 gets the two secrets, X25519's ciphertext and public key and
+    the label, in the order of section 5.3;
+  - an encapsulation key or a ciphertext that a part refuses is
+    `CH_EINVAL`, and leaves zeros in each output.
+- **Bound:** none, every buffer has one length.
+- **Not proved:** the hashes, ML-KEM and X25519, which stubs answer here.
+  Their own harnesses prove them, and `bin/xwing_test` and
+  `bin/diff_stored_data` hold the whole to vectors and to the spec.
+- **Measured:** 416 properties, 121 s, 1.93 GB peak, on 2026-12-31 (cbmc
+  6.11.0, kissat 4.0.4, arm64 macOS, beside other work).
+
+#### aes256_gcm
+
+- **Harness:** `aes256_gcm` (fast)
+- **Build:** a host object with `CH_AES256_GCM` (decision 371).
+- **Proves:** `aes256_gcm.c`'s two calls are memory safe and free of UB
+  over any CPU value, with a NULL pointer for each input of no bytes.
+  Also:
+  - both answer `CH_EINVAL` exactly for a value `cpu_value_ok` refuses,
+    one without `CH_CPU_CONSTANT_TIME_AES` or a length above
+    `CH_AES256_GCM_LEN_MAX`, and then run nothing;
+  - the counter blocks are inc32 of any first block, its wrap included;
+  - an open answers `CH_EAUTH` exactly when the tag differs, and leaves
+    zeros in the plaintext.
+- **Bound:** a message of up to 33 bytes, an aad of up to 3, and every
+  length the calls refuse.
+- **Not proved:** the AES block and GHASH, which stubs answer here.
+  `bin/aes256_gcm_test` and `bin/diff_stored_data` hold the whole to
+  vectors and to the spec.
+- **Measured:** 506 properties, 72 s, 0.65 GB peak, on 2026-12-31 (cbmc
+  6.11.0, kissat 4.0.4, arm64 macOS, beside other work).
 
 #### p256_key_pem
 

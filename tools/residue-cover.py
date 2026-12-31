@@ -35,7 +35,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # The headers whose functions take a secret: the hashes and MACs, the key
 # schedule, the ciphers and the record layer, the key exchanges, the
 # signers, and the public calls of the objects with HASH=on, XCHACHA20=on,
-# CERTIFICATE_REQUEST=on, SCRAM=on and JWS=on.
+# XWING=on, AES256_GCM=on, CERTIFICATE_REQUEST=on, SCRAM=on and JWS=on.
 HEADERS = [
     "src/sha256.h",
     "src/sha512.h",
@@ -67,6 +67,8 @@ HEADERS = [
     "include/chapulin/drbg.h",
     "include/chapulin/hash.h",
     "include/chapulin/xchacha20.h",
+    "include/chapulin/xwing.h",
+    "include/chapulin/aes256_gcm.h",
     "include/chapulin/certificate_request.h",
     "include/chapulin/scram.h",
     "include/chapulin/jws.h",

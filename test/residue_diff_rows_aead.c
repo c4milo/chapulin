@@ -17,6 +17,7 @@
 #include <string.h>
 
 #include "aead.h"
+#include "aes256_gcm.h"
 #include "chacha20.h"
 #include "poly1305.h"
 #include "record.h"
@@ -319,6 +320,30 @@ static void row_chacha20_poly1305_open(void) {
 }
 #endif
 
+#ifdef CH_AES256_GCM
+// aes256_gcm.h's calls (docs/decisions.md 371), which run with
+// CH_CPU_CONSTANT_TIME_AES alone. Every other value is refused, and the
+// row then holds a refusal to leaving nothing.
+static const uint8_t gcm_nonce[CH_AES256_GCM_NONCE_LEN] = {9, 8, 7, 6, 5, 4, 3, 2, 1};
+
+static int aes256_gcm_seal_of(void) {
+    message_fill();
+    return ch_aes256_gcm_seal(residue_cpu, residue_secret, gcm_nonce, message, AAD_LEN, message,
+                              SHORT_LEN, residue_output, residue_output + SHORT_LEN);
+}
+
+static void row_aes256_gcm_seal(void) {
+    residue_secret_output[0] = (uint8_t)aes256_gcm_seal_of();
+}
+
+static void row_aes256_gcm_open(void) {
+    residue_secret_output[SHORT_LEN] = (uint8_t)aes256_gcm_seal_of();
+    residue_secret_output[SHORT_LEN + 1] = (uint8_t)ch_aes256_gcm_open(
+        residue_cpu, residue_secret, gcm_nonce, message, AAD_LEN, residue_output, SHORT_LEN,
+        residue_output + SHORT_LEN, residue_secret_output);
+}
+#endif
+
 #define ROW(name, what, call, output_len, known) {name, what, call, output_len, known, 0}
 #define RECORD_LEN (REC_HDR + MESSAGE_LEN + 1 + AEAD_TAG)
 
@@ -355,6 +380,11 @@ const residue_row residue_rows_aead[] = {
         SHORT_LEN + AEAD_TAG, NULL),
     ROW("ch_chacha20_poly1305_open", "1,000 bytes it sealed", row_chacha20_poly1305_open,
         SHORT_LEN + AEAD_TAG, NULL),
+#endif
+#ifdef CH_AES256_GCM
+    ROW("ch_aes256_gcm_seal", "1,000 bytes", row_aes256_gcm_seal, SHORT_LEN + AEAD_TAG, NULL),
+    ROW("ch_aes256_gcm_open", "1,000 bytes it sealed", row_aes256_gcm_open, SHORT_LEN + AEAD_TAG,
+        NULL),
 #endif
     ROW("rec_dir_init", "TLS_CHACHA20_POLY1305_SHA256", row_rec_dir_init, 0, NULL),
     ROW("rec_dir_update", "a KeyUpdate", row_rec_dir_update, 0, NULL),

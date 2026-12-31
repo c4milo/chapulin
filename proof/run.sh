@@ -4420,6 +4420,20 @@ launch fast full hash 6 "fill_nondet.0:241,all_zero.0:241,ct_wipe.0:241" -DCH_CP
 # 2026-12-26 (cbmc 6.11.0, kissat 4.0.4, x86-64 Linux): 504 properties, 2 s,
 # 0.09 GB.
 launch fast full xchacha20 33 "ct_wipe.0:65" -DCH_CPU_RUNTIME -DCH_XCHACHA20 -DCH_TRUST_WEBPKI src/xchacha20.c src/ct.c proof/ct_wipe_stub.c
+# xwing.c, the X-Wing KEM (docs/decisions.md 370), over stubs of every
+# hash, ML-KEM and X25519 call below it: each refusal, the split of the
+# expanded seed and of the random bytes, the combiner's input, and the
+# zeros of a refused key or ciphertext. The longest loop wipes an expanded
+# key of 2464 bytes. Measured on 2026-12-31 (cbmc 6.11.0, kissat 4.0.4, arm64
+# macOS, beside other work): 416 properties, 121 s, 1.93 GB.
+launch fast full xwing 97 "ct_wipe.0:2465" -DCH_CPU_RUNTIME -DCH_XWING -DCH_TRUST_WEBPKI src/xwing.c src/ct.c proof/ct_wipe_stub.c
+# aes256_gcm.c, AES-256-GCM under a 32-byte nonce (docs/decisions.md 371),
+# over stubs of the AES block and of GHASH: each refusal, H, J0, inc32 from
+# any J0, the tag, and the zeros of a refused open. The longest loop wipes
+# the 288 bytes of a call's state. Measured on 2026-12-31 (cbmc 6.11.0,
+# kissat 4.0.4, arm64 macOS, beside other work): 506 properties, 72 s,
+# 0.65 GB.
+launch fast full aes256_gcm 34 "ct_wipe.0:289" -DCH_CPU_RUNTIME -DCH_SUITE_AES_GCM -DCH_AES256_GCM -DCH_TRUST_WEBPKI src/aes256_gcm.c src/ct.c proof/ct_wipe_stub.c
 # p256_key_pem.c, a new P-256 key pair and its PEM file (docs/decisions.md
 # 363), over a stub of p256_ecdh_keygen_cpu. The longest loop unwound is
 # ct_wipe's over the file's 241 bytes. Measured on 2026-12-25 (cbmc 6.11.0,

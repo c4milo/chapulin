@@ -47,7 +47,7 @@ poly1305_update_ifma inside the poly1305_update row runs it under a ch_cfg.cpu v
 poly1305_update_unwiped inside the aead_seal and aead_open rows of 2,100 bytes run it under a ch_cfg.cpu value with CH_CPU_AVX512_IFMA
 poly1305_update_avx2_unwiped inside the aead_seal and aead_open rows of 2,100 bytes run it under a ch_cfg.cpu value with CH_CPU_AVX2 and not CH_CPU_AVX512_IFMA
 
-# AES and AES-GCM. A traffic key's body is private to five sources (INV-26),
+# AES and AES-GCM. A traffic key's body is private to six sources (INV-26),
 # so the rec_seal and rec_open rows of the AES-GCM suites run these.
 aes_traffic_key_init inside the rec_dir_init_suite call of the AES-GCM rec_seal and rec_open rows runs it
 aes_traffic_key_store inside the rec_dir_init_suite call of the AES-GCM rec_seal and rec_open rows runs it
@@ -96,6 +96,8 @@ p256_ecdh_point_valid public it checks the peer's public point
 p521_ecdh_point_valid public it checks the peer's public point
 mlkem_keygen_derand pending its public key comes from the secret seed d, so the matrix A, which an observer computes from ek, differs between the two runs and reads as residue
 mlkem_keygen_dk pending its public key comes from the secret seed d, so the matrix A, which an observer computes from ek, differs between the two runs and reads as residue
+ch_xwing_encapsulation_key pending it runs ML-KEM's key generation, with the matrix A of the lines above; bin/xwing_test searches the dead stack for each secret it computes
+ch_xwing_decapsulate pending it runs ML-KEM's key generation, with the matrix A of the lines above; bin/xwing_test searches the dead stack for each secret it computes
 
 # The signers: a signature publishes values that come from the secret, such
 # as the nonce's point R, which the two runs make differently, and the check

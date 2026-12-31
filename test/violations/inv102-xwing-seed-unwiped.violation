@@ -1,0 +1,12 @@
+invariant: INV-102
+file: src/xwing.c
+catches: xwing_test
+reason: expand_key returns without the wipe of the 96 bytes SHAKE256 gave, so
+  dead stack keeps ML-KEM's seed and X25519's scalar. Every byte the calls
+  write is still right. bin/xwing_test searches the dead stack for them.
+
+--- old
+    ct_wipe(expanded, sizeof expanded);
+
+--- new
+

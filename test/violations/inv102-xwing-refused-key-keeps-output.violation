@@ -1,0 +1,12 @@
+invariant: INV-102
+file: src/xwing.c
+catches: xwing_test
+reason: ch_xwing_encapsulate drops the wipe of its ciphertext after it
+  refuses a key, so a caller that ignores the answer sends an X25519 share.
+  bin/xwing_test requires zeros after each refused key.
+
+--- old
+        ct_wipe(ciphertext, CH_XWING_CIPHERTEXT_LEN);
+
+--- new
+
