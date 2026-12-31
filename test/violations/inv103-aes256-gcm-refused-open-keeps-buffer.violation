@@ -1,0 +1,14 @@
+invariant: INV-103
+file: src/aes256_gcm.c
+catches: aes256_gcm_test
+reason: ch_aes256_gcm_open drops its wipe after a mismatch, so the caller's
+  buffer keeps what it held before, which a caller that ignores the answer
+  reads as plaintext. bin/aes256_gcm_test requires zeros after each changed
+  byte.
+
+--- old
+        ct_wipe(plaintext, n);
+
+--- new
+        rc = CH_EAUTH;
+

@@ -605,7 +605,10 @@ rules:
       gcm_avx512_kernel.h, gcm_arm64.h and gcm_arm64_passes.h with them,
       whose inline entries call gcm_hw.c's loops, the kernels or the arm64
       copies for gcm.c and whose functions gcm_avx512.c's and
-      gcm_arm64.c's entries call. ch_aes_block
+      gcm_arm64.c's entries call. aes256_gcm.c is excluded too: it
+      builds a traffic key, which records the AES instructions, and
+      hands its round keys to aes_encrypt_schedule and its hash subkey
+      to gcm_hash_data_hw (docs/decisions.md 371). ch_aes_block
       joins the family because an AES=extern build leaves that hook to
       the image, and a library source calling it would run AES on a key
       of its choosing exactly as a call to aes_ would. A use anywhere
@@ -626,7 +629,7 @@ rules:
                 aes_hw.c, aes_extern.c, ghash_hw.c, gcm_hw.c, gcm_vaes.c,
                 gcm_vaes.h, gcm_avx512.c, gcm_avx512.h, gcm_avx512_kernel.c,
                 gcm_avx512_kernel.h, gcm_ghash.h, gcm_arm64.c, gcm_arm64_eor3.c,
-                gcm_arm64.h, gcm_arm64_passes.h]
+                gcm_arm64.h, gcm_arm64_passes.h, aes256_gcm.c]
     pattern-either:
       # A call. `make lint-quic-surface` fails when a function, a
       # function-like macro or a typedef in aes.h, aes_block.h,
@@ -652,6 +655,25 @@ rules:
               metavariable: $F
               regex: ^(?!(aes|gcm)_traffic_)(aes|gcm|ch_aes)_
 
+  - id: inv-26-stored-data-aes-entries
+    languages: [c]
+    severity: ERROR
+    message: >-
+      INV-26: aes256_gcm.c, which inv-26-aes-public-keys-only excludes,
+      hands its traffic key's round keys to aes_encrypt_schedule and its
+      hash subkey to gcm_hash_data_hw (docs/decisions.md 371). Every
+      other entry of the aes_ and gcm_ families takes a public key or is
+      a path nobody reviewed for the key of stored data.
+    paths:
+      include: [aes256_gcm.c]
+    patterns:
+      - pattern-either:
+          - pattern: $F(...)
+          - pattern: $F
+      - metavariable-regex:
+          metavariable: $F
+          regex: ^(?!(aes|gcm)_traffic_|aes_encrypt_schedule\b|gcm_hash_data_hw\b)(aes|gcm|ch_aes)_
+
   - id: inv-26-aes-traffic-keys-only
     languages: [c]
     severity: ERROR
@@ -669,7 +691,9 @@ rules:
       and srv_ticket.c, which seals a PROFILE=cnsa2 server's tickets
       under AES-256-GCM with ch_srv_cfg.ticket_key and opens them with
       it or with ticket_key_previous (docs/decisions.md 162 and 220),
-      are the four library sources that may name them; aes.c and gcm.c are excluded
+      and aes256_gcm.c, which seals and opens a program's stored data
+      under the key its caller gives (docs/decisions.md 371),
+      are the five library sources that may name them; aes.c and gcm.c are excluded
       as the definition sites. ct.h refuses that build unless it is a
       host object, whose caller states the instructions' timing in
       ch_cfg.cpu, or takes AES=extern and asserts the peripheral's
@@ -681,7 +705,7 @@ rules:
       key on a path nobody reviewed for it. Tripwire grade, as above.
     paths:
       exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, record.c,
-                quic_packet.c, quic_keys.c, srv_ticket.c, aes.c, gcm.c]
+                quic_packet.c, quic_keys.c, srv_ticket.c, aes256_gcm.c, aes.c, gcm.c]
     pattern-either:
       - patterns:
           - pattern: $F(...)

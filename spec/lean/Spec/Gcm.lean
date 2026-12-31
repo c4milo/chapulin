@@ -14,9 +14,10 @@ conversion in both directions is `natToBytesBE` and `bytesToNatBE`. The
 differential compares the bytes, so the two representations meet where
 they are compared and nowhere else.
 
-Only the 96-bit IV exists here, for the reason `gcm.h` gives: SP
-800-38D §7.1 takes the first counter block straight from a 96-bit IV,
-QUIC produces no other length, and the C has no second arm to model.
+SP 800-38D §7.1 makes the first counter block in two ways. It takes it
+straight from a 96-bit IV, the one length TLS and QUIC produce and
+`gcm.c` holds. It hashes an IV of any other length with GHASH, which
+`aes256_gcm.c` does for 256 bits.
 
 The forward cipher comes from `Spec.Aes.cipher`, so this module states
 GCM and restates nothing about AES.
@@ -87,9 +88,15 @@ def inc32Iter (block : Nat) : Nat → Nat
   | 0 => block
   | n + 1 => inc32 (inc32Iter block n)
 
-/-- SP 800-38D §7.1 step 2: for a 96-bit IV the first counter block is
-the IV followed by 31 zero bits and a one. -/
-def firstCounter (iv : ByteArray) : Nat := bytesToNatBE iv * 2 ^ 32 + 1
+/-- SP 800-38D §7.1 step 2. For a 96-bit IV the first counter block is
+the IV followed by 31 zero bits and a one. For any other length it is
+GHASH over the IV padded with zeros to whole blocks, 64 more zero bits and
+the IV's length in bits, which is `lengthBlock` with no associated data. -/
+def firstCounter (key iv : ByteArray) : Nat :=
+  if iv.size == 12 then
+    bytesToNatBE iv * 2 ^ 32 + 1
+  else
+    ghashBlocks (hashSubkey key) (blocksOf iv ++ [lengthBlock ByteArray.empty iv])
 
 /-- SP 800-38D §6.5, GCTR over the blocks after the first counter block:
 the data exclusive-ored with the forward cipher of each counter, the
@@ -104,11 +111,11 @@ def gctr (key : ByteArray) (first : Nat) (data : ByteArray) : ByteArray :=
 /-- SP 800-38D §7.1 step 6: the tag is GHASH exclusive-ored with the
 forward cipher of the first counter block. -/
 def tagOf (key iv aad ct : ByteArray) : ByteArray :=
-  xorBytes (ghash key aad ct) (Spec.Aes.cipher key (natToBytesBE (firstCounter iv) 16))
+  xorBytes (ghash key aad ct) (Spec.Aes.cipher key (natToBytesBE (firstCounter key iv) 16))
 
 /-- SP 800-38D §7.1, GCM-AE: the ciphertext and the tag. -/
 def encrypt (key iv aad pt : ByteArray) : ByteArray × ByteArray :=
-  let ct := gctr key (firstCounter iv) pt
+  let ct := gctr key (firstCounter key iv) pt
   (ct, tagOf key iv aad ct)
 
 /-- SP 800-38D §7.2, GCM-AD: the plaintext when the tag matches, and
@@ -116,7 +123,7 @@ nothing when it does not. The comparison is on the bytes, and `none` is
 the specification's FAIL. -/
 def decrypt? (key iv aad ct tag : ByteArray) : Option ByteArray :=
   if bytesToHex (tagOf key iv aad ct) == bytesToHex tag then
-    some (gctr key (firstCounter iv) ct)
+    some (gctr key (firstCounter key iv) ct)
   else
     none
 
@@ -164,7 +171,8 @@ theorem decrypt?_isSome (key iv aad ct tag : ByteArray) :
 
 set_option compiler.extract_closed false in
 /-- Test vectors: NIST SP 800-38D's AES-128 cases 1 to 4 and its AES-256
-cases 13 to 16. `Spec.Quic` checks the RFC 9001 and RFC 9369 Retry
+cases 13 to 16, and Wycheproof's `aes_gcm_test.json` tcId 273, whose IV
+has 256 bits. `Spec.Quic` checks the RFC 9001 and RFC 9369 Retry
 integrity tags, which are this AEAD over an empty plaintext. -/
 def selftest (_ : Unit) : Bool :=
   -- A malformed literal falls back to a 1-byte sentinel, which fails the
@@ -190,6 +198,10 @@ def selftest (_ : Unit) : Bool :=
     encrypt zeroKey256 zeroIv ByteArray.empty (hx "00000000000000000000000000000000")
   let (ct15, tag15) := encrypt key15 iv3 ByteArray.empty pt3
   let (ct16, tag16) := encrypt key15 iv3 aad4 pt4
+  let (ctLong, tagLong) := encrypt
+    (hx "ee4171917d2337496812a2784d6a71300e6b8c1ac3b1ef58cee77c229aeaf2c5")
+    (hx "e826a79361f9d582b64450e3edc82589487853d5b22feaa0c889875bd0d87cd4")
+    ByteArray.empty (hx "94d2f8697facaaa191ba617a")
   bytesToHex ct1 == "" && bytesToHex tag1 == "58e2fccefa7e3061367f1d57a4e7455a"
     && bytesToHex ct2 == "0388dace60b6a392f328c2b971b2fe78"
     && bytesToHex tag2 == "ab6e47d42cec13bdf53a67b21257bddf"
@@ -213,5 +225,7 @@ def selftest (_ : Unit) : Bool :=
                            "8cb08e48590dbb3da7b08b1056828838c5f61e6393ba7a0abcc9f662")
     && bytesToHex tag16 == "76fc6ece0f4e1768cddf8853bb2d551b"
     && decrypt? key15 iv3 aad4 ct16 tag16 == some pt4
+    && bytesToHex ctLong == "a295c2cb27ce23d26874ade1"
+    && bytesToHex tagLong == "04650a78bbb61db337c9c32aa3e7b6fa"
 
 end Spec.Gcm

@@ -12,8 +12,8 @@
 // name says what it holds, and the compiler decides which call sites may
 // hold which key rather than a reviewer.
 //
-// Five sources include this header, and tools/quic-footprint.py fails on
-// a sixth:
+// Six sources include this header, and tools/quic-footprint.py fails on
+// a seventh:
 //
 //   aes.c          writes aes_traffic_key_init and the block entry, and in
 //                  a host object stores and loads a schedule's bytes
@@ -25,6 +25,8 @@
 //                  or in a host object from their stored schedules
 //   srv_ticket.c   builds one per ticket from a PROFILE=cnsa2 server's
 //                  ticket_key (docs/decisions.md 162)
+//   aes256_gcm.c   builds one per call from the key of the program that
+//                  stores data (docs/decisions.md 371)
 //
 // A stored schedule is bytes, SUITE_AES_SCHEDULE_LEN of them (suite.h),
 // so this body stays out of the headers that hold one, and quic_keys.c

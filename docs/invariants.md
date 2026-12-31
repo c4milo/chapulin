@@ -8490,7 +8490,11 @@ last `ROLE=server` stub, as the entry said it would.
   host object alone, and every init call refuses a session without
   `CH_CPU_CONSTANT_TIME_AES`, so the key runs on the instructions under
   the caller's statement, as the traffic keys do. `srv_ticket.c` expands
-  it on its own frame for one call and wipes it there. Three things bound the traffic keys. `ct.h` refuses the
+  it on its own frame for one call and wipes it there. An
+  `AES256_GCM=on` object, a host object too, takes the key of a program's
+  stored data (docs/decisions.md 371). `aes256_gcm.c` refuses a call
+  without the bit, and expands the key on its own frame as
+  `srv_ticket.c` does. Three things bound the traffic keys. `ct.h` refuses the
   define unless the build is a host object, whose sessions run AES-GCM
   only under their caller's `CH_CPU_CONSTANT_TIME_AES`, the caller
   stating that this CPU's AES instructions and its carry-less multiply
@@ -8545,18 +8549,18 @@ last `ROLE=server` stub, as the entry said it would.
   headers give a key a body: `aes_public_key.h` for `aes_public_key`, which
   `aes.c`, `quic_initial.c`, `quic_retry.c` and `gcm.c`
   include, and `aes_traffic_key.h` for `aes_traffic_key`, which
-  `aes.c`, `gcm.c`, `record.c`, `quic_packet.c` and `srv_ticket.c`
-  include.
+  `aes.c`, `gcm.c`, `record.c`, `quic_packet.c`, `srv_ticket.c` and
+  `aes256_gcm.c` include.
   `tools/quic-footprint.py` holds each list, and `make
   lint-quic-surface` fails on any other reader. `gcm.c` reads the
   round keys out of either key type to run the AEAD. What holds is the
   part that matters: no file outside those lists can build a key of
   either kind, `inv-26-aes-public-keys-only` still matches every call
   into the `aes_` and `gcm_` families but the two traffic families,
-  outside the public-key callers, and
+  outside the public-key callers and `aes256_gcm.c`, and
   `inv-26-aes-traffic-keys-only` matches every call into the
   `aes_traffic_` and `gcm_traffic_` families outside `record.c`,
-  `quic_keys.c`, `quic_packet.c` and `srv_ticket.c`.
+  `quic_keys.c`, `quic_packet.c`, `srv_ticket.c` and `aes256_gcm.c`.
   `inv26-ticket-key-in-resume` names a traffic entry in `srv_resume.c`
   and requires `test/lint-invariants.sh` to fail, and
   `inv26-ticket-key-header-in-resume` includes `aes_traffic_key.h` there
@@ -8828,7 +8832,12 @@ last `ROLE=server` stub, as the entry said it would.
   `gcm_vaes.c`'s kernels for `gcm.c`, `gcm_arm64.h` for its two, which
   call one of the two arm64 copies (decision 158), and `gcm_avx512.c` for
   its calls of the kernel's four functions; a call to one of them from any other
-  library source still matches the rule in that source.
+  library source still matches the rule in that source. `aes256_gcm.c` is
+  excluded as a caller, and a second rule,
+  `inv-26-stored-data-aes-entries`, admits `aes_encrypt_schedule` and
+  `gcm_hash_data_hw` there and nothing else of the two families.
+  `inv26-stored-data-key-into-public-entry` names a public-key entry in
+  it and requires `test/lint-invariants.sh` to fail.
 
   What `ct.h` refuses, and `test/quic-builds.sh` is the catch target for
   every line: `-DCH_SUITE_AES_GCM` with neither `CH_CPU_RUNTIME` nor
@@ -10340,4 +10349,70 @@ last `ROLE=server` stub, as the entry said it would.
   `inv101-intermediate-client-purpose-unread`,
   `inv101-common-name-of-any-bytes` and `inv101-request-with-no-authority`
   each do so, and `bin/ca_certificate_sign_test` catches each.
+- See [decisions: Cryptography](decisions.md#cryptography).
+
+### INV-102 — xwing.h's calls are X-Wing, and a refused key or ciphertext gives no secret
+
+- **Claim.** In an `XWING=on` object `ch_xwing_encapsulation_key`,
+  `ch_xwing_encapsulate` and `ch_xwing_decapsulate` compute the KEM of
+  draft-connolly-cfrg-xwing-kem-10 (docs/decisions.md 370). All three
+  refuse with `CH_EINVAL` a CPU value an init call refuses, and write
+  nothing. An encapsulation key that fails the check of FIPS 203 section
+  7.2, and an X25519 key or ciphertext of low order, are `CH_EINVAL` too,
+  and each output is zero. The 96 bytes a decapsulation key expands to,
+  ML-KEM's secret vector and the two shared secrets stay in no dead stack.
+- **Mechanism.** `xwing.c` asks `cpu.h`'s `cpu_value_ok` first. It hands
+  SHAKE256's bytes to `mlkem_keygen_dk_rank` and `widemul_x25519_base`,
+  and reads the answer of `widemul_x25519_cpu`, which is 0 for the
+  all-zero secret. `combine` hashes the two secrets, X25519's ciphertext
+  and public key, and the label. Each buffer that holds a secret goes
+  through `ct_wipe`.
+- **Check.** `bin/xwing_test` runs the draft's vectors under two CPU
+  values, each refusal and ciphertexts with a changed byte, and searches
+  the dead stack for those four secrets. `bin/diff_stored_data`
+  compares the three calls with `Spec/XWing.lean`. The `xwing` proof holds
+  the split of the bytes, the combiner's input and each refusal over
+  stubs. `bin/residue_diff_host` runs the encapsulation with two inputs
+  and compares the dead stack.
+- **Violation.** A PR changes an input of the combiner, or leaves out a
+  refusal or a wipe. Five mutants do so, and `bin/xwing_test` catches
+  each. `inv102-xwing-swaps-the-secrets` hashes X25519's secret first,
+  `inv102-xwing-takes-a-low-order-ciphertext` drops the check of RFC 7748
+  section 6.1, `inv102-xwing-refused-key-keeps-output` drops the wipe of
+  a refused encapsulation, `inv102-xwing-admits-undefined-bit` takes any
+  CPU value, and `inv102-xwing-seed-unwiped` keeps the 96 bytes.
+- See [decisions: Cryptography](decisions.md#cryptography).
+
+### INV-103 — aes256_gcm.h's calls are GCM under a 256-bit IV, and a refused open gives no plaintext
+
+- **Claim.** In an `AES256_GCM=on` object `ch_aes256_gcm_seal` and
+  `ch_aes256_gcm_open` compute AES-256-GCM of NIST SP 800-38D with an IV
+  of 32 bytes (docs/decisions.md 371). Both refuse with `CH_EINVAL` a CPU
+  value an init call refuses, one without `CH_CPU_CONSTANT_TIME_AES`, and
+  a message or an aad above `CH_AES256_GCM_LEN_MAX`, and write nothing.
+  An open whose tag does not match returns `CH_EAUTH`, and the whole
+  plaintext is zero. The round keys, the hash subkey and the first
+  counter block stay in no dead stack.
+- **Mechanism.** `aes256_gcm.c` hashes the IV and its length into the
+  first counter block with `gcm_hash_data_hw`, and its `increment` adds
+  one to the last 32 bits alone. An open compares the tag before it
+  decrypts. Each call wipes its state through `ct_wipe`. `hash_padded`
+  pads a partial block itself, for the reason decision 371 gives.
+- **Check.** `bin/aes256_gcm_test` runs the one Wycheproof case with an
+  IV of 32 bytes, a vector whose counter wraps, each length to 65 bytes,
+  each changed byte and each refusal. `bin/diff_stored_data` compares
+  both calls with `Spec/Gcm.lean`. The `aes256_gcm` proof holds the
+  counter from any first block, the tag and each refusal over stubs.
+  `bin/residue_diff_host` runs both calls with two keys and compares the
+  dead stack.
+- **Violation.** A PR changes the first counter block or the counter, or
+  leaves out a refusal, a byte of the tag or a wipe. Six mutants do so.
+  `inv103-aes256-gcm-carries-past-32-bits` increments the whole block,
+  `inv103-aes256-gcm-hashes-no-nonce-length` leaves the IV's length out,
+  `inv103-aes256-gcm-checks-15-tag-bytes` compares one byte less,
+  `inv103-aes256-gcm-needs-no-aes-statement` takes a CPU value without
+  the bit, and `inv103-aes256-gcm-refused-open-keeps-buffer` drops the
+  wipe of the plaintext. `bin/aes256_gcm_test` catches each.
+  `inv103-aes256-gcm-state-unwiped` keeps the state, and
+  `bin/residue_diff_host` catches it.
 - See [decisions: Cryptography](decisions.md#cryptography).

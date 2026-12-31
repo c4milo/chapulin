@@ -18,10 +18,11 @@
 // A pair of its own rather than more entries in aes_block.h. That
 // header is the AES block cipher's contract, and aes.c is the one
 // source that calls it; these are the GF(2^128) steps of SP 800-38D, and
-// gcm.c is the one source that calls them. One concern per pair.
+// gcm.c and aes256_gcm.c are the two sources that call them. One concern
+// per pair.
 //
 // Both names begin gcm_ so that inv-26-aes-public-keys-only matches a
-// call to either from any library source outside gcm.c, and
+// call to either from any library source outside those two, and
 // `make lint-quic-surface` reads this header for that prefix beside
 // aes.h, aes_block.h and gcm.h. Both take the hash subkey
 // H, which is the forward cipher of a zero block under the AES key, so

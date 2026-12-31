@@ -42,6 +42,7 @@ import Spec.RsaPkcs1
 import Spec.Sha3
 import Spec.Sha512
 import Spec.MlKem
+import Spec.XWing
 import Spec.MlDsa
 import Spec.MlDsaEta
 import Spec.MlDsaBall

@@ -1,0 +1,13 @@
+invariant: INV-103
+file: src/aes256_gcm.c
+catches: residue_diff_host
+reason: ch_aes256_gcm_seal returns without the wipe of its state, so dead
+  stack keeps the expanded key and the hash subkey. Every byte the call
+  writes is still right. bin/residue_diff_host runs the call with two keys
+  and compares the dead stack.
+
+--- old
+    compute_tag(&s, aad, aad_len, ciphertext, n, tag);
+    ct_wipe(&s, sizeof s);
+--- new
+    compute_tag(&s, aad, aad_len, ciphertext, n, tag);

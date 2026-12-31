@@ -490,7 +490,7 @@ SRCS := src/ct.c src/ct_wipe.c src/sha256.c src/hkdf.c src/chacha20.c src/poly13
 
 HDRS := include/chapulin/public_sizes.h include/chapulin/session_storage.h src/tcp_nonblocking_session.h src/dnssec_hash.h src/tls_calls.h src/tls_write_rules.h src/session_convert.h include/chapulin/aes_extern.h include/chapulin/rsa_key.h src/p256_sign_der.h src/rsa_sign64_blind.h src/ct.h src/sha256.h src/hkdf.h src/chacha20.h src/chacha20_vector.h src/chacha20_sve2.h src/chacha20_avx2.h src/chacha20_avx2_lanes.h src/chacha20_avx512.h src/chacha20_avx512_lanes.h src/poly1305.h src/poly1305_vector.h src/poly1305_avx2.h src/poly1305_avx2_lanes.h src/poly1305_ifma.h src/poly1305_ifma_lanes.h src/poly1305_ifma_group.h src/poly1305_scalar.h src/aead.h src/aead_avx2.h src/aead_avx512.h src/poly1305_wide.h src/x25519.h src/x25519_wide.h src/x25519_adx.h src/x25519_adx_asm.h src/x25519_wide_edwards.h src/x25519_wide_ed25519.h src/ed25519_verify.h src/x25519_wide_table.h src/p256.h src/rsa.h src/rsa_mont64.h src/rsa_mont64_blocks.h src/rsa_mont_division.h src/rsa_mont64_addcarry.h src/rsa_mont64_adx.h src/rsa_mont64_adx_asm.h src/rsa_ifma.h src/rsa_ifma_lanes.h src/rsa_ifma_product.h src/rsa_ifma_sign.h src/avx512_wipe.h src/rsa_avx2.h src/rsa_avx2_lanes.h src/rsa_avx2_number.h include/chapulin/ch_assert.h \
         src/pem.h src/base64.h src/base64_codec.h src/pbkdf2.h src/rsa_key_field.h src/ed25519_sign.h src/x25519_wide_ed25519_sign.h src/pem_blocks.h src/x509_pem.h include/chapulin/pem_files.h src/x509.h src/x509_client.h src/x509_der.h include/chapulin/x509_ca.h src/webpki.h src/webpki_name.h include/chapulin/webpki_cfg.h src/webpki_crl.h src/webpki_pin.h src/webpki_time.h src/peer_chain.h src/webpki_ticket.h src/buf.h src/record.h src/keysched.h src/io.h src/handshake_message.h src/handshake_parser.h src/handshake_record.h include/chapulin/cfg.h src/session.h src/session_calls.h src/handshake_auth.h src/handshake.h src/handshake_post.h \
-        include/chapulin/tls.h include/chapulin/rand.h src/rand_draw.h include/chapulin/drbg.h src/sha3.h src/sha3_inverted_lanes.h src/sha3_andn.h src/sha3_deferred.h src/keccak_hw.h src/sha1.h include/chapulin/dnssec.h include/chapulin/jws.h include/chapulin/xchacha20.h include/chapulin/certificate_request.h include/chapulin/scram.h include/chapulin/hash.h include/chapulin/x509_fields.h src/x509_fields_content.h src/certificate_write.h src/certificate_sign_read.h src/tbs_certificate.h src/x509_fields_read.h src/x509_extension_check.h src/sha512.h src/sha512_compress.h src/sha512_compress_blocks.h src/sha512_round_constants.h src/sha512_avx2.h src/p384.h src/p384_field.h src/p256_field.h src/p256_scalar.h src/p256_point.h src/p256_sign.h src/p256_ecdh.h src/p521_field.h src/p521_point.h src/p521_ecdh.h src/rsa_pkcs1.h src/rsa_sign.h src/rsa_pss_encode.h src/rsa_sign64.h src/rsa_sign64_wipe.h src/mlkem.h src/mlkem_noise.h src/mlkem_poly.h src/mlkem_vector.h src/mldsa_vector.h src/mldsa_neon_ntt.h src/mlkem_lanes.h src/mlkem_lanes_sums.h src/mlkem_zetas.h src/mlkem_zetas_lanes.h src/mldsa.h src/mldsa_poly.h src/mldsa_zetas.h src/mldsa_signer.h src/mldsa_sign_round.h src/mldsa_sign_steps.h src/mldsa_sign_poly.h src/mldsa_sign_pack.h src/mldsa_sign_pack_widths.h src/mldsa_ball_lanes.h src/mlkem_avx2.h src/mlkem_rejection_table.h src/mldsa_avx2.h src/mldsa_avx2_lanes.h src/mldsa_eta_sse2.h src/mldsa_eta_avx2.h src/mldsa_eta_neon.h src/mldsa_round_neon.h src/mldsa_rejection_table.h src/mldsa_zetas_halved.h src/mldsa_zetas_remainder.h src/keccak_avx2.h src/keccak_avx512_round.h src/mldsa_avx512.h src/mldsa_avx512_lanes.h src/mldsa_row_neon.h src/mldsa_row_avx2.h src/mldsa_row_avx512.h src/keccak_round_constants.h \
+        include/chapulin/tls.h include/chapulin/rand.h src/rand_draw.h include/chapulin/drbg.h src/sha3.h src/sha3_inverted_lanes.h src/sha3_andn.h src/sha3_deferred.h src/keccak_hw.h src/sha1.h include/chapulin/dnssec.h include/chapulin/jws.h include/chapulin/xchacha20.h include/chapulin/xwing.h include/chapulin/aes256_gcm.h include/chapulin/certificate_request.h include/chapulin/scram.h include/chapulin/hash.h include/chapulin/x509_fields.h src/x509_fields_content.h src/certificate_write.h src/certificate_sign_read.h src/tbs_certificate.h src/x509_fields_read.h src/x509_extension_check.h src/sha512.h src/sha512_compress.h src/sha512_compress_blocks.h src/sha512_round_constants.h src/sha512_avx2.h src/p384.h src/p384_field.h src/p256_field.h src/p256_scalar.h src/p256_point.h src/p256_sign.h src/p256_ecdh.h src/p521_field.h src/p521_point.h src/p521_ecdh.h src/rsa_pkcs1.h src/rsa_sign.h src/rsa_pss_encode.h src/rsa_sign64.h src/rsa_sign64_wipe.h src/mlkem.h src/mlkem_noise.h src/mlkem_poly.h src/mlkem_vector.h src/mldsa_vector.h src/mldsa_neon_ntt.h src/mlkem_lanes.h src/mlkem_lanes_sums.h src/mlkem_zetas.h src/mlkem_zetas_lanes.h src/mldsa.h src/mldsa_poly.h src/mldsa_zetas.h src/mldsa_signer.h src/mldsa_sign_round.h src/mldsa_sign_steps.h src/mldsa_sign_poly.h src/mldsa_sign_pack.h src/mldsa_sign_pack_widths.h src/mldsa_ball_lanes.h src/mlkem_avx2.h src/mlkem_rejection_table.h src/mldsa_avx2.h src/mldsa_avx2_lanes.h src/mldsa_eta_sse2.h src/mldsa_eta_avx2.h src/mldsa_eta_neon.h src/mldsa_round_neon.h src/mldsa_rejection_table.h src/mldsa_zetas_halved.h src/mldsa_zetas_remainder.h src/keccak_avx2.h src/keccak_avx512_round.h src/mldsa_avx512.h src/mldsa_avx512_lanes.h src/mldsa_row_neon.h src/mldsa_row_avx2.h src/mldsa_row_avx512.h src/keccak_round_constants.h \
         src/keccak_neon.h src/keccak_neon_round.h src/keccak_neon_round_steps.h src/keccak_neon_x3.h src/mlkem_neon.h src/mldsa_neon.h \
         src/p256_wide_word.h src/p256_wide_field.h src/p256_wide_scalar.h src/p256_wide_inverse.h src/p256_wide_point.h \
         src/p256_wide_mul.h src/p256_wide_table.h src/p256_wide_wipe.h src/p256_wide_verify.h src/p256_wide_verify_point.h \
@@ -950,7 +950,7 @@ LINT_C := $(filter-out src/softmul.c,$(SRCS)) src/handshake_groups.c src/drbg.c 
 
 # Test-local headers: prerequisites for every binary that includes them,
 # so a header edit rebuilds the binaries it changes.
-TESTH := test/ca_certificate_sign_vectors.h test/xchacha20_host_cpu.h test/certificate_request_vectors.h test/certificate_sign_vectors.h test/x509_fields_extensions.h test/x509_fields_extension_names.h test/x509_fields_extension_values.h test/x509_fields_shapes.h test/x509_fields_lists.h test/x509_fields_content.h test/x509_fields_values.h test/x509_fields_keys.h test/x509_fields_public_keys.h test/x509_fields_times.h test/x509_fields_arcs.h test/x509_fields_integers.h test/x509_fields_characters.h test/test_read.h test/test_write.h test/tcp_nonblocking_seal_tests.h test/tcp_nonblocking_client_auth_tests.h test/tcp_nonblocking_parts_tests.h test/tcp_nonblocking_address_tests.h test/tcp_nonblocking_input_end_tests.h test/tcp_nonblocking_seal_len_max_tests.h test/tcp_nonblocking_exact_fit_tests.h test/tcp_nonblocking_loop_keylog.h test/tcp_nonblocking_loop_send.h test/srv_tcp_nonblocking_extension_tests.h test/srv_tcp_nonblocking_groups_tests.h test/srv_flight_groups_tests.h test/srv_tcp_nonblocking_ccs_tests.h test/srv_quic_alpn_tests.h test/tcp_blocking_ccs_tests.h test/srv_flight_cookie_tests.h test/tcp_nonblocking_buffer_tests.h test/hash_host_cpu.h test/ghash_powers_soft.h test/ghash_equiv_stored.h test/ghash_powers_tests.h test/ct_taint.h test/ct_taint_cases.h test/wycheproof_mlkem.h test/wycheproof_mldsa.h test/session_report_tests.h test/session_ticket_tests.h test/test_ticket.h test/test_clock.h test/pem_fixtures.h test/pem_files_der.h test/pem_files_key_tests.h test/pem_files_chain_tests.h \
+TESTH := test/xwing_vectors.h test/ca_certificate_sign_vectors.h test/xchacha20_host_cpu.h test/certificate_request_vectors.h test/certificate_sign_vectors.h test/x509_fields_extensions.h test/x509_fields_extension_names.h test/x509_fields_extension_values.h test/x509_fields_shapes.h test/x509_fields_lists.h test/x509_fields_content.h test/x509_fields_values.h test/x509_fields_keys.h test/x509_fields_public_keys.h test/x509_fields_times.h test/x509_fields_arcs.h test/x509_fields_integers.h test/x509_fields_characters.h test/test_read.h test/test_write.h test/tcp_nonblocking_seal_tests.h test/tcp_nonblocking_client_auth_tests.h test/tcp_nonblocking_parts_tests.h test/tcp_nonblocking_address_tests.h test/tcp_nonblocking_input_end_tests.h test/tcp_nonblocking_seal_len_max_tests.h test/tcp_nonblocking_exact_fit_tests.h test/tcp_nonblocking_loop_keylog.h test/tcp_nonblocking_loop_send.h test/srv_tcp_nonblocking_extension_tests.h test/srv_tcp_nonblocking_groups_tests.h test/srv_flight_groups_tests.h test/srv_tcp_nonblocking_ccs_tests.h test/srv_quic_alpn_tests.h test/tcp_blocking_ccs_tests.h test/srv_flight_cookie_tests.h test/tcp_nonblocking_buffer_tests.h test/hash_host_cpu.h test/ghash_powers_soft.h test/ghash_equiv_stored.h test/ghash_powers_tests.h test/ct_taint.h test/ct_taint_cases.h test/wycheproof_mlkem.h test/wycheproof_mldsa.h test/session_report_tests.h test/session_ticket_tests.h test/test_ticket.h test/test_clock.h test/pem_fixtures.h test/pem_files_der.h test/pem_files_key_tests.h test/pem_files_chain_tests.h \
          test/pem_files_bundle_tests.h test/pem_files_parameters_tests.h \
          test/diff_pem_files_calls.h test/timing_pem.h test/timing_mldsa.h test/pem_fixtures_mldsa.h \
          test/diff_webpki_chain_anchors.h \
@@ -1112,7 +1112,10 @@ WEBPKI_VALUES_SRCS := src/x509_fields.c src/x509_fields_text.c src/x509_fields_v
 # the hashes, HMAC and HKDF as public calls, compiles to nothing outside a
 # CH_HASH build (docs/decisions.md 246), and so does xchacha20.c,
 # XChaCha20-Poly1305 for stored data, outside a CH_XCHACHA20 build
-# (docs/decisions.md 362), and certificate_request.c, certificate_sign.c,
+# (docs/decisions.md 362), xwing.c, the X-Wing KEM, outside a CH_XWING
+# build (docs/decisions.md 370), aes256_gcm.c, AES-256-GCM for stored
+# data, outside a CH_AES256_GCM build (docs/decisions.md 371), and
+# certificate_request.c, certificate_sign.c,
 # ca_certificate_sign.c, tbs_certificate.c, certificate_sign_read.c,
 # certificate_write.c and p256_key_pem.c outside a CH_CERTIFICATE_REQUEST
 # build (docs/decisions.md 363, 364 and 369).
@@ -1124,7 +1127,7 @@ WEBPKI_VALUES_SRCS := src/x509_fields.c src/x509_fields_text.c src/x509_fields_v
 # (docs/decisions.md 279), and x509_fields_arcs.c, the reader of an
 # identifier's arcs (docs/decisions.md 281).
 WEBPKI_CHAIN_SRCS := src/sha512.c src/sha512_compress.c src/p384.c src/p384_field.c src/rsa_pkcs1.c src/dnssec.c src/sha1.c \
-                     src/jws.c src/jws_sign.c src/base64_codec.c src/scram.c src/pbkdf2.c src/x509_end_point.c src/hash.c src/xchacha20.c \
+                     src/jws.c src/jws_sign.c src/base64_codec.c src/scram.c src/pbkdf2.c src/x509_end_point.c src/hash.c src/xchacha20.c src/xwing.c src/aes256_gcm.c \
                      src/certificate_request.c src/certificate_sign.c src/ca_certificate_sign.c src/tbs_certificate.c \
                      src/certificate_sign_read.c src/certificate_write.c \
                      src/p256_key_pem.c \
@@ -2138,6 +2141,50 @@ PUBLIC_XCHACHA20 :=
 else
 $(error XCHACHA20=$(XCHACHA20) is not a setting; use XCHACHA20=on or XCHACHA20=off)
 endif
+# X-Wing, the hybrid of ML-KEM-768 and X25519, as a key encapsulation
+# mechanism (xwing.h, docs/decisions.md 370), off by default. XWING=on adds
+# three calls to the object, over the mlkem.c, x25519.c and sha3.c a
+# TRUST=webpki object holds. The axis takes a host TRUST=webpki object
+# alone, as XCHACHA20=on does, and each call carries the transport in its
+# symbol name.
+XWING ?= off
+ifeq ($(XWING),on)
+ifeq ($(CPU_RUNTIME_DEF),)
+$(error XWING=on needs a host object: no device object has a measured budget for its calls, so build for arm64 or x86-64 with HOST_TARGET=yes)
+endif
+ifneq ($(TRUST),webpki)
+$(error XWING=on needs TRUST=webpki, the object every other axis of calls builds on)
+endif
+LIB_DEF += -DCH_XWING
+PUBLIC_XWING := ch_xwing_encapsulation_key ch_xwing_encapsulate ch_xwing_decapsulate
+else ifeq ($(XWING),off)
+PUBLIC_XWING :=
+else
+$(error XWING=$(XWING) is not a setting; use XWING=on or XWING=off)
+endif
+# AES-256-GCM under a 32-byte nonce, for data a program stores
+# (aes256_gcm.h, docs/decisions.md 371), off by default. AES256_GCM=on adds
+# two calls to the object, a seal and an open. The key is secret, so the
+# axis also needs SUITE=aesgcm, whose object runs a secret key on the AES
+# instructions alone.
+AES256_GCM ?= off
+ifeq ($(AES256_GCM),on)
+ifeq ($(CPU_RUNTIME_DEF),)
+$(error AES256_GCM=on needs a host object: no device object has a measured budget for its calls, so build for arm64 or x86-64 with HOST_TARGET=yes)
+endif
+ifneq ($(TRUST),webpki)
+$(error AES256_GCM=on needs TRUST=webpki, the object every other axis of calls builds on)
+endif
+ifneq ($(SUITE),aesgcm)
+$(error AES256_GCM=on needs SUITE=aesgcm, whose object runs a secret key on the AES instructions)
+endif
+LIB_DEF += -DCH_AES256_GCM
+PUBLIC_AES256_GCM := ch_aes256_gcm_seal ch_aes256_gcm_open
+else ifeq ($(AES256_GCM),off)
+PUBLIC_AES256_GCM :=
+else
+$(error AES256_GCM=$(AES256_GCM) is not a setting; use AES256_GCM=on or AES256_GCM=off)
+endif
 # What a program needs to ask for a P-256 certificate
 # (certificate_request.h, docs/decisions.md 363), and to be a private
 # authority itself (docs/decisions.md 364 and 369), off by default.
@@ -2528,7 +2575,7 @@ LOCALIZE_C := $(wildcard test/localize/*.c)
 # ch_cfg and every object that reads it, and a check can build a server's
 # device object beside its host object. It is added only for a host
 # object, for TX_RECORD's reason.
-LIB_VARIANT := $(TRUST)-$(KEX_VARIANT)-$(RAND)-$(TRANSPORT)-$(AES)-$(SUITE)-$(ROLE)-$(EXPORTER)-$(KEYLOG)-$(WIDEMUL)$(if $(TX_RECORD),-tx$(TX_RECORD))$(if $(CPU_RUNTIME_DEF),-host)$(if $(PUBLIC_DNSSEC),-dnssec)$(if $(PUBLIC_JWS),-jws)$(if $(PUBLIC_SCRAM),-scram)$(if $(PUBLIC_HASH),-hash)$(if $(PUBLIC_X509_FIELDS),-x509fields)$(if $(PUBLIC_XCHACHA20),-xchacha20)$(if $(PUBLIC_CERTIFICATE_REQUEST),-certreq)
+LIB_VARIANT := $(TRUST)-$(KEX_VARIANT)-$(RAND)-$(TRANSPORT)-$(AES)-$(SUITE)-$(ROLE)-$(EXPORTER)-$(KEYLOG)-$(WIDEMUL)$(if $(TX_RECORD),-tx$(TX_RECORD))$(if $(CPU_RUNTIME_DEF),-host)$(if $(PUBLIC_DNSSEC),-dnssec)$(if $(PUBLIC_JWS),-jws)$(if $(PUBLIC_SCRAM),-scram)$(if $(PUBLIC_HASH),-hash)$(if $(PUBLIC_X509_FIELDS),-x509fields)$(if $(PUBLIC_XCHACHA20),-xchacha20)$(if $(PUBLIC_XWING),-xwing)$(if $(PUBLIC_AES256_GCM),-aes256gcm)$(if $(PUBLIC_CERTIFICATE_REQUEST),-certreq)
 LIB_OBJS := $(LIB_SRCS:%.c=bin/obj/$(LIB_VARIANT)/%.o)
 
 # bench/device-ram.sh sizes the same modules the build packages. It asks
@@ -2691,7 +2738,9 @@ print-aes-runtime-qemu-srcs:
 # from git's aes*.c, gcm*.c and ghash*.c in src/: the TCP row, which
 # builds the default ChaCha20 suite, bans every file on both lists, and
 # the QUIC rows require aes.c and gcm.c, what remains of the second list
-# once the instructions' six sources and aes_extern.c come out. The three
+# once the instructions' six sources and aes_extern.c come out.
+# aes256_gcm.c is not on the list: TRUST=webpki packages it on every
+# transport, so the TRUST rows hold it. The three
 # AES implementations, quic_aes_soft.c, aes_hw.c and aes_extern.c, come
 # out of the two lists and get rows of their own. A device object holds
 # exactly one of the table and aes_extern.c, because the two define the
@@ -2912,7 +2961,7 @@ lint-trust-separation-run:
 	check() { n=$$((n + 1)); row "$$@" > "$$rows/$$(printf '%03d' $$n)" 2>&1 & }; \
 	webpki_files=$$(git ls-files 'src/webpki*.c' | tr '\n' ' '); \
 	[ -n "$$webpki_files" ] || { echo "lint-trust-separation: git tracks no webpki*.c file in src/, so the webpki rows would check nothing"; rc=1; }; \
-	webpki_only="src/sha512.c src/sha512_compress_blocks.c src/p384.c src/p384_field.c src/p384_wide_field.c src/p384_wide_point.c src/p384_wide_verify.c src/rsa_pkcs1.c src/handshake_groups.c $$webpki_files"; \
+	webpki_only="src/sha512.c src/sha512_compress_blocks.c src/p384.c src/p384_field.c src/p384_wide_field.c src/p384_wide_point.c src/p384_wide_verify.c src/rsa_pkcs1.c src/handshake_groups.c src/xwing.c src/aes256_gcm.c $$webpki_files"; \
 	pem_readers="$(PEM_READER_SRCS)"; pem_files="$(PEM_FILES_SRCS)"; \
 	sign_rsa="$(CLIENT_SIGN_RSA_SRCS)"; sign_ecdsa="$(CLIENT_SIGN_ECDSA_SRCS)"; \
 	check "TRUST=raw-rsa" "src/rsa.c src/rsa_mont.c src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c $$sign_rsa" "src/p256.c src/x509.c src/x509_ca.c $(MLDSA_SRCS) $$pem_readers $$pem_files $$webpki_only $$sign_ecdsa" "-DCH_KEX_PQ" "-DCH_TRUST_CA -DCH_TRUST_WEBPKI -DCH_PIN_ECDSA -DCH_PIN_MLDSA"; \
@@ -3102,7 +3151,7 @@ lint-trust-separation-run:
 	quic_files=$$(git ls-files 'src/quic*.c' | tr '\n' ' '); \
 	[ -n "$$quic_files" ] || { echo "lint-trust-separation: git tracks no quic*.c file in src/, so the transport rows would check nothing"; rc=1; }; \
 	quic_always=$$(printf '%s\n' $$quic_files | grep -vxF -e src/quic_aes_soft.c -e src/quic_token.c | tr '\n' ' '); \
-	aes_files=$$(git ls-files 'src/aes*.c' 'src/gcm*.c' 'src/ghash*.c' | tr '\n' ' '); \
+	aes_files=$$(git ls-files 'src/aes*.c' 'src/gcm*.c' 'src/ghash*.c' ':!src/aes256_gcm.c' | tr '\n' ' '); \
 	[ -n "$$aes_files" ] || { echo "lint-trust-separation: git tracks no aes*.c, gcm*.c or ghash*.c file in src/, so the AES rows would check nothing"; rc=1; }; \
 	instructions="src/aes_hw.c src/ghash_hw.c src/gcm_hw.c src/gcm_vaes.c src/gcm_avx512.c src/gcm_avx512_kernel.c src/gcm_arm64.c src/gcm_arm64_eor3.c"; \
 	aes_always=$$(printf '%s\n' $$aes_files | grep -vxF -e src/aes_hw.c -e src/ghash_hw.c -e src/gcm_hw.c -e src/gcm_vaes.c \
@@ -3217,7 +3266,7 @@ PUBLIC_PEM := $(if $(or $(filter -DCH_ROLE_SERVER,$(ROLE_DEF)),$(filter webpki,$
 TRANSPORT_NAMED := ch_build ch_srv_check ch_pubkey_from_pem ch_chain_from_pem ch_p256_key_from_pem ch_rsa_key_from_pem \
                    ch_mldsa_key_from_pem \
                    ch_anchors_from_pem ch_crls_from_pem ch_ticket_obfuscated_age ch_alert_sent ch_alert_received $(PUBLIC_DNSSEC) $(PUBLIC_JWS) $(PUBLIC_SCRAM) \
-                   $(PUBLIC_HASH) $(PUBLIC_X509_FIELDS) $(PUBLIC_XCHACHA20) $(PUBLIC_CERTIFICATE_REQUEST) ch_state ch_group ch_suite ch_psk_selected ch_pin_slot ch_epoch ch_epoch_seen \
+                   $(PUBLIC_HASH) $(PUBLIC_X509_FIELDS) $(PUBLIC_XCHACHA20) $(PUBLIC_XWING) $(PUBLIC_AES256_GCM) $(PUBLIC_CERTIFICATE_REQUEST) ch_state ch_group ch_suite ch_psk_selected ch_pin_slot ch_epoch ch_epoch_seen \
                    ch_epoch_status ch_epoch_store_failed ch_alpn_selected ch_server_cert_type ch_peer_certificate \
                    ch_peer_scheme ch_client_auth ch_sni_len ch_read_closed ch_peer_limit
 # A symbol name takes no hyphen, so the suffix is the TRANSPORT value
@@ -3226,7 +3275,7 @@ TRANSPORT_NAMED := ch_build ch_srv_check ch_pubkey_from_pem ch_chain_from_pem ch
 TRANSPORT_SUFFIX := $(subst -,_,$(TRANSPORT))
 transport_symbol = $(if $(filter ch_build,$(1)),ch_build_info,$(1))_$(TRANSPORT_SUFFIX)
 PUBLIC := $(foreach s,$(PUBLIC_ROLE) $(PUBLIC_RAND) $(PUBLIC_CA) $(PUBLIC_PEM) $(PUBLIC_EXPORT) $(PUBLIC_BUILD) \
-            $(PUBLIC_DNSSEC) $(PUBLIC_JWS) $(PUBLIC_SCRAM) $(PUBLIC_HASH) $(PUBLIC_X509_FIELDS) $(PUBLIC_XCHACHA20) $(PUBLIC_CERTIFICATE_REQUEST) $(PUBLIC_REPORT), \
+            $(PUBLIC_DNSSEC) $(PUBLIC_JWS) $(PUBLIC_SCRAM) $(PUBLIC_HASH) $(PUBLIC_X509_FIELDS) $(PUBLIC_XCHACHA20) $(PUBLIC_XWING) $(PUBLIC_AES256_GCM) $(PUBLIC_CERTIFICATE_REQUEST) $(PUBLIC_REPORT), \
             $(if $(filter $(s),$(TRANSPORT_NAMED)),$(call transport_symbol,$(s)),$(s)))
 
 # The hooks the object imports, which the image defines (docs/porting.md):
@@ -3278,6 +3327,8 @@ DECLARES_x509_fields.h := ch_x509_fields_read ch_x509_sequence_open ch_x509_name
                           ch_x509_authority_key_identifier_read ch_x509_extension_value_check \
                           ch_x509_public_key_check ch_x509_rsa_public_key_read ch_x509_time_read \
                           ch_x509_object_arcs_read
+DECLARES_xwing.h := ch_xwing_encapsulation_key ch_xwing_encapsulate ch_xwing_decapsulate
+DECLARES_aes256_gcm.h := ch_aes256_gcm_seal ch_aes256_gcm_open
 DECLARES_xchacha20.h := ch_xchacha20_poly1305_seal ch_xchacha20_poly1305_open \
                         ch_chacha20_poly1305_seal ch_chacha20_poly1305_open
 DECLARES_certificate_request.h := ch_p256_key_generate ch_p256_key_to_pem ch_certificate_request_write ch_certificate_sign ch_ca_certificate_sign
@@ -3288,7 +3339,7 @@ DECLARES_aes_extern.h := ch_aes_block
 DECLARES_ch_assert.h := ch_assert_fail
 DECLARES_build.h := ch_build
 LIB_HEADER_ORDER := include/chapulin/tls.h include/chapulin/tcp_nonblocking.h include/chapulin/quic.h include/chapulin/srv.h include/chapulin/srv_tcp_nonblocking.h include/chapulin/srv_quic.h \
-                    include/chapulin/quic_token.h include/chapulin/x509_ca.h include/chapulin/pem_files.h include/chapulin/ticket.h include/chapulin/alert.h include/chapulin/session_report.h include/chapulin/dnssec.h include/chapulin/jws.h include/chapulin/scram.h include/chapulin/hash.h include/chapulin/x509_fields.h include/chapulin/xchacha20.h include/chapulin/certificate_request.h include/chapulin/drbg.h include/chapulin/rand.h include/chapulin/keylog.h \
+                    include/chapulin/quic_token.h include/chapulin/x509_ca.h include/chapulin/pem_files.h include/chapulin/ticket.h include/chapulin/alert.h include/chapulin/session_report.h include/chapulin/dnssec.h include/chapulin/jws.h include/chapulin/scram.h include/chapulin/hash.h include/chapulin/x509_fields.h include/chapulin/xchacha20.h include/chapulin/xwing.h include/chapulin/aes256_gcm.h include/chapulin/certificate_request.h include/chapulin/drbg.h include/chapulin/rand.h include/chapulin/keylog.h \
                     include/chapulin/aes_extern.h include/chapulin/ch_assert.h include/chapulin/build.h
 # The API headers: the ones above and the headers they include. Together
 # they compile with no -Isrc under the object's header, which defines the
@@ -3297,7 +3348,7 @@ LIB_HEADER_ORDER := include/chapulin/tls.h include/chapulin/tcp_nonblocking.h in
 API_HEADERS := $(LIB_HEADER_ORDER) include/chapulin/alpn_cfg.h include/chapulin/cfg.h include/chapulin/cpu_cfg.h include/chapulin/profile_cfg.h include/chapulin/srv_cfg.h include/chapulin/srv_cfg_types.h include/chapulin/result.h \
                include/chapulin/session_storage.h include/chapulin/public_sizes.h include/chapulin/rsa_key.h include/chapulin/webpki_cfg.h include/chapulin/quic_cfg.h
 LIB_DECLARED = $(PUBLIC_ROLE) $(PUBLIC_RAND) $(PUBLIC_CA) $(PUBLIC_PEM) $(PUBLIC_EXPORT) \
-               $(PUBLIC_BUILD) $(PUBLIC_DNSSEC) $(PUBLIC_JWS) $(PUBLIC_SCRAM) $(PUBLIC_HASH) $(PUBLIC_X509_FIELDS) $(PUBLIC_XCHACHA20) $(PUBLIC_CERTIFICATE_REQUEST) $(PUBLIC_REPORT) \
+               $(PUBLIC_BUILD) $(PUBLIC_DNSSEC) $(PUBLIC_JWS) $(PUBLIC_SCRAM) $(PUBLIC_HASH) $(PUBLIC_X509_FIELDS) $(PUBLIC_XCHACHA20) $(PUBLIC_XWING) $(PUBLIC_AES256_GCM) $(PUBLIC_CERTIFICATE_REQUEST) $(PUBLIC_REPORT) \
                $(LIB_HOOKS)
 LIB_HEADERS = $(foreach h,$(LIB_HEADER_ORDER),$(if $(filter $(DECLARES_$(notdir $(h))),$(LIB_DECLARED)),$(h)))
 
@@ -3442,7 +3493,7 @@ LIB_LAYOUT := bin/obj/$(LIB_VARIANT)/layout.s
 LIB_HEADER_AXES := CH_TRUST_CA CH_TRUST_WEBPKI CH_PIN_ECDSA CH_PIN_MLDSA CH_KEX_PQ CH_TRANSPORT_QUIC_NONBLOCKING \
                    CH_TRANSPORT_TCP_NONBLOCKING CH_SUITE_AES_GCM CH_ROLE_SERVER CH_ROLE_BOTH \
                    CH_EXPORTER CH_KEYLOG CH_RAND_EXTERN CH_RAND_DRBG CH_RAND_SESSION CH_CPU_RUNTIME \
-                   CH_PROFILE_CNSA2 CH_MLKEM_1024 CH_DNSSEC CH_JWS CH_SCRAM CH_HASH CH_X509_FIELDS CH_XCHACHA20 CH_CERTIFICATE_REQUEST
+                   CH_PROFILE_CNSA2 CH_MLKEM_1024 CH_DNSSEC CH_JWS CH_SCRAM CH_HASH CH_X509_FIELDS CH_XCHACHA20 CH_XWING CH_AES256_GCM CH_CERTIFICATE_REQUEST
 $(LIB_HEADER): FORCE
 	@mkdir -p $(@D)
 	@$(CC) $(LIB_CFLAGS) $(LIB_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -S tools/layout_probe.c -o $(LIB_LAYOUT)
@@ -4000,11 +4051,11 @@ RESIDUE_DIFF_LIB := src/sha256.c src/sha512.c src/sha512_compress.c src/sha3.c s
                     src/keysched.c src/chacha20.c src/poly1305.c src/aead.c src/record.c src/buf.c \
                     src/x25519.c $(P256_ECDH_SRCS) src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c src/ct.c src/ct_wipe.c
 RESIDUE_DIFF_HOST_LIB := $(RESIDUE_DIFF_LIB) src/gcm.c src/aes.c $(AES_HW_SRCS) $(P521_ECDH_SRCS) \
-                         src/scram.c src/pbkdf2.c src/base64_codec.c src/base64.c src/xchacha20.c src/p256_key_pem.c
+                         src/scram.c src/pbkdf2.c src/base64_codec.c src/base64.c src/xchacha20.c src/xwing.c src/aes256_gcm.c src/p256_key_pem.c
 RESIDUE_DIFF_DEF := -DCH_HASH_SHA384 -DCH_MLKEM_TWO_RANKS $(EXPORTER_DEF)
-# A host object alone holds the calls of SCRAM=on, XCHACHA20=on and
-# CERTIFICATE_REQUEST=on.
-RESIDUE_DIFF_HOST_DEF := -DCH_MLKEM_TWO_RANKS $(EXPORTER_DEF) -DCH_SCRAM -DCH_XCHACHA20 -DCH_CERTIFICATE_REQUEST -DCH_TRUST_WEBPKI
+# A host object alone holds the calls of SCRAM=on, XCHACHA20=on, XWING=on,
+# AES256_GCM=on and CERTIFICATE_REQUEST=on.
+RESIDUE_DIFF_HOST_DEF := -DCH_MLKEM_TWO_RANKS $(EXPORTER_DEF) -DCH_SCRAM -DCH_XCHACHA20 -DCH_XWING -DCH_AES256_GCM -DCH_CERTIFICATE_REQUEST -DCH_TRUST_WEBPKI
 bin/residue_diff_test: $(RESIDUE_DIFF_SRCS) $(RESIDUE_DIFF_LIB) test/residue_diff.h $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(CFLAGS) $(RESIDUE_DIFF_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ \
@@ -4542,6 +4593,24 @@ bin/xchacha20_test: test/xchacha20_test.c $(XCHACHA20_TEST_SRCS) $(HDRS) $(TESTH
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_XCHACHA20 -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ \
 	  test/xchacha20_test.c $(XCHACHA20_TEST_SRCS)
+# xwing.c's calls against the vectors of draft-connolly-cfrg-xwing-kem,
+# under CH_CPU_PROBED and under the bits this CPU has, at every refusal
+# xwing.h states, and with a search of the dead stack for each secret
+# (docs/decisions.md 370). It builds as a host object with CH_XWING.
+XWING_TEST_SRCS := test/stack_residue.c src/xwing.c $(call host_srcs,src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c src/x25519.c src/sha3.c) src/ct.c src/ct_wipe.c
+bin/xwing_test: test/xwing_test.c $(XWING_TEST_SRCS) $(HDRS) $(TESTH)
+	@mkdir -p bin
+	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_XWING -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ \
+	  test/xwing_test.c $(XWING_TEST_SRCS)
+# aes256_gcm.c's calls against vectors with a 32-byte nonce, at each length
+# to 65 bytes, at each changed byte and at every refusal aes256_gcm.h
+# states (docs/decisions.md 371). It builds as a host object with
+# CH_AES256_GCM and the AES-GCM suites.
+AES256_GCM_TEST_SRCS := src/aes256_gcm.c src/aes.c $(AES_HW_SRCS) src/ct.c src/ct_wipe.c
+bin/aes256_gcm_test: test/aes256_gcm_test.c $(AES256_GCM_TEST_SRCS) $(HDRS) $(TESTH)
+	@mkdir -p bin
+	$(CC) $(HOST_CFLAGS) $(HOST_SUITE_DEF) -DCH_AES256_GCM -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ \
+	  test/aes256_gcm_test.c $(AES256_GCM_TEST_SRCS)
 # scram.c's calls, with hash.c's for SCRAM's H() and HMAC(), against the
 # vectors RFC 4231, RFC 7914 and RFC 7677 print and against certificates
 # OpenSSL minted (test/gen_scram_vectors.py), under CH_CPU_PROBED and
@@ -6332,7 +6401,7 @@ HOST_BINS := $(if $(HOST_TARGET),bin/tcp_blocking_loop_host bin/tcp_nonblocking_
                                  bin/rsa_equiv_test_blocks \
                                  bin/rsa_mont64_adx_test \
                                  bin/rsa_exp_test bin/dnssec_test bin/jws_test bin/jws_sign_test bin/scram_test \
-                                 bin/hash_test bin/hash_dispatch_test bin/xchacha20_test bin/certificate_request_test bin/certificate_sign_test bin/ca_certificate_sign_test bin/x509_fields_test bin/x509_fields_test_client \
+                                 bin/hash_test bin/hash_dispatch_test bin/xchacha20_test bin/xwing_test bin/aes256_gcm_test bin/certificate_request_test bin/certificate_sign_test bin/ca_certificate_sign_test bin/x509_fields_test bin/x509_fields_test_client \
                                  bin/rsa_blocks_equiv_test bin/rsa_addcarry_equiv_test \
                                  bin/rsa_ifma_model_test bin/rsa_ifma_model_test_384 \
                                  bin/rsa_ifma_equiv_test bin/avx512_wipe_test bin/rsa_avx2_model_test \
@@ -6646,6 +6715,7 @@ CHECK_LIBRARY_BUILDS := check-lib-drbg check-lib-session check-lib-session-cxx c
               check-openssl-api \
               check-lib-cnsa2-server-quic check-lib-exporter check-lib-dnssec check-lib-dnssec-quic check-lib-jws check-lib-jws-quic check-lib-jws-both check-lib-scram check-lib-scram-quic \
               check-lib-hash check-lib-hash-quic check-lib-x509-fields check-lib-x509-fields-quic check-lib-xchacha20 check-lib-xchacha20-quic \
+              check-lib-xwing check-lib-xwing-quic check-lib-aes256-gcm check-lib-aes256-gcm-quic \
               check-lib-certificate-request check-lib-certificate-request-quic \
               check-lib-server-quic-keylog \
               check-lib-server-aes check-lib-server-aes-extern check-lib-quic-aes \
@@ -7183,6 +7253,38 @@ else
 	@mkdir -p bin/check; $(CHECK_LIBRARY_STAMP) $(MAKE) lib-check RAND=extern TRANSPORT=quic-nonblocking TRUST=webpki \
 	  EXPORTER=off XCHACHA20=on > bin/check/$@.log 2>&1; $(CHECK_REPORT)
 endif
+# The X-Wing axis (docs/decisions.md 370), the same way.
+check-lib-xwing:
+ifeq ($(HOST_TARGET),)
+	@echo "SKIP lib-check XWING=on TRANSPORT=tcp-nonblocking: $(CC) fails the host test"
+else
+	@mkdir -p bin/check; $(CHECK_LIBRARY_STAMP) $(MAKE) lib-check RAND=extern TRANSPORT=tcp-nonblocking TRUST=webpki \
+	  SCRAM=on HASH=on XWING=on > bin/check/$@.log 2>&1; $(CHECK_REPORT)
+endif
+check-lib-xwing-quic:
+ifeq ($(HOST_TARGET),)
+	@echo "SKIP lib-check XWING=on TRANSPORT=quic-nonblocking: $(CC) fails the host test"
+else
+	@mkdir -p bin/check; $(CHECK_LIBRARY_STAMP) $(MAKE) lib-check RAND=extern TRANSPORT=quic-nonblocking TRUST=webpki \
+	  EXPORTER=off XWING=on > bin/check/$@.log 2>&1; $(CHECK_REPORT)
+endif
+# The AES-256-GCM axis (docs/decisions.md 371). Its tcp-nonblocking job
+# takes the X-Wing axis and the XChaCha20-Poly1305 axis too, as one object
+# may hold all three.
+check-lib-aes256-gcm:
+ifeq ($(HOST_TARGET),)
+	@echo "SKIP lib-check AES256_GCM=on TRANSPORT=tcp-nonblocking: $(CC) fails the host test"
+else
+	@mkdir -p bin/check; $(CHECK_LIBRARY_STAMP) $(MAKE) lib-check RAND=extern TRANSPORT=tcp-nonblocking TRUST=webpki \
+	  SUITE=aesgcm XCHACHA20=on XWING=on AES256_GCM=on > bin/check/$@.log 2>&1; $(CHECK_REPORT)
+endif
+check-lib-aes256-gcm-quic:
+ifeq ($(HOST_TARGET),)
+	@echo "SKIP lib-check AES256_GCM=on TRANSPORT=quic-nonblocking: $(CC) fails the host test"
+else
+	@mkdir -p bin/check; $(CHECK_LIBRARY_STAMP) $(MAKE) lib-check RAND=extern TRANSPORT=quic-nonblocking TRUST=webpki \
+	  SUITE=aesgcm EXPORTER=off AES256_GCM=on > bin/check/$@.log 2>&1; $(CHECK_REPORT)
+endif
 # The certificate request axis (docs/decisions.md 363), the same way.
 check-lib-certificate-request:
 ifeq ($(HOST_TARGET),)
@@ -7259,13 +7361,15 @@ check-stack-webpki:
 # holds both to the TRUST=webpki object's budget, with SCRAM=on beside it
 # as stdx's object takes it, with X509_FIELDS=on, whose frames are
 # x509_fields.c's (docs/decisions.md 259), with XCHACHA20=on, whose frames
-# are xchacha20.c's (docs/decisions.md 362), and with
+# are xchacha20.c's (docs/decisions.md 362), with XWING=on and
+# AES256_GCM=on, whose frames are xwing.c's and aes256_gcm.c's
+# (docs/decisions.md 370 and 371), and with
 # CERTIFICATE_REQUEST=on, whose frames are certificate_request.c's,
 # certificate_write.c's, certificate_sign.c's, ca_certificate_sign.c's,
 # tbs_certificate.c's, certificate_sign_read.c's and p256_key_pem.c's
 # (docs/decisions.md 363, 364 and 369).
 check-stack-hash:
-	@mkdir -p bin/check; $(MAKE) lint-stack TRUST=webpki HASH=on SCRAM=on X509_FIELDS=on XCHACHA20=on CERTIFICATE_REQUEST=on > bin/check/$@.log 2>&1; $(CHECK_REPORT)
+	@mkdir -p bin/check; $(MAKE) lint-stack TRUST=webpki SUITE=aesgcm HASH=on SCRAM=on X509_FIELDS=on XCHACHA20=on XWING=on AES256_GCM=on CERTIFICATE_REQUEST=on > bin/check/$@.log 2>&1; $(CHECK_REPORT)
 # The EXPORTER axis widens hkdf's info buffer by 20 bytes and adds
 # ks_exporter's frame; this holds both to the default budget.
 check-stack-exporter:
@@ -7574,6 +7678,8 @@ endif
 ifneq ($(HOST_TARGET),)
 	$(MAKE) bin/diff_x25519_wide
 	./bin/diff_x25519_wide
+	$(MAKE) bin/diff_stored_data
+	./bin/diff_stored_data
 	$(MAKE) bin/diff_p256_wide
 	./bin/diff_p256_wide
 	$(MAKE) bin/diff_srv_client_mldsa
@@ -7667,6 +7773,16 @@ bin/diff_x509_mldsa: test/diff_x509_mldsa_test.c $(SRCS) $(CNSA2_MLDSA_DEPS) $(X
 bin/diff_x25519_wide: test/diff_x25519_test.c src/x25519.c src/x25519_wide.c src/ct.c src/ct_wipe.c $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/diff_x25519_test.c src/ct.c src/ct_wipe.c
+
+# The calls for stored data: xwing.h's against spec/lean/Spec/XWing.lean
+# and aes256_gcm.h's against spec/lean/Spec/Gcm.lean at a 256-bit IV
+# (docs/decisions.md 370 and 371). Its own main, because no object that
+# bin/diff builds holds the two axes.
+DIFF_STORED_DATA_SRCS := $(sort $(filter src/%,$(XWING_TEST_SRCS)) $(AES256_GCM_TEST_SRCS))
+bin/diff_stored_data: test/diff_stored_data_test.c $(DIFF_STORED_DATA_SRCS) $(HDRS) $(TESTH)
+	@mkdir -p bin
+	$(CC) $(HOST_CFLAGS) $(HOST_SUITE_DEF) -DCH_XWING -DCH_AES256_GCM -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. -Itest \
+	  -o $@ test/diff_stored_data_test.c $(DIFF_STORED_DATA_SRCS)
 
 # The constant-time P-256 arm: a key generation, a signature and a key
 # exchange against spec/lean/Spec/P256.lean, under both answers, so the
@@ -8787,6 +8903,12 @@ san-check:
 	  $(CC) $(SAN_HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_XCHACHA20 -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. -Itest \
 	    -o bin/san/xchacha20_test test/xchacha20_test.c $(XCHACHA20_TEST_SRCS); \
 	  echo "== xchacha20_test (SAN -O$(O))"; ./bin/san/xchacha20_test; \
+	  $(CC) $(SAN_HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_XWING -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. -Itest \
+	    -o bin/san/xwing_test test/xwing_test.c $(call san_host_srcs,$(XWING_TEST_SRCS)); \
+	  echo "== xwing_test (SAN -O$(O))"; ./bin/san/xwing_test; \
+	  $(CC) $(SAN_HOST_CFLAGS) $(HOST_SUITE_DEF) -DCH_AES256_GCM -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. -Itest \
+	    -o bin/san/aes256_gcm_test test/aes256_gcm_test.c $(call san_host_srcs,$(AES256_GCM_TEST_SRCS)); \
+	  echo "== aes256_gcm_test (SAN -O$(O))"; ./bin/san/aes256_gcm_test; \
 	  $(CC) $(SAN_HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_CERTIFICATE_REQUEST $(PEM_FILES_TEST_DEFS) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest \
 	    -o bin/san/certificate_request_test test/certificate_request_test.c $(call san_host_srcs,$(CERTIFICATE_REQUEST_TEST_SRCS)); \
 	  echo "== certificate_request_test (SAN -O$(O))"; ./bin/san/certificate_request_test; \
@@ -11335,7 +11457,7 @@ WIDE64_CEILING := src/x25519_wide.c:0 src/x25519_adx.c:0 src/rsa_mont64_adx.c:0 
                   src/sha3_hw.c:0 src/mlkem_vector.c:0 src/mldsa_vector.c:0 \
                   src/keccak_avx2.c:0 src/keccak_avx512.c:0 src/mlkem_avx2.c:0 src/mldsa_avx2.c:0 src/avx512_wipe.c:0 \
                   src/sha512_compress_blocks.c:0 \
-                  src/base64_codec.c:0 src/scram.c:0 src/pbkdf2.c:0 src/jws_sign.c:0 src/hash.c:0 src/xchacha20.c:0 src/certificate_request.c:0 src/certificate_sign.c:0 src/ca_certificate_sign.c:0 src/tbs_certificate.c:0 src/certificate_write.c:0 src/p256_key_pem.c:0 \
+                  src/base64_codec.c:0 src/scram.c:0 src/pbkdf2.c:0 src/jws_sign.c:0 src/hash.c:0 src/xchacha20.c:0 src/xwing.c:0 src/aes256_gcm.c:0 src/certificate_request.c:0 src/certificate_sign.c:0 src/ca_certificate_sign.c:0 src/tbs_certificate.c:0 src/certificate_write.c:0 src/p256_key_pem.c:0 \
                   src/keccak_neon.c:0 src/mlkem_neon.c:0 src/mldsa_neon.c:0 \
                   src/sha512_avx2.c:0 $(addsuffix :0,$(AES_HW_SRCS)) \
                   $(addsuffix :0,$(P256_WIDE_SRCS)) \
@@ -11476,6 +11598,8 @@ WIDEMUL_DEFINES := src/quic_keys.c:-DCH_TRANSPORT_QUIC_NONBLOCKING src/quic_pack
                    src/pbkdf2.c:-DCH_CPU_RUNTIME$(COMMA)-DCH_SCRAM$(COMMA)-DCH_TRUST_WEBPKI \
                    src/hash.c:-DCH_CPU_RUNTIME$(COMMA)-DCH_HASH$(COMMA)-DCH_TRUST_WEBPKI$(COMMA)-UCH_KEX_PQ \
                    src/xchacha20.c:-DCH_CPU_RUNTIME$(COMMA)-DCH_XCHACHA20$(COMMA)-DCH_TRUST_WEBPKI$(COMMA)-UCH_KEX_PQ \
+                   src/xwing.c:-DCH_CPU_RUNTIME$(COMMA)-DCH_XWING$(COMMA)-DCH_TRUST_WEBPKI$(COMMA)-UCH_KEX_PQ \
+                   src/aes256_gcm.c:$(WIDE64_HOST_AES_DEFINES)$(COMMA)-DCH_AES256_GCM$(COMMA)-DCH_TRUST_WEBPKI$(COMMA)-UCH_KEX_PQ \
                    src/certificate_request.c:-DCH_CPU_RUNTIME$(COMMA)-DCH_CERTIFICATE_REQUEST$(COMMA)-DCH_TRUST_WEBPKI$(COMMA)-UCH_KEX_PQ \
                    src/certificate_sign.c:-DCH_CPU_RUNTIME$(COMMA)-DCH_CERTIFICATE_REQUEST$(COMMA)-DCH_TRUST_WEBPKI$(COMMA)-UCH_KEX_PQ \
                    src/ca_certificate_sign.c:-DCH_CPU_RUNTIME$(COMMA)-DCH_CERTIFICATE_REQUEST$(COMMA)-DCH_TRUST_WEBPKI$(COMMA)-UCH_KEX_PQ \

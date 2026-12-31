@@ -29613,3 +29613,65 @@ does nothing more.
       the length. INV-101 states the rule.
     - **Not built.** A chain of more than one intermediate, a revocation list, nameConstraints, and
       other key types.
+
+370. **XWING=on exports X-Wing, for a program that encrypts data to the holder of a key.** A program
+    that stores a secret in a file for several readers encrypts a file key to each reader's public
+    key. With X25519 alone, whoever copies the file today can read it once a large quantum computer
+    exists. Camilo ruled on 2026-12-31 that such programs use post-quantum cryptography alone, that
+    it comes from stdx, and that chapulin and stdx get what is missing first.
+
+    - **The KEM.** X-Wing, draft-connolly-cfrg-xwing-kem-10: ML-KEM-768 and X25519, whose secrets
+      one SHA3-256 combines. draft-ietf-hpke-pq names it MLKEM768-X25519, and the post-quantum
+      recipient of the age file format is HPKE over it. The secret is safe while one of the two parts is. A
+      session's hybrid group, X25519MLKEM768, has the same parts but no combiner of its own: TLS
+      hashes both secrets into its key schedule, and a file format has no key schedule.
+    - **ML-KEM-768 alone was refused.** It has less analysis behind it than X25519, and age's
+      post-quantum recipient is the hybrid.
+    - **The axis.** `XWING=on` defines `CH_XWING`, off by default. A host `TRUST=webpki` object alone
+      takes it, on every transport, as `XCHACHA20=on` does (decision 362), and each call carries the
+      transport in its symbol name. It takes no build record bit.
+    - **The calls, three in `xwing.h`.** `ch_xwing_encapsulation_key`, `ch_xwing_encapsulate` and
+      `ch_xwing_decapsulate`. A key pair needs no call of its own, because a decapsulation key is 32
+      random bytes. The caller gives those bytes and the 64 of an encapsulation, because no call
+      outside a session draws randomness.
+    - **HPKE is not here.** RFC 9180's key schedule is HKDF, and `HASH=on` exports it. A library that
+      reads a file format composes the two with ChaCha20-Poly1305.
+    - **A ciphertext of low order is refused.** The draft does not mention the check
+      of RFC 7748 section 6.1. chapulin makes that check for each X25519 secret. No encapsulation
+      makes such a ciphertext, so the refusal costs no reader a file.
+    - **What holds it.** `bin/xwing_test` runs the draft's vectors, and `Spec/XWing.lean` is written
+      from the draft and compared with the C by `bin/diff_stored_data`. The `xwing` proof holds the
+      split of each buffer and every refusal. INV-102 states the rule. The dead stack of the two
+      calls that make an ML-KEM key depends on the public matrix, which differs by key, so the
+      comparison of two runs cannot hold them, and `bin/xwing_test` searches for the secrets.
+    - **Not built.** The other two hybrids of draft-ietf-hpke-pq, MLKEM768-P256 and MLKEM1024-P384,
+      and an authenticated mode.
+
+371. **AES256_GCM=on exports AES-256-GCM under a 32-byte nonce, for a file format that names it.**
+    SOPS encrypts each value of a file under AES-256-GCM with a nonce of 32 random bytes. No public
+    call gave AES-GCM, and `gcm.c` takes a 12-byte nonce alone, so a program could not read such a
+    file with chapulin.
+
+    - **A file format is the one reason to take it.** A program that chooses its own format takes
+      XChaCha20-Poly1305 (decision 362), which needs no AES instructions. `aes256_gcm.h` says so.
+    - **One length, 32.** SP 800-38D permits any length. A free length would let a caller draw 12
+      bytes at random for many messages, which decision 362 refused. For an IV that is not 96
+      bits, section 7.1 hashes it with GHASH into the first counter block.
+    - **A file of its own.** `gcm.c` takes 96 bits on each of its paths, and those start the counter
+      at 1 and count in a word. A second arm there would put a branch into the record path for a
+      call no session makes. `aes256_gcm.c` runs one block at a time on `aes_encrypt_schedule` and
+      `gcm_hash_data_hw`, because a value of a file is short.
+    - **The axis needs `SUITE=aesgcm`.** The key is secret, so it runs on the AES instructions alone,
+      under the caller's `CH_CPU_CONSTANT_TIME_AES`, and a call without that bit is `CH_EINVAL`. The
+      suite's object is the one that holds those sources. `aes256_gcm.c` becomes the sixth file that
+      includes `aes_traffic_key.h` (INV-26).
+    - **It hands GHASH whole blocks.** `bin/residue_diff_host` found 16 bytes of the running hash in
+      dead stack after `gcm_hash_data_hw` padded a partial block: clang 23 for arm64 keeps them in
+      its frame across the `memcpy`. With the ciphertext they give an equation in the hash subkey.
+      So `aes256_gcm.c` pads the block itself. `ghash_hw.c` is unchanged here. On x86-64 a
+      session's records and tickets reach that code, and a change of its own must fix it.
+    - **What holds it.** One case of the Wycheproof suite has a nonce of 32 bytes, and
+      `bin/aes256_gcm_test` runs it. `Spec/Gcm.lean` gets the second arm of section 7.1, and
+      `bin/diff_stored_data` compares the C with it. The `aes256_gcm` proof holds the counter from
+      any first block. INV-103 states the rule.
+    - **Not built.** Another nonce length, AES-128, and a path of several blocks at a time.

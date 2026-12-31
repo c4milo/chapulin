@@ -1,0 +1,12 @@
+invariant: INV-102
+file: src/xwing.c
+catches: xwing_test
+reason: ch_xwing_decapsulate answers CH_OK for an X25519 ciphertext of low
+  order, whose secret is zeros, so the X25519 half adds nothing to the
+  shared secret. bin/xwing_test decapsulates one and requires CH_EINVAL.
+
+--- old
+    if (widemul_x25519_cpu(cpu, widemul, x25519_secret, k.x25519_scalar, x25519_ciphertext)) {
+--- new
+    (void)widemul_x25519_cpu(cpu, widemul, x25519_secret, k.x25519_scalar, x25519_ciphertext);
+    if (cpu != 0) {

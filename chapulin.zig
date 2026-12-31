@@ -249,14 +249,14 @@ pub const dnssec = @import("chapulin_dnssec.zig");
 pub const jws = @import("chapulin_jws.zig");
 /// The parts of SCRAM-SHA-256 of an object built with SCRAM=on (chapulin_scram.zig).
 pub const scram = @import("chapulin_scram.zig");
-/// The hashes, HMAC and HKDF of an object built with HASH=on (chapulin_hash.zig).
-pub const hash = @import("chapulin_hash.zig");
 /// The readers of a certificate's fields, with X509_FIELDS=on (chapulin_x509.zig).
 pub const x509 = @import("chapulin_x509.zig");
-/// XChaCha20-Poly1305 for stored data, with XCHACHA20=on (chapulin_xchacha20.zig).
+/// Cryptography outside a session: HASH=on adds hash, XCHACHA20=on the next two, and XWING=on and AES256_GCM=on one each.
+pub const hash = @import("chapulin_hash.zig");
 pub const xchacha20 = @import("chapulin_xchacha20.zig");
-/// ChaCha20-Poly1305 for a key that seals one message, with XCHACHA20=on too.
 pub const chacha20_poly1305 = @import("chapulin_chacha20_poly1305.zig");
+pub const xwing = @import("chapulin_xwing.zig");
+pub const aes256_gcm = @import("chapulin_aes256_gcm.zig");
 /// P-256 keys, certificate requests and a private authority's certificates, with CERTIFICATE_REQUEST=on.
 pub const certificate_request = @import("chapulin_certificate_request.zig");
 

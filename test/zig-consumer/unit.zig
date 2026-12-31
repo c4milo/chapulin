@@ -994,17 +994,99 @@ test "CERTIFICATE_REQUEST=on: a new key's file reads back, and its request holds
 
 test "XCHACHA20=on: both AEADs match std.crypto, and a changed byte is refused" {
     if (!@hasDecl(c, "ch_xchacha20_poly1305_seal")) return error.SkipZigTest;
-    try expect_stored_aead(chapulin.xchacha20, std.crypto.aead.chacha_poly.XChaCha20Poly1305);
-    try expect_stored_aead(chapulin.chacha20_poly1305, std.crypto.aead.chacha_poly.ChaCha20Poly1305);
+    const cpus = [_]chapulin.Cpu{ .{}, .{ .constant_time_multiply = true } };
+    try expect_stored_aead(chapulin.xchacha20, std.crypto.aead.chacha_poly.XChaCha20Poly1305, &cpus);
+    try expect_stored_aead(chapulin.chacha20_poly1305, std.crypto.aead.chacha_poly.ChaCha20Poly1305, &cpus);
 }
 
-fn expect_stored_aead(comptime aead: type, comptime Reference: type) !void {
+test "AES256_GCM=on: seal and open match std.crypto's AES and GHASH, and a changed byte is refused" {
+    if (!@hasDecl(c, "ch_aes256_gcm_seal")) return error.SkipZigTest;
+    try expect_stored_aead(chapulin.aes256_gcm, Aes256Gcm32, &.{.{ .constant_time_aes = true }});
+    // The object has no AES for a secret key but the instructions.
+    var tag: [chapulin.aes256_gcm.tag_len]u8 = undefined;
+    const key: [chapulin.aes256_gcm.key_len]u8 = @splat(1);
+    const nonce: [chapulin.aes256_gcm.nonce_len]u8 = @splat(2);
+    try expectError(error.Invalid, chapulin.aes256_gcm.seal(.{}, &.{}, &tag, &.{ .key = &key, .nonce = &nonce, .plaintext = "" }));
+}
+
+/// GCM of SP 800-38D under a nonce of 32 bytes, over std.crypto's AES and GHASH: std.crypto's own GCM
+/// takes 12 bytes alone.
+const Aes256Gcm32 = struct {
+    const tag_length = 16;
+
+    fn hash(hash_key: *const [16]u8, aad: []const u8, text: []const u8) [16]u8 {
+        var state: std.crypto.onetimeauth.Ghash = .init(hash_key);
+        state.update(aad);
+        state.pad();
+        state.update(text);
+        state.pad();
+        var lengths: [16]u8 = undefined;
+        std.mem.writeInt(u64, lengths[0..8], aad.len * 8, .big);
+        std.mem.writeInt(u64, lengths[8..], text.len * 8, .big);
+        state.update(&lengths);
+        var digest: [16]u8 = undefined;
+        state.final(&digest);
+        return digest;
+    }
+
+    fn encrypt(ciphertext: []u8, tag: *[tag_length]u8, message: []const u8, aad: []const u8, nonce: [32]u8, key: [32]u8) void {
+        const aes = std.crypto.core.aes.Aes256.initEnc(key);
+        var hash_key: [16]u8 = undefined;
+        aes.encrypt(&hash_key, &@splat(0));
+        const first = hash(&hash_key, "", &nonce);
+        var counter = first;
+        for (ciphertext, message, 0..) |*out, in, i| {
+            var stream: [16]u8 = undefined;
+            const count = std.mem.readInt(u32, first[12..], .big) +% @as(u32, @intCast(i / 16 + 1));
+            std.mem.writeInt(u32, counter[12..], count, .big);
+            aes.encrypt(&stream, &counter);
+            out.* = in ^ stream[i % 16];
+        }
+        aes.encrypt(tag, &first);
+        for (tag, hash(&hash_key, aad, ciphertext)) |*byte, digest| byte.* ^= digest;
+    }
+};
+
+test "XWING=on: the keys, the ciphertext and the secret match std.crypto, and a key of low order is refused" {
+    if (!@hasDecl(c, "ch_xwing_encapsulate")) return error.SkipZigTest;
+    const xwing = chapulin.xwing;
+    const Reference = std.crypto.kem.hybrid.MlKem768X25519;
+    const expectBytes = std.testing.expectEqualSlices;
+    const decapsulation_key: [xwing.decapsulation_key_len]u8 = @splat(0x5a);
+    var random: [xwing.random_len]u8 = undefined;
+    for (&random, 0..) |*byte, i| byte.* = @truncate(i *% 11 +% 7);
+    const reference = try Reference.KeyPair.generateDeterministic(decapsulation_key);
+    const expected = try reference.public_key.encapsDeterministic(&random);
+    for ([_]chapulin.Cpu{ .{}, .{ .constant_time_multiply = true } }) |cpu| {
+        var public: [xwing.encapsulation_key_len]u8 = undefined;
+        try xwing.encapsulation_key(cpu, &public, &decapsulation_key);
+        try expectBytes(u8, &reference.public_key.toBytes(), &public);
+        var ciphertext: [xwing.ciphertext_len]u8 = undefined;
+        var secret: [xwing.shared_secret_len]u8 = undefined;
+        try xwing.encapsulate(cpu, &ciphertext, &secret, &public, &random);
+        try expectBytes(u8, &expected.ciphertext, &ciphertext);
+        try expectBytes(u8, &expected.shared_secret, &secret);
+        @memset(&secret, 0);
+        try xwing.decapsulate(cpu, &secret, &ciphertext, &decapsulation_key);
+        try expectBytes(u8, &expected.shared_secret, &secret);
+        ciphertext[0] ^= 1;
+        try xwing.decapsulate(cpu, &secret, &ciphertext, &decapsulation_key);
+        try std.testing.expect(!std.mem.eql(u8, &expected.shared_secret, &secret));
+        @memset(ciphertext[xwing.ciphertext_len - 32 ..], 0);
+        try expectError(error.Invalid, xwing.decapsulate(cpu, &secret, &ciphertext, &decapsulation_key));
+        try std.testing.expect(std.mem.allEqual(u8, &secret, 0));
+        @memset(public[xwing.encapsulation_key_len - 32 ..], 0);
+        try expectError(error.Invalid, xwing.encapsulate(cpu, &ciphertext, &secret, &public, &random));
+    }
+}
+
+fn expect_stored_aead(comptime aead: type, comptime Reference: type, cpus: []const chapulin.Cpu) !void {
     const key = [_]u8{0x4b} ** aead.key_len;
     const nonce = [_]u8{0x6e} ** aead.nonce_len;
     const aad = "a name";
     var message: [2100]u8 = undefined;
     for (&message, 0..) |*byte, i| byte.* = @truncate(i *% 5 +% 1);
-    for ([_]chapulin.Cpu{ .{}, .{ .constant_time_multiply = true } }) |cpu| {
+    for (cpus) |cpu| {
         for ([_]usize{ 0, 1, 64, 2100 }) |n| {
             var sealed: [message.len]u8 = undefined;
             var tag: [aead.tag_len]u8 = undefined;
@@ -1023,13 +1105,14 @@ fn expect_stored_aead(comptime aead: type, comptime Reference: type) !void {
         }
     }
     // A bit of the other architecture is one the object does not define.
-    const other: chapulin.Cpu = if (@import("builtin").cpu.arch == .x86_64) .{ .constant_time_sha512 = true } else .{ .avx2 = true };
+    var other = cpus[0];
+    if (@import("builtin").cpu.arch == .x86_64) other.constant_time_sha512 = true else other.avx2 = true;
     var tag: [aead.tag_len]u8 = undefined;
     try expectError(error.Invalid, aead.seal(other, &.{}, &tag, &.{ .key = &key, .nonce = &nonce, .plaintext = "" }));
     // The C calls take one length, so a slice of another length is refused before them.
     var short: [3]u8 = undefined;
-    try expectError(error.Invalid, aead.seal(.{}, &short, &tag, &.{ .key = &key, .nonce = &nonce, .plaintext = "four" }));
-    try expectError(error.Invalid, aead.open(.{}, &short, &.{ .key = &key, .nonce = &nonce, .ciphertext = "four", .tag = &tag }));
+    try expectError(error.Invalid, aead.seal(cpus[0], &short, &tag, &.{ .key = &key, .nonce = &nonce, .plaintext = "four" }));
+    try expectError(error.Invalid, aead.open(cpus[0], &short, &.{ .key = &key, .nonce = &nonce, .ciphertext = "four", .tag = &tag }));
 }
 
 test "X509_FIELDS=on: a certificate's fields, its subject, its extension and its name are read, and broken bytes are refused" {
@@ -1227,6 +1310,8 @@ test "every declaration this object has compiles" {
         compile(chapulin.xchacha20, &.{ "key_len", "nonce_len", "tag_len", "SealOptions", "seal", "OpenOptions", "open" });
         compile(chapulin.chacha20_poly1305, &.{ "key_len", "nonce_len", "tag_len", "SealOptions", "seal", "OpenOptions", "open" });
     }
+    if (@hasDecl(c, "ch_xwing_encapsulate")) compile(chapulin.xwing, &.{ "decapsulation_key_len", "encapsulation_key_len", "ciphertext_len", "shared_secret_len", "random_len", "encapsulation_key", "encapsulate", "decapsulate" });
+    if (@hasDecl(c, "ch_aes256_gcm_seal")) compile(chapulin.aes256_gcm, &.{ "key_len", "nonce_len", "tag_len", "SealOptions", "seal", "OpenOptions", "open" });
     if (@hasDecl(c, "ch_hkdf_expand")) compile(chapulin.hash, &.{ "Sha256", "Sha384", "Sha512", "Sha512_256", "sha256", "sha384", "sha512", "sha512_256", "sha3_256", "sha3_512", "Shake128", "Shake256", "shake128", "shake256", "Algorithm", "HmacOptions", "hmac", "HkdfExtractOptions", "hkdf_extract", "HkdfExpandOptions", "hkdf_expand", "hkdf_info_len_max" });
     const record = [_][]const u8{ "init", "record_in", "state", "alert_sent", "alert_received", "read", "seal", "writable_len", "side_len", "end", "close", "fail", "group", "psk_selected", "peer_limit", "read_closed", "reply_len" };
     const quic = [_][]const u8{ "init", "crypto_in", "initial_keys", "keys_ready", "peer_transport_params", "seal", "seal_close", "open", "retry_ok", "negotiated_version", "key_update", "key_phase", "drop_previous_keys", "discard", "state", "alert", "error_code", "close", "alpn_selected", "group", "psk_selected" };

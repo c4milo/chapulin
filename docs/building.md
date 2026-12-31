@@ -78,6 +78,12 @@ Other targets:
   XChaCha20-Poly1305 seal and open for data a program stores, under a
   24-byte nonce it draws at random, and a ChaCha20-Poly1305 seal and open
   for a key that seals one message. It takes the same objects.
+  `XWING=on` adds three calls (`xwing.h`, decision 370), the X-Wing KEM of
+  ML-KEM-768 and X25519, for a program that encrypts data to the holder
+  of a key. It takes the same objects. `AES256_GCM=on` adds two calls
+  (`aes256_gcm.h`, decision 371), an AES-256-GCM seal and open under a
+  32-byte nonce, for a file format that names it. It takes the same
+  objects, with `SUITE=aesgcm`.
   `CERTIFICATE_REQUEST=on` adds five calls (`certificate_request.h`,
   decisions 363, 364 and 369). Three are for a program that asks an authority
   for a P-256 certificate: a new key pair, the PEM file of its private

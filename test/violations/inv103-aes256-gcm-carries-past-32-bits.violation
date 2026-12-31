@@ -1,0 +1,12 @@
+invariant: INV-103
+file: src/aes256_gcm.c
+catches: aes256_gcm_test
+reason: the counter increments all 16 bytes of the block, where inc32 wraps
+  in the last four. The two agree until a counter wraps, which a 96-bit IV
+  never does and a hashed one may do in any message. bin/aes256_gcm_test
+  seals under a nonce whose counter wraps before the first block.
+
+--- old
+i > AES_BLOCK - 4; i--
+--- new
+i > 0; i--

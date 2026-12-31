@@ -1,0 +1,13 @@
+invariant: INV-26
+file: src/aes256_gcm.c
+catches: test/lint-invariants.sh
+reason: aes256_gcm.c runs the key of stored data through the public-key
+  entry, with a cast that silences the compiler. In an object with the
+  table-driven AES that entry reads the S-box at the key's bytes.
+  inv-26-stored-data-aes-entries lets the file name two entries of the
+  aes_ and gcm_ families, and this is neither.
+
+--- old
+    aes_encrypt_schedule(&s->key.key, zeros, s->subkey);
+--- new
+    aes_encrypt_block((const aes_public_key *)(const void *)&s->key, zeros, s->subkey);

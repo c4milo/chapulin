@@ -1,0 +1,11 @@
+invariant: INV-103
+file: src/aes256_gcm.c
+catches: aes256_gcm_test
+reason: the calls take a value without CH_CPU_CONSTANT_TIME_AES, so a secret
+  key runs on instructions whose timing the caller never stated.
+  bin/aes256_gcm_test hands them CH_CPU_PROBED alone and requires CH_EINVAL.
+
+--- old
+(cpu & CH_CPU_CONSTANT_TIME_AES) != 0 &&
+--- new
+(cpu & CH_CPU_PROBED) != 0 &&

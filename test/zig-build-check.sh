@@ -169,6 +169,8 @@ configs=(
     "hash|RAND=extern TRANSPORT=tcp-nonblocking TRUST=webpki SCRAM=on HASH=on|"
     "x509-fields|RAND=extern TRANSPORT=tcp-nonblocking TRUST=webpki SCRAM=on HASH=on X509_FIELDS=on|"
     "xchacha20|RAND=extern TRANSPORT=tcp-nonblocking TRUST=webpki SCRAM=on HASH=on XCHACHA20=on|"
+    "xwing|RAND=extern TRANSPORT=tcp-nonblocking TRUST=webpki SCRAM=on HASH=on XWING=on|"
+    "aes256-gcm|RAND=extern TRANSPORT=tcp-nonblocking TRUST=webpki SUITE=aesgcm XCHACHA20=on XWING=on AES256_GCM=on|"
 )
 # The configuration of every other lib-check build in check, in its order,
 # so every value of every axis meets build.zig at least once. The server
@@ -209,6 +211,8 @@ roster=(
     "hash-quic|RAND=extern TRANSPORT=quic-nonblocking TRUST=webpki EXPORTER=off HASH=on|"
     "x509-fields-quic|RAND=extern TRANSPORT=quic-nonblocking TRUST=webpki EXPORTER=off X509_FIELDS=on|"
     "xchacha20-quic|RAND=extern TRANSPORT=quic-nonblocking TRUST=webpki EXPORTER=off XCHACHA20=on|"
+    "xwing-quic|RAND=extern TRANSPORT=quic-nonblocking TRUST=webpki EXPORTER=off XWING=on|"
+    "aes256-gcm-quic|RAND=extern TRANSPORT=quic-nonblocking TRUST=webpki SUITE=aesgcm EXPORTER=off AES256_GCM=on|"
     "certificate-request|RAND=extern TRANSPORT=tcp-nonblocking TRUST=webpki SCRAM=on HASH=on XCHACHA20=on CERTIFICATE_REQUEST=on|"
     "certificate-request-quic|RAND=extern TRANSPORT=quic-nonblocking TRUST=webpki EXPORTER=off CERTIFICATE_REQUEST=on|"
     "server-quic-keylog|RAND=extern ROLE=server TRUST=none TRANSPORT=quic-nonblocking EXPORTER=off KEYLOG=on|"

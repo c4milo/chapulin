@@ -149,9 +149,9 @@ int use_everything(void) {
     aes_public_key uninitialized;
     // ok: inv-26-aes-public-keys-only
     aes_public_key k = {{{0}}};
-    // ruleid: inv-26-aes-public-keys-only
+    // ruleid: inv-26-aes-public-keys-only, inv-26-stored-data-aes-entries
     aes_encrypt_block(&k, buf, buf);
-    // ruleid: inv-26-aes-public-keys-only
+    // ruleid: inv-26-aes-public-keys-only, inv-26-stored-data-aes-entries
     gcm_seal(&uninitialized, buf, buf, 0, buf, buf);
     // The traffic families are the other rule's, and the public-key rule
     // leaves them alone: record.c names them, and this rule reads record.c.
@@ -165,11 +165,11 @@ int use_everything(void) {
     // The name used as a value rather than called. Each of these three
     // leaves the call branch nothing to match, so the value branch is
     // what fires.
-    // ruleid: inv-26-aes-public-keys-only
+    // ruleid: inv-26-aes-public-keys-only, inv-26-stored-data-aes-entries
     block_fn fp = aes_encrypt_block;
-    // ruleid: inv-26-aes-public-keys-only
+    // ruleid: inv-26-aes-public-keys-only, inv-26-stored-data-aes-entries
     take_block_fn(&aes_encrypt_block);
-    // ruleid: inv-26-aes-public-keys-only
+    // ruleid: inv-26-aes-public-keys-only, inv-26-stored-data-aes-entries
     take_block_fn(aes_encrypt_block);
     // The call through the pointer names no aes_ symbol, so no branch
     // matches it. The line above is where the rule fires instead.

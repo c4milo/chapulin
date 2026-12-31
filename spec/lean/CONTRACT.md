@@ -55,6 +55,21 @@ Spec.MlKem.decaps     : (dk ct : ByteArray) → (P : Params := ml768) → ByteAr
                         -- implicit-reject secret J(z ‖ ct), never an error.
                         -- Line ops: `mlkem_decaps <dk> <ct>` and
                         -- `mlkem1024_decaps <dk> <ct>` → `<ss>`.
+Spec.XWing.encapsulationKey : (sk : ByteArray) → ByteArray
+                        -- draft-connolly-cfrg-xwing-kem-10 §5.2.1: the
+                        -- 1216-byte encapsulation key of a 32-byte
+                        -- decapsulation key. Line op:
+                        -- `xwing_encapsulation_key <sk>` → `<pk>`.
+Spec.XWing.encaps     : (pk eseed : ByteArray) → Option (ByteArray × ByteArray)
+                        -- §5.4.1 with the 64 bytes eseed: some (ct, ss) =
+                        -- (1120, 32) bytes; none when pk fails FIPS 203
+                        -- §7.2's checks or gives an all-zero X25519
+                        -- secret. Line op: `xwing_encaps <pk> <eseed>` →
+                        -- `<ct> <ss>` / `FAIL`.
+Spec.XWing.decaps     : (sk ct : ByteArray) → Option ByteArray
+                        -- §5.5: the 32-byte shared secret; none when ct
+                        -- gives an all-zero X25519 secret. Line op:
+                        -- `xwing_decaps <sk> <ct>` → `<ss>` / `FAIL`.
 Spec.MlDsa.verify     : (pk msg ctx sig : ByteArray) → Bool
                         -- FIPS 204 Algorithm 3 at ML-DSA-87: false for a
                         -- key other than 2592 bytes, a signature other than
@@ -1320,6 +1335,8 @@ Spec.MlKem.sizes_768         ek 1184, dk 2400, ct 1088 at ml768        -- FIPS 2
 Spec.MlKem.sizes_1024        ek 1568, dk 3168, ct 1568 at ml1024
 Spec.MlKem.byteEncode_size   (byteEncode F d).size = 32 * d            -- §4.2.1 ByteEncode_d,
 Spec.MlKem.encodeVec_size    (encodeVec n v d).size = n * (32 * d)     -- and over an n-vector
+Spec.XWing.combiner_size     (combiner ssM ssX ctX pkX).size = 32      -- §5.1
+Spec.XWing.decaps_size       decaps sk ct = some ss → ss.size = 32
 Spec.MlDsa.sizes_87          pkLen = 2592 ∧ sigLen = 4627              -- FIPS 204 Table 2
 Spec.MlDsa.verify_false_of_pk_size     pk.size ≠ pkLen → verify … = false
 Spec.MlDsa.verify_false_of_long_context  255 < ctx.size → verify … = false  -- Algorithm 3 step 1

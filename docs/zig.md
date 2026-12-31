@@ -2,13 +2,14 @@
 
 A Zig program runs chapulin's tcp-nonblocking and QUIC sessions through Zig
 values, Zig errors and session types it places in its own memory. It
-never builds a `ch_cfg` or writes a C callback. The API is twenty files
+never builds a `ch_cfg` or writes a C callback. The API is twenty-two files
 at the repository root: `chapulin.zig`, `chapulin_tcp.zig`,
 `chapulin_tcp_io.zig`, `chapulin_quic.zig`, `chapulin_quic_token.zig`,
 `chapulin_session.zig`, `chapulin_ticket.zig`, `chapulin_identity.zig`,
 `chapulin_pem.zig`, `chapulin_x509.zig`, `chapulin_dnssec.zig`,
 `chapulin_jws.zig`, `chapulin_scram.zig`, `chapulin_hash.zig`,
 `chapulin_xchacha20.zig`, `chapulin_chacha20_poly1305.zig`,
+`chapulin_xwing.zig`, `chapulin_aes256_gcm.zig`,
 `chapulin_certificate_request.zig`, `chapulin_cpu.zig`,
 `chapulin_pair.zig` and `chapulin_cfg.zig`.
 `chapulin_tcp_io.zig` holds the slice a record session's callbacks copy
@@ -25,6 +26,8 @@ a request for a client's certificate, `chapulin_pem.zig` holds `Chain`,
 `chapulin_xchacha20.zig` holds XChaCha20-Poly1305 for stored data,
 `chapulin_chacha20_poly1305.zig` holds ChaCha20-Poly1305 for a key that
 seals one message,
+`chapulin_xwing.zig` holds the X-Wing KEM,
+`chapulin_aes256_gcm.zig` holds AES-256-GCM under a 32-byte nonce,
 `chapulin_certificate_request.zig` holds new P-256 key pairs,
 certificate requests, the certificates that answer them and the
 certificates of a private authority,
@@ -109,8 +112,8 @@ configuration, and gives one module `chapulin` (docs/decisions.md 245).
 Its `tcp` is the API over the first object, and its `quic` the API over
 the second: `chapulin.tcp.tcp.Client` is a record session, and
 `chapulin.quic.quic.Client` a QUIC session. `EXPORTER`, `TX_RECORD`,
-`DNSSEC`, `JWS`, `SCRAM`, `HASH`, `X509_FIELDS`, `XCHACHA20` and
-`CERTIFICATE_REQUEST` reach the tcp-nonblocking object alone, so a program calls `chapulin.tcp.hash`.
+`DNSSEC`, `JWS`, `SCRAM`, `HASH`, `X509_FIELDS`, `XCHACHA20`, `XWING`,
+`AES256_GCM` and `CERTIFICATE_REQUEST` reach the tcp-nonblocking object alone, so a program calls `chapulin.tcp.hash`.
 
 ```zig
 const chapulin = b.dependency("chapulin", .{ .target = target, .RAND = .session, .TRANSPORT = .nonblocking, .ROLE = .both, .TRUST = .webpki, .SUITE = .aesgcm, .EXPORTER = .on });
@@ -194,6 +197,8 @@ for a `@compileError` declaration too.
 | `hash.Sha256`, `hash.Sha384`, `hash.Sha512`, `hash.Sha512_256`, `hash.sha256`, `hash.sha384`, `hash.sha512`, `hash.sha512_256`, `hash.sha3_256`, `hash.sha3_512`, `hash.Shake128`, `hash.Shake256`, `hash.shake128`, `hash.shake256`, `hash.Algorithm`, `hash.hmac`, `hash.hkdf_extract`, `hash.hkdf_expand` | `hash.h`'s 28 calls (HASH=on) |
 | `xchacha20.seal`, `xchacha20.open`, `xchacha20.SealOptions`, `xchacha20.OpenOptions`, `xchacha20.key_len`, `xchacha20.nonce_len`, `xchacha20.tag_len` | `xchacha20.h`'s two calls with a 24-byte nonce and their three lengths (XCHACHA20=on) |
 | `chacha20_poly1305.seal`, `chacha20_poly1305.open`, `chacha20_poly1305.SealOptions`, `chacha20_poly1305.OpenOptions`, `chacha20_poly1305.key_len`, `chacha20_poly1305.nonce_len`, `chacha20_poly1305.tag_len` | `xchacha20.h`'s two calls with a 12-byte nonce and their three lengths (XCHACHA20=on) |
+| `xwing.encapsulation_key`, `xwing.encapsulate`, `xwing.decapsulate`, `xwing.decapsulation_key_len`, `xwing.encapsulation_key_len`, `xwing.ciphertext_len`, `xwing.shared_secret_len`, `xwing.random_len` | `xwing.h`'s three calls and their lengths (XWING=on) |
+| `aes256_gcm.seal`, `aes256_gcm.open`, `aes256_gcm.SealOptions`, `aes256_gcm.OpenOptions`, `aes256_gcm.key_len`, `aes256_gcm.nonce_len`, `aes256_gcm.tag_len` | `aes256_gcm.h`'s two calls and their three lengths (AES256_GCM=on) |
 | `certificate_request.generate_key`, `certificate_request.key_to_pem`, `certificate_request.write`, `certificate_request.WriteOptions`, `certificate_request.request_len_max`, `certificate_request.key_random_len`, `certificate_request.key_pem_len`, `certificate_request.noise_len`, `certificate_request.names_max`, `certificate_request.name_len_max`, `certificate_request.sign_certificate`, `certificate_request.CertificateOrder`, `certificate_request.Purpose`, `certificate_request.certificate_len_max`, `certificate_request.serial_len`, `certificate_request.authority_len_max`, `certificate_request.sign_ca_certificate`, `certificate_request.CaCertificateOrder`, `certificate_request.ca_certificate_len_max`, `certificate_request.ca_name_len_max` | `certificate_request.h`'s five calls and its lengths (CERTIFICATE_REQUEST=on) |
 | `x509.Fields`, `x509.PublicKey`, `x509.Name`, `x509.Attributes`, `x509.Attribute`, `x509.Extensions`, `x509.Extension`, `x509.GeneralNames`, `x509.GeneralName`, `x509.GeneralNameTag`, `x509.Objects`, `x509.BasicConstraints`, `x509.KeyUsage`, `x509.SubjectKeyIdentifier`, `x509.AuthorityKeyIdentifier`, `x509.Integer`, `x509.Characters`, `x509.Time`, `x509.Arcs` | `x509_fields.h`'s nineteen calls (X509_FIELDS=on) |
 | `Error.Discard`, `Error.AeadLimit` | `CH_QUIC_DISCARD` (a QUIC object) |
@@ -674,6 +679,53 @@ The same object gives `chapulin.chacha20_poly1305`, whose `seal` and
 for a format that names this AEAD and derives a new key for each message,
 as COSE does (RFC 9053). Do not draw its nonces at random for many
 messages under one key.
+
+### X-Wing, a post-quantum KEM
+
+An object built with `XWING=on` gives `chapulin.xwing` (`xwing.h`,
+docs/decisions.md 370), for a program that encrypts data to the holder of
+a key. X-Wing combines ML-KEM-768 and X25519, and draft-ietf-hpke-pq names
+it MLKEM768-X25519. The caller draws every random byte.
+
+- `encapsulation_key(cpu, public, decapsulation_key)` writes the public
+  key. A new key pair is `decapsulation_key_len` random bytes and this
+  call.
+- `encapsulate(cpu, ciphertext, shared_secret, public, random)` makes a
+  new secret and the ciphertext that carries it. `random` is `random_len`
+  random bytes for this call alone, which the caller wipes. It is
+  `error.Invalid` for a key that no key pair has, and both outputs then
+  hold zeros.
+- `decapsulate(cpu, shared_secret, ciphertext, decapsulation_key)` reads
+  the secret back. A ciphertext for another key gives another secret and
+  no error, so the AEAD that takes the secret refuses the message. It is
+  `error.Invalid` for a ciphertext that no encapsulation makes, and
+  `shared_secret` then holds zeros.
+
+The shared secret is a key for a key derivation function, or for one
+message of an AEAD. X-Wing does not authenticate the sender.
+
+```zig
+const xwing = chapulin.xwing;
+var ciphertext: [xwing.ciphertext_len]u8 = undefined;
+var shared_secret: [xwing.shared_secret_len]u8 = undefined;
+try xwing.encapsulate(cpu, &ciphertext, &shared_secret, &public, &random);
+```
+
+### AES-256-GCM under a 32-byte nonce
+
+An object built with `SUITE=aesgcm AES256_GCM=on` gives
+`chapulin.aes256_gcm` (`aes256_gcm.h`, docs/decisions.md 371), for a
+program that reads or writes a file format that names this AEAD, such as
+the one of SOPS. For a format of your own, take `chapulin.xchacha20`.
+`seal` and `open` take the options of `chapulin.xchacha20` with a nonce of
+32 bytes, which the caller draws at random for each message. Both are
+`error.Invalid` for a `Cpu` without `constant_time_aes`.
+
+```zig
+const aes256_gcm = chapulin.aes256_gcm;
+var tag: [aes256_gcm.tag_len]u8 = undefined;
+try aes256_gcm.seal(cpu, ciphertext, &tag, &.{ .key = &key, .nonce = &nonce, .aad = name, .plaintext = message });
+```
 
 ### Certificate requests
 
