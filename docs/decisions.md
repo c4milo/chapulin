@@ -29754,12 +29754,14 @@ does nothing more.
       an encoder that keeps 1,024 bytes of s in its frame. They fail without the wipe under each
       compiler and level tried.
     - **Cost.** About 380 instructions for each key generation in a device object and 470 in a
-      host object, 0.1% and 0.2% at rank 3 on an Apple M-series CPU. The sampler of A still writes
-      deeper than the wipe. The cost on a Cortex-M3 is not measured.
+      host object, 0.1% and 0.2% at rank 3 on an Apple M-series CPU. A key generation takes
+      1,565 more on a Cortex-M3, 2,080 more on mips32r2 and 2,588 more on riscv32, each 0.3% or
+      less. The sampler of A still writes deeper than the wipe.
     - **What holds it.** The rows pass under Apple clang 21 and clang 23 for arm64 at `-O2`,
-      `-O3` and `-Os`, and under gcc 14.3 for x86-64 at `-O2` and `-Os`. `bin/residue_diff_test`
-      catches a mutant of INV-17 that drops the wipe. The two functions leave
-      `test/residue_exempt.txt`.
-    - **Not changed.** At `-Os` that gcc leaves bytes in rows of other calls: 3 or 4 in ML-KEM's
-      encryption and decryption, and 63 or 64 in ChaCha20's. The library and its tests compile at
-      `-O2` by default, where those rows pass.
+      `-O3` and `-Os`, and under gcc 14.3 for x86-64 and gcc 16.2 for the Cortex-M3 at `-O2` and
+      `-Os`. Without the wipe, each row of the two calls has one byte on the Cortex-M3 at `-O2`.
+      `bin/residue_diff_test` catches a mutant of INV-17 that drops the wipe. The two functions
+      leave `test/residue_exempt.txt`.
+    - **Not changed.** At `-Os` gcc 14.3 leaves bytes in rows of other calls: 3 or 4 in ML-KEM's
+      encapsulation and decapsulation, 48 in AES-256-GCM's seal and open, and 63 or 64 in
+      ChaCha20's. The library and its tests compile at `-O2` by default, where those rows pass.
