@@ -29808,3 +29808,23 @@ does nothing more.
     - **The cost.** One ML-KEM-768 decapsulation takes 38 more instructions on rv32imac, 39 on
       mips32r2 and 34 on the Cortex-M3, out of 1.2 to 1.5 million. Its stack does not grow.
     - **Not measured.** The machines above have no AVX-512, so its kernels did not run at `-Os`.
+
+376. **A host count holds the counted run alone.** The commit of decision 375 read 99.7% more
+    instructions in `ghash_data` over 64 KiB on arm64, in code that held the same instructions as
+    before.
+
+    - **The cause.** A program ran each row once, zeroed callgrind's counts with
+      `CALLGRIND_ZERO_STATS`, ran the row again and dumped (decision 235). The zeroing left some
+      counts of the first run in the cost lines that `tools/callgrind-own.py` adds up, though not
+      in the dump's `summary:` line. Every one of the 59 AES-128-GCM record rows held some: 8 to
+      226 instructions on the code before decision 375. On the code after it, `ghash_data` and
+      `compute_tag` held their whole first hash.
+    - **The change.** callgrind starts with `--collect-atstart=no`, and `CALLGRIND_TOGGLE_COLLECT`
+      turns the collection on for the counted run alone, so there is nothing to zero.
+      `tools/callgrind-own.py` now fails where the cost lines of a dump do not add up to its
+      `summary:` line. They add up in all of those rows, before and after decision 375's change,
+      which costs `ghash_data` 20 instructions of 63,061.
+    - **The recorded counts.** Counts fall a little where the old ones held those instructions.
+      That fall is the counter's and not the code's.
+    - **Not changed.** The SDE counts (`bench/insn-sde.sh`) and the device counts do not run
+      under callgrind.
