@@ -15,8 +15,8 @@
 # The programs are bench/primitives.sh's and bench/record.sh's, which
 # --build compiles into BENCH_BUILD_DIR with -DBENCH_CALLGRIND added. Their
 # --count option runs each row's operation once, then once more between a
-# CALLGRIND_ZERO_STATS and a CALLGRIND_DUMP_STATS_AT, so each dump holds
-# one operation. tools/callgrind-own.py sums the instructions the dump
+# CALLGRIND_TOGGLE_COLLECT and a second one, and callgrind collects nothing
+# elsewhere (--collect-atstart=no), so each dump holds one operation. tools/callgrind-own.py sums the instructions the dump
 # counted in the program's own code: glibc picks its memcpy and memset
 # from the CPU it starts on, so a count that held them would differ from
 # one runner to the next.
@@ -90,6 +90,7 @@ count_program() { # $1 = a directory of its own; the rest = the program and its 
     shift
     mkdir -p "$dir"
     if ! "$VALGRIND" --tool=callgrind --compress-strings=no --compress-pos=no --dump-instr=no \
+        --collect-atstart=no \
         --callgrind-out-file="$dir/cg.out" "$@" >"$dir/rows" 2>"$dir/log"; then
         echo "FAIL host insn count: $* failed under valgrind" >&2
         tail -20 "$dir/log" >&2

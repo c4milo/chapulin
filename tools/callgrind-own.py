@@ -21,6 +21,11 @@ next cost line is the inclusive cost of a call, and every other line that
 starts with a digit or a sign is a self cost whose last field is Ir. A
 cost line leaves out a cost of zero, so a line of the position alone
 costs nothing.
+
+The dump's summary: line holds the instructions callgrind counted since the
+dump before it. The self costs of every object have to add up to it. A dump
+where they do not holds counts of another run, so this fails on one
+(docs/decisions.md 376).
 """
 
 import os
@@ -28,16 +33,21 @@ import sys
 
 
 def own_cost(program, path):
-    """The label and the self Ir in program's object of one dump."""
+    """The label of one dump, the self Ir in program's object, the self Ir in
+    every object, and the Ir of the summary: line."""
     label = None
     current = None
     after_calls = False
     total = 0
+    every = 0
+    summary = None
     with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
             line = line.rstrip("\n")
             if line.startswith("desc: Trigger: Client Request: "):
                 label = line[len("desc: Trigger: Client Request: "):]
+            elif line.startswith("summary: "):
+                summary = int(line.split()[-1])
             elif line.startswith("ob="):
                 current = line[3:]
             elif line.startswith("calls="):
@@ -49,9 +59,11 @@ def own_cost(program, path):
                 fields = line.split()
                 # A cost line leaves out a zero cost, so a line of one
                 # field, the position alone, costs nothing.
-                if len(fields) > 1 and current is not None and os.path.realpath(current) == program:
-                    total += int(fields[-1])
-    return label, total
+                if len(fields) > 1:
+                    every += int(fields[-1])
+                    if current is not None and os.path.realpath(current) == program:
+                        total += int(fields[-1])
+    return label, total, every, summary
 
 
 def main():
@@ -60,9 +72,13 @@ def main():
         return 2
     program = os.path.realpath(sys.argv[1])
     for path in sys.argv[2:]:
-        label, total = own_cost(program, path)
+        label, total, every, summary = own_cost(program, path)
         if label is None:
             print("callgrind-own: %s holds no client request label" % path, file=sys.stderr)
+            return 1
+        if every != summary:
+            print("callgrind-own: the self costs of %s add up to %d, and its summary line says %s"
+                  % (path, every, summary), file=sys.stderr)
             return 1
         if total == 0:
             print("callgrind-own: %s counts no instruction in %s" % (path, program),
