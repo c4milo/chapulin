@@ -216,8 +216,8 @@ static uint32_t load32(const uint8_t *p) {
 }
 
 // chacha20.c's QUARTERROUND on four lanes at once. The attribute, here and
-// on scalar_quarter_round, bounds the depth of a pass: at -Os gcc 16 kept
-// both apart, so a pass kept its state in memory and wrote up to 1,368
+// on the three rounds below, bounds the depth of a pass: at -Os gcc 16 kept
+// the quarter rounds apart, so a pass kept its state in memory and wrote up to 1,368
 // bytes deep, where its entry wipes 1,280 (docs/decisions.md 375).
 static inline __attribute__((always_inline)) void quarter_round(lanes *a, lanes *b, lanes *c,
                                                                 lanes *d) {
@@ -233,7 +233,7 @@ static inline __attribute__((always_inline)) void quarter_round(lanes *a, lanes 
 
 // One double round of RFC 8439 §2.3 on one group: the four column
 // rounds, then the four diagonal rounds, as chacha20.c's block runs them.
-static inline void double_round(lanes x[16]) {
+static inline __attribute__((always_inline)) void double_round(lanes x[16]) {
     quarter_round(&x[0], &x[4], &x[8], &x[12]);
     quarter_round(&x[1], &x[5], &x[9], &x[13]);
     quarter_round(&x[2], &x[6], &x[10], &x[14]);
@@ -344,7 +344,7 @@ static inline __attribute__((always_inline)) void scalar_quarter_round(uint32_t 
 }
 
 // double_round on the one block in x.
-static inline void scalar_double_round(uint32_t x[16]) {
+static inline __attribute__((always_inline)) void scalar_double_round(uint32_t x[16]) {
     scalar_quarter_round(&x[0], &x[4], &x[8], &x[12]);
     scalar_quarter_round(&x[1], &x[5], &x[9], &x[13]);
     scalar_quarter_round(&x[2], &x[6], &x[10], &x[14]);

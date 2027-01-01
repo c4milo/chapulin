@@ -29789,7 +29789,9 @@ does nothing more.
       refused, because every path would pay for it at `-O2`, where none writes so deep.
     - **ChaCha20's 128-bit and SVE2 paths.** gcc 16.2 for arm64 kept `quarter_round` and
       `scalar_quarter_round` of `chacha20_vector.c` apart too. With Ubuntu's flags a pass wrote
-      1,368 bytes deep and left up to 56 bytes of keystream. Both are `always_inline` now.
+      1,368 bytes deep and left up to 56 bytes of keystream. Both are `always_inline` now, and so
+      are the double rounds that call them, which gcc otherwise keeps apart where two functions use
+      them.
     - **Poly1305's AVX2 kernel.** With Ubuntu's flags its frames reached 2,624 bytes at `-Os`, and
       7 bytes stayed below the 2,560 that its entry wiped. `always_inline` on its helpers cleared
       them but left the frames as deep, so `POLY1305_AVX2_BELOW_LEN` is 2,688 now.
