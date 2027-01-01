@@ -4067,6 +4067,20 @@ bin/residue_diff_host: $(RESIDUE_DIFF_SRCS) $(call host_srcs,$(RESIDUE_DIFF_HOST
 	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME $(HOST_SUITE_DEF) $(RESIDUE_DIFF_HOST_DEF) -Isrc \
 	  -Iinclude/chapulin -Iinclude -I. -Itest -o $@ $(RESIDUE_DIFF_SRCS) \
 	  $(call host_srcs,$(RESIDUE_DIFF_HOST_LIB))
+# The same two checks at -Os, the level of a firmware build that counts its
+# bytes (docs/decisions.md 375). There gcc keeps a small function apart that
+# -O2 inlines, so a value that stays in registers at -O2 goes through a
+# frame. The last -O on the line is the one that counts.
+bin/residue_diff_test_os: $(RESIDUE_DIFF_SRCS) $(RESIDUE_DIFF_LIB) test/residue_diff.h $(HDRS) $(TESTH)
+	@mkdir -p bin
+	$(CC) $(CFLAGS) $(RESIDUE_DIFF_DEF) -Os -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ \
+	  $(RESIDUE_DIFF_SRCS) $(RESIDUE_DIFF_LIB)
+bin/residue_diff_host_os: $(RESIDUE_DIFF_SRCS) $(call host_srcs,$(RESIDUE_DIFF_HOST_LIB)) test/residue_diff.h \
+                          $(HDRS) $(TESTH)
+	@mkdir -p bin
+	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME $(HOST_SUITE_DEF) $(RESIDUE_DIFF_HOST_DEF) -Os -Isrc \
+	  -Iinclude/chapulin -Iinclude -I. -Itest -o $@ $(RESIDUE_DIFF_SRCS) \
+	  $(call host_srcs,$(RESIDUE_DIFF_HOST_LIB))
 # What chacha20.c's portable entries leave on the stack: the depth of each
 # body under its entry, inside CHACHA20_BELOW_LEN, and no key and no
 # block's rounds below chacha20_block and a device object's chacha20_xor
@@ -6391,7 +6405,7 @@ HOST_BINS := $(if $(HOST_TARGET),bin/tcp_blocking_loop_host bin/tcp_nonblocking_
                                  bin/chacha20_equiv_test bin/poly1305_equiv_test bin/aead_avx2_equiv_test \
                                  bin/aead_avx512_equiv_test \
                                  bin/sha2_equiv_test bin/sha3_hw_equiv_test bin/sha3_equiv_test_host \
-                                 bin/residue_diff_host \
+                                 bin/residue_diff_host bin/residue_diff_host_os \
                                  bin/mlkem_hw_equiv_test \
                                  bin/mlkem_vector_equiv_test bin/mlkem_avx2_equiv_test bin/hash_runtime_test \
                                  bin/mldsa_vector_equiv_test bin/mldsa_runtime_test \
@@ -6683,7 +6697,7 @@ CHECK_BUILDS := bin/tlsclient bin/tlsclient_ecdsa bin/tlsclient_ca bin/tlsclient
 # host test passed; check-skips says which were left out.
 CHECK_RUN_BINS := unit unit_ca unit_pq drbg_test softmul_test rsa_test rsa_sign_test sha3_test sha3_equiv_test \
                   chacha20_wipe_test poly1305_wipe_test x25519_wipe_test p256_ecdh_wipe_test hmac_wipe_test \
-                  sha256_wipe_test sha256_wipe_test_no_tail residue_diff_test \
+                  sha256_wipe_test sha256_wipe_test_no_tail residue_diff_test residue_diff_test_os \
                   sha512_test \
                   hkdf384_test p384_test p256_field_test p256_ecdh_test p256_sign_test p256_sign_fault_test \
                   rsa_pkcs1_test \

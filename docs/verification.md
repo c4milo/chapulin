@@ -6706,6 +6706,9 @@ measured, not proved:
 - `bin/residue_diff_test` and `bin/residue_diff_host` run each entry twice
   with two secrets, under each `ch_cfg.cpu` value in a host object, and
   require no byte of the dead stack below it to differ.
+- `bin/residue_diff_test_os` and `bin/residue_diff_host_os` are the same
+  two binaries at `-Os`, where gcc keeps functions apart that `-O2`
+  inlines (decision 375).
 
 `mlk_pke_encrypt` wipes `MLKEM_BELOW_LEN` bytes below its own frame after
 it compresses the ciphertext (decision 372), and `mlk_pke_keygen` after

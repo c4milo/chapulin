@@ -1,0 +1,13 @@
+invariant: INV-17
+file: src/chacha20_avx2_lanes.h
+catches: residue_diff_host_os
+reason: the AVX2 kernel's quarter round may be a function apart, which gcc
+  makes of it at -Os. Then a pass keeps all of its state in memory, and its
+  frames reach below the CHACHA20_XOR_BELOW_LEN bytes that chacha20_xor_cpu
+  wipes. bin/residue_diff_host_os finds keystream there.
+
+--- old
+static inline __attribute__((always_inline)) void quarter_round(lanes *a, lanes *b, lanes *c,
+                                                                lanes *d) {
+--- new
+static __attribute__((noinline)) void quarter_round(lanes *a, lanes *b, lanes *c, lanes *d) {

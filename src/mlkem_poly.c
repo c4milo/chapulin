@@ -33,15 +33,13 @@ static int16_t mlk_barrett_mul(int16_t a, int16_t z, int16_t z_twisted) {
     return (int16_t)(product - multiple);
 }
 
-// a in (-q, q) -> its canonical representative in [0, q). Branchless: the
-// arithmetic shift spreads the sign bit to a mask of q for negatives.
+// a in (-q, q) -> its canonical representative in [0, q): a's sign, shifted, masks the q added.
 static uint16_t mlk_freeze(int16_t a) {
     return (uint16_t)(int16_t)(a + ((a >> 15) & MLKEM_Q));
 }
 
-// round(2^d * x / q) mod 2^d for x in [0, q), as a multiply-shift with no
-// divide. 1290168 = ceil(2^32 / q); the +1664 supplies the rounding, and
-// the rounding is exact only with the ceiling, not the floor.
+// round(2^d * x / q) mod 2^d for x in [0, q), as a multiply-shift with no divide. 1290168 =
+// ceil(2^32 / q); the +1664 supplies the rounding, exact only with the ceiling, not the floor.
 static uint16_t mlk_compress(uint16_t x, unsigned d) {
     // x < q and d <= 11, so the left operand is under 2^23 and this is a
     // 32x32 product: the decomposition keeps it off the M3's variable-time
@@ -303,10 +301,10 @@ static void mlk_poly_decompress_10(mlk_poly *p, const uint8_t *in) {
 #endif
 
 #if MLK_HOLDS_1024
-// ByteEncode_11 of Compress_11: eight coefficients in eleven bytes.
+// ByteEncode_11 of Compress_11: eight coefficients in eleven bytes. t is wiped as Compress_4's is.
 static void mlk_poly_compress_11(uint8_t *out, const mlk_poly *p) {
+    uint16_t t[8];
     for (size_t j = 0; j < 32; j++) {
-        uint16_t t[8];
         for (size_t k = 0; k < 8; k++) {
             t[k] = mlk_compress(mlk_freeze(p->coeffs[8 * j + k]), 11);
         }
@@ -322,6 +320,7 @@ static void mlk_poly_compress_11(uint8_t *out, const mlk_poly *p) {
         out[11 * j + 9] = (uint8_t)((t[6] >> 6) | (t[7] << 5));
         out[11 * j + 10] = (uint8_t)(t[7] >> 3);
     }
+    ct_wipe(t, sizeof t);
 }
 
 static void mlk_poly_decompress_11(mlk_poly *p, const uint8_t *in) {
@@ -344,10 +343,11 @@ static void mlk_poly_decompress_11(mlk_poly *p, const uint8_t *in) {
 #endif
 
 #if MLK_HOLDS_768
-// ByteEncode_4 of Compress_4: two coefficients in a byte.
+// ByteEncode_4 of Compress_4: two coefficients in a byte. t is wiped here, because the wipe below
+// mlkem.c's encryption can miss the 8 bytes under its frame (docs/decisions.md 375).
 static void mlk_poly_compress_4(uint8_t *out, const mlk_poly *p) {
+    uint16_t t[8];
     for (size_t i = 0; i < 32; i++) {
-        uint16_t t[8];
         for (size_t j = 0; j < 8; j++) {
             t[j] = mlk_compress(mlk_freeze(p->coeffs[8 * i + j]), 4);
         }
@@ -356,6 +356,7 @@ static void mlk_poly_compress_4(uint8_t *out, const mlk_poly *p) {
         out[4 * i + 2] = (uint8_t)(t[4] | (t[5] << 4));
         out[4 * i + 3] = (uint8_t)(t[6] | (t[7] << 4));
     }
+    ct_wipe(t, sizeof t);
 }
 
 static void mlk_poly_decompress_4(mlk_poly *p, const uint8_t *in) {
@@ -367,10 +368,10 @@ static void mlk_poly_decompress_4(mlk_poly *p, const uint8_t *in) {
 #endif
 
 #if MLK_HOLDS_1024
-// ByteEncode_5 of Compress_5: eight coefficients in five bytes.
+// ByteEncode_5 of Compress_5: eight coefficients in five bytes. t is wiped as Compress_4's is.
 static void mlk_poly_compress_5(uint8_t *out, const mlk_poly *p) {
+    uint16_t t[8];
     for (size_t i = 0; i < 32; i++) {
-        uint16_t t[8];
         for (size_t j = 0; j < 8; j++) {
             t[j] = mlk_compress(mlk_freeze(p->coeffs[8 * i + j]), 5);
         }
@@ -380,6 +381,7 @@ static void mlk_poly_compress_5(uint8_t *out, const mlk_poly *p) {
         out[5 * i + 3] = (uint8_t)((t[4] >> 4) | (t[5] << 1) | (t[6] << 6));
         out[5 * i + 4] = (uint8_t)((t[6] >> 2) | (t[7] << 3));
     }
+    ct_wipe(t, sizeof t);
 }
 
 static void mlk_poly_decompress_5(mlk_poly *p, const uint8_t *in) {
@@ -469,10 +471,9 @@ void mlk_poly_decompress(mlk_poly *p, const uint8_t *in, unsigned rank) {
 
 // Constant time: the message is secret, so each coefficient is a mask of its bit and (q+1)/2,
 // never a choice between two values. The bit is read back from a volatile object before the mask
-// is built. A compiler that knows a value is 0 or 1 may write `(0 - bit) & 1665` as a choice
-// between 1665 and 0, and clang for x86-64 wrote that choice as a jump on the bit (docs/
-// decisions.md 125). What a volatile read returns the compiler cannot know, so the mask stays
-// arithmetic. The last store leaves no message bit in the object.
+// is built. Of a value it knew to be 0 or 1, clang for x86-64 wrote `(0 - bit) & 1665` as a jump on
+// the bit (docs/decisions.md 125). What a volatile read returns no compiler knows, so the mask
+// stays arithmetic. The last store leaves no message bit in the object.
 void mlk_poly_frommsg(mlk_poly *p, const uint8_t msg[32]) {
     volatile uint32_t opaque = 0;
     for (size_t i = 0; i < 32; i++) {
