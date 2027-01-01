@@ -29765,3 +29765,32 @@ does nothing more.
     - **Not changed.** At `-Os` gcc 14.3 leaves bytes in rows of other calls: 3 or 4 in ML-KEM's
       encapsulation and decapsulation, 48 in AES-256-GCM's seal and open, and 63 or 64 in
       ChaCha20's. The library and its tests compile at `-O2` by default, where those rows pass.
+      Decision 375 clears them.
+
+375. **The stack wipes hold at `-Os` too, and the residue check runs there.** Decision 374 lists the
+    rows that gcc 14.3 left bytes in at `-Os`. A firmware build that counts its bytes compiles at
+    that level, so they are residue and not a matter of the test. gcc 16.2 left bytes in the same
+    rows. There were three causes.
+
+    - **ML-KEM's compression.** `mlk_poly_compress` is a leaf function under gcc for x86-64, so its
+      eight coefficients lay in the red zone, right under the return address. `wipe_frame` calls
+      `ct_wipe`, so its own frame has 8 bytes of padding there, and four coefficients stayed. A
+      decapsulation makes them from the decrypted message. A longer array does not reach them: gcc
+      pads the longer frame too. So `mlk_poly_compress_4`, `_5` and `_11` wipe the array they name.
+    - **GHASH's products.** At `-Os` gcc keeps `ghash_add_products` apart. It computed the three
+      products of a block into a struct of its own, so 48 bytes of them, or 56 under gcc 16.2,
+      stayed in its frame after an AES-256-GCM call, on x86-64 and under gcc 16.2 on arm64. It now
+      adds each product to the sums from its register and has no such struct.
+    - **ChaCha20's AVX2 kernel.** At `-Os` gcc kept `quarter_round` apart, so a pass held its whole
+      state in memory and wrote 1,368 bytes deep, and `chacha20_xor_cpu` wipes 1,280. The function
+      is now `always_inline`, as the double round around it is (decision 206). A longer wipe was
+      refused, because every path would pay for it at `-O2`, where none writes so deep.
+    - **Refused: `always_inline` for GHASH.** It cleared the bytes too, but gcc 16.2's code for
+      `gcm_arm64.c` grew from 5,916 instructions to 6,105 at `-O2`. The form above keeps 5,916.
+    - **What holds it.** `bin/residue_diff_test_os` and `bin/residue_diff_host_os` are the two
+      residue binaries at `-Os`, and check runs both. Three mutants of INV-17 bring the bytes back,
+      one for each cause. The rows pass at `-Os` under gcc 14.3 and 16.2 for x86-64, gcc 16.2 for
+      arm64, mips32r2 and riscv32, and Apple clang 21 and clang 23 for arm64.
+    - **The cost.** One ML-KEM-768 decapsulation takes 38 more instructions on rv32imac, 39 on
+      mips32r2 and 34 on the Cortex-M3, out of 1.2 to 1.5 million. Its stack does not grow.
+    - **Not measured.** The machines above have no AVX-512, so its kernels did not run at `-Os`.

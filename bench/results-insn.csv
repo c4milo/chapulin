@@ -7,7 +7,7 @@ x25519_scalarmult,34971552,28673844,2516
 p256_ecdsa_verify,46029602,46029602,1572
 rsa_pss_verify_3072,11654993,11654993,3824
 mlkem_keygen,1185516,1185516,5988
-mlkem_decaps,1451638,1415646,7404
+mlkem_decaps,1451677,1415687,7404
 handshake_crypto,82420193,69824777,4856
-handshake_crypto_pq,86337538,73706131,10516
+handshake_crypto_pq,86337577,73706172,10516
 # at 500 MHz and 1.0 IPC: sha256_1kib 0.137 ms, hkdf_expand_label_32b 0.052 ms, aead_seal_1kib 0.171 ms, x25519_scalarmult 69.943 ms, p256_ecdsa_verify 92.059 ms, rsa_pss_verify_3072 23.310 ms, handshake_crypto 164.840 ms

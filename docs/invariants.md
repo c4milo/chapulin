@@ -9989,6 +9989,12 @@ last `ROLE=server` stub, as the entry said it would.
   an encoder that keeps a copy of s, so they fail without the wipe under
   each compiler. `bin/residue_diff_test` catches
   `inv17-mlkem-keygen-skips-wipe-below`.
+  `bin/residue_diff_test_os` and `bin/residue_diff_host_os` are the same
+  two binaries at `-Os`, where gcc keeps small functions apart that `-O2`
+  inlines (decision 375). The first catches
+  `inv17-mlkem-compress-keeps-coefficients`, and the second catches
+  `inv17-ghash-products-in-a-frame` and, on a CPU with AVX2,
+  `inv17-chacha20-avx2-quarter-round-apart`.
   `bin/residue_diff_test`, a device object's build, and
   `bin/residue_diff_host`, a host object's, run each call of a row twice,
   with two secrets and the same public inputs, and fail on a byte of the

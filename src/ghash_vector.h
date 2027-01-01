@@ -363,9 +363,8 @@ static inline ghash_vector ghash_halves_at(const ghash_state *s, size_t i, int o
     return *(const volatile ghash_vector_bytes *)at;
 }
 
-// sums = the three products of the element x and power i, read as own
-// says, or sums += them. The low words sit in lane 1 and the high words
-// in lane 0, and the words added sit in both lanes.
+// sums = the three products of the element x and power i, read as own says. The low words sit in
+// lane 1 and the high words in lane 0, and the words added sit in both lanes.
 static inline void ghash_start_sums(const ghash_state *s, ghash_sums *sums, ghash_vector x,
                                     size_t i, int own) {
     ghash_vector power = ghash_power_at(s, i, own);
@@ -374,13 +373,14 @@ static inline void ghash_start_sums(const ghash_state *s, ghash_sums *sums, ghas
     sums->middle = ghash_multiply_lane0(ghash_halves_added(x), ghash_halves_at(s, i, own));
 }
 
+// sums += those products, each from its register, so no frame holds one (docs/decisions.md 375).
 static inline void ghash_add_products(const ghash_state *s, ghash_sums *sums, ghash_vector x,
                                       size_t i, int own) {
-    ghash_sums products;
-    ghash_start_sums(s, &products, x, i, own);
-    sums->low = ghash_xor(sums->low, products.low);
-    sums->high = ghash_xor(sums->high, products.high);
-    sums->middle = ghash_xor(sums->middle, products.middle);
+    ghash_vector power = ghash_power_at(s, i, own);
+    sums->low = ghash_xor(sums->low, ghash_multiply_lane1(x, power));
+    sums->high = ghash_xor(sums->high, ghash_multiply_lane0(x, power));
+    ghash_vector middle = ghash_multiply_lane0(ghash_halves_added(x), ghash_halves_at(s, i, own));
+    sums->middle = ghash_xor(sums->middle, middle);
 }
 
 // The sum of products modulo the field polynomial, the paragraphs at the

@@ -1,0 +1,28 @@
+invariant: INV-17
+file: src/ghash_vector.h
+catches: residue_diff_host_os
+reason: ghash_add_products computes the three products of a block into an
+  object of its own, and a compiler keeps the function apart, as gcc does at
+  -Os. So its frame holds products of the hash subkey, and no wipe follows
+  it in an AES-256-GCM seal or open. bin/residue_diff_host_os finds them.
+
+--- old
+static inline void ghash_add_products(const ghash_state *s, ghash_sums *sums, ghash_vector x,
+                                      size_t i, int own) {
+    ghash_vector power = ghash_power_at(s, i, own);
+    sums->low = ghash_xor(sums->low, ghash_multiply_lane1(x, power));
+    sums->high = ghash_xor(sums->high, ghash_multiply_lane0(x, power));
+    ghash_vector middle = ghash_multiply_lane0(ghash_halves_added(x), ghash_halves_at(s, i, own));
+    sums->middle = ghash_xor(sums->middle, middle);
+}
+--- new
+static __attribute__((noinline)) void ghash_add_products(const ghash_state *s, ghash_sums *sums,
+                                                         ghash_vector x, size_t i, int own) {
+    volatile ghash_sums products;
+    ghash_sums now;
+    ghash_start_sums(s, &now, x, i, own);
+    products = now;
+    sums->low = ghash_xor(sums->low, products.low);
+    sums->high = ghash_xor(sums->high, products.high);
+    sums->middle = ghash_xor(sums->middle, products.middle);
+}

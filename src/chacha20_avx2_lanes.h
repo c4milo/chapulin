@@ -145,8 +145,12 @@ static uint32_t load32(const uint8_t *p) {
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
-// chacha20.c's QUARTERROUND on eight lanes at once.
-static inline void quarter_round(lanes *a, lanes *b, lanes *c, lanes *d) {
+// chacha20.c's QUARTERROUND on eight lanes at once. The attribute bounds
+// the depth of a pass: at -Os gcc 14 and 16 kept this function apart, so a
+// pass kept its whole state in memory and wrote up to 1,368 bytes deep,
+// where its entry wipes 1,280 (docs/decisions.md 375).
+static inline __attribute__((always_inline)) void quarter_round(lanes *a, lanes *b, lanes *c,
+                                                                lanes *d) {
     *a = lanes_add(*a, *b);
     *d = lanes_rotate_left_16(lanes_xor(*d, *a));
     *c = lanes_add(*c, *d);
