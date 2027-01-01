@@ -29694,8 +29694,8 @@ does nothing more.
     - **No more stack.** The sampler of the public matrix writes deeper than the wipe: 2,208 bytes
       or more in a device object, and 4,336 in the AVX2 copy.
     - **Cost.** About 490 instructions for each call, 0.2% of an encapsulation or a decapsulation
-      at rank 3 on an Apple M-series CPU with `ch_cfg.cpu` 0x1. The cost on a Cortex-M3 is not
-      measured.
+      at rank 3 on an Apple M-series CPU with `ch_cfg.cpu` 0x1. A decapsulation takes 1,565 more
+      on a Cortex-M3, 2,080 more on mips32r2 and 2,588 more on riscv32, each 0.2% or less.
     - **What holds it.** The four rows lose their mark, in both residue binaries. Two mutants of
       INV-17 drop the wipe and cut it to 64 bytes, and `bin/residue_diff_host` catches both. No
       binary measures the depth of the callees, because the sampler of the public matrix would
