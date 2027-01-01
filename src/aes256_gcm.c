@@ -38,9 +38,9 @@ static void write_bits(uint8_t out[8], size_t len) {
 }
 
 // GHASH over n bytes, the last block padded with zeros (section 7.1, step
-// 4). gcm_hash_data_hw gets whole blocks alone, because clang leaves the
-// hash so far in dead stack when that function pads a partial block
-// (docs/decisions.md 371).
+// 4). gcm_hash_data_hw gets whole blocks alone. Before docs/decisions.md
+// 373, clang left the hash so far in dead stack when that function padded a
+// partial block.
 static void hash_padded(const gcm_state *s, const uint8_t *data, size_t n, uint8_t acc[AES_BLOCK]) {
     size_t rest = n % AES_BLOCK;
     gcm_hash_data_hw(acc, s->subkey, NULL, data, n - rest);

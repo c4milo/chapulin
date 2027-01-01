@@ -9656,7 +9656,12 @@ last `ROLE=server` stub, as the entry said it would.
   in it. `ghash-hw-powers-wipe-skipped` stops that wipe before the powers,
   `ghash-hw-sums-past-wipe` moves the sums past its end, and
   `ghash-hw-powers-held-in-registers` reads the powers through an ordinary
-  pointer; each requires the binary to fail. `gcm_hw.c`'s one-pass seal
+  pointer; each requires the binary to fail. The loop pads a partial last
+  block before the accumulator is live, so no call to `memcpy` makes the
+  compiler write the accumulator to a stack slot (decision 373). The same
+  binary hashes data that ends in five bytes, requires the accumulator
+  before them nowhere in its copy, and catches
+  `inv17-ghash-hw-pads-after-passes`. `gcm_hw.c`'s one-pass seal
   and open keep their powers, sums and each pass's keystream in one state
   they wipe when the call ends, and write each pass's output over its
   keystream, so no keystream stays live to that wipe; the same binary
