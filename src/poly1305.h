@@ -51,7 +51,7 @@ void poly1305_update_unwiped_native(poly1305 *p, const uint8_t *in, size_t n);
 // measures each path and requires it inside its length.
 #define POLY1305_NATIVE_BELOW_LEN 512
 #define POLY1305_VECTOR_BELOW_LEN 1536
-#define POLY1305_AVX2_BELOW_LEN 2560
+#define POLY1305_AVX2_BELOW_LEN 2688
 #define POLY1305_IFMA_BELOW_LEN 2816
 #endif
 
