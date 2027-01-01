@@ -29824,7 +29824,10 @@ does nothing more.
       `tools/callgrind-own.py` now fails where the cost lines of a dump do not add up to its
       `summary:` line. They add up in all of those rows, before and after decision 375's change,
       which costs `ghash_data` 20 instructions of 63,061.
-    - **The recorded counts.** Counts fall a little where the old ones held those instructions.
-      That fall is the counter's and not the code's.
+    - **The recorded counts.** On arm64 538 counts fall, because the old ones held those
+      instructions: most by less than 1%, `rsa_pss_sign_2048` on the portable path by 50.6 million
+      (6%), and `sha256/64` on the SHA-256 instructions from 1,382 to 822. In a container the
+      `summary:` line of those two rows was the same under both methods, within 2 instructions. On
+      x86-64 both methods gave the same counts on CI's runner.
     - **Not changed.** The SDE counts (`bench/insn-sde.sh`) and the device counts do not run
       under callgrind.
