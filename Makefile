@@ -13207,6 +13207,13 @@ BRANCH_SRCS := src/ct.c src/ct_wipe.c src/sha256.c src/sha3.c src/hkdf.c src/cha
 # the canary and no byte of the array. Every other spec held its count:
 # each entry calls the wipe after every ladder, so no entry tests a path.
 #
+# mlkem.c's four entries under Bootlin's gcc 16.2, mips32r2-gcc,
+# mips32r2-gcc-O2, rv32imac-gcc and rv32ic-gcc, rose from 19 to 20 when
+# mlk_pke_encrypt began to wipe the stack below its frame
+# (docs/decisions.md 372). The new branch is in wipe_frame: the test of the
+# stack-protector canary beside the 2,048 bytes of the wipe. It reads the
+# canary and no byte of the array. Every other spec held its count.
+#
 # m3-gcc's hkdf.c rose from 19 to 20 when ARM_GNU_VERSION moved from
 # 15.3.rel1 to 16.2.rel1. Each of the 20 branches was read: they test
 # key_len, hash_len, out_len, info_len, label_len and ctx_len, salt against
@@ -13254,25 +13261,25 @@ BRANCH_CEILING := \
   m3-gcc/src/aes_extern.c:0 m3-gcc/src/gcm.c:15 m3-gcc/src/rsa_sign.c:28 m3-gcc/src/rsa_pss_encode.c:4 mips32r2-gcc/src/ct.c:1 mips32r2-gcc/src/ct_wipe.c:3 \
   mips32r2-gcc/src/sha256.c:16 mips32r2-gcc/src/sha3.c:22 mips32r2-gcc/src/hkdf.c:22 \
   mips32r2-gcc/src/chacha20.c:10 mips32r2-gcc/src/poly1305.c:17 mips32r2-gcc/src/aead.c:4 \
-  mips32r2-gcc/src/x25519.c:25 mips32r2-gcc/src/p256_field.c:20 mips32r2-gcc/src/mlkem.c:19 \
+  mips32r2-gcc/src/x25519.c:25 mips32r2-gcc/src/p256_field.c:20 mips32r2-gcc/src/mlkem.c:20 \
   mips32r2-gcc/src/mlkem_poly.c:28 mips32r2-gcc/src/mlkem_sample.c:14 mips32r2-gcc/src/drbg.c:9 mips32r2-gcc/src/softmul.c:0 \
   mips32r2-gcc/src/aes.c:3 mips32r2-gcc/src/quic_aes_soft.c:12 mips32r2-gcc/src/aes_extern.c:0 \
   mips32r2-gcc/src/gcm.c:21 mips32r2-gcc/src/rsa_sign.c:29 mips32r2-gcc/src/rsa_pss_encode.c:4 \
   mips32r2-gcc-O2/src/ct.c:2 mips32r2-gcc-O2/src/ct_wipe.c:6 mips32r2-gcc-O2/src/sha256.c:24 mips32r2-gcc-O2/src/sha3.c:33 \
   mips32r2-gcc-O2/src/hkdf.c:27 mips32r2-gcc-O2/src/chacha20.c:11 mips32r2-gcc-O2/src/poly1305.c:24 \
   mips32r2-gcc-O2/src/aead.c:5 mips32r2-gcc-O2/src/x25519.c:32 mips32r2-gcc-O2/src/p256_field.c:30 \
-  mips32r2-gcc-O2/src/mlkem.c:19 \
+  mips32r2-gcc-O2/src/mlkem.c:20 \
   mips32r2-gcc-O2/src/mlkem_poly.c:30 mips32r2-gcc-O2/src/mlkem_sample.c:16 mips32r2-gcc-O2/src/drbg.c:10 mips32r2-gcc-O2/src/softmul.c:0 \
   rv32imac-gcc/src/ct.c:1 rv32imac-gcc/src/ct_wipe.c:4 rv32imac-gcc/src/sha256.c:16 rv32imac-gcc/src/sha3.c:25 rv32imac-gcc/src/hkdf.c:23 \
   rv32imac-gcc/src/chacha20.c:11 rv32imac-gcc/src/poly1305.c:17 rv32imac-gcc/src/aead.c:4 \
-  rv32imac-gcc/src/x25519.c:25 rv32imac-gcc/src/p256_field.c:20 rv32imac-gcc/src/mlkem.c:19 \
+  rv32imac-gcc/src/x25519.c:25 rv32imac-gcc/src/p256_field.c:20 rv32imac-gcc/src/mlkem.c:20 \
   rv32imac-gcc/src/mlkem_poly.c:29 rv32imac-gcc/src/mlkem_sample.c:14 rv32imac-gcc/src/drbg.c:10 rv32imac-gcc/src/softmul.c:0 \
   rv32imac-gcc/src/aes.c:4 rv32imac-gcc/src/quic_aes_soft.c:12 rv32imac-gcc/src/aes_extern.c:0 \
   rv32imac-gcc/src/gcm.c:23 rv32imac-gcc/src/rsa_sign.c:29 rv32imac-gcc/src/rsa_pss_encode.c:5 \
   rv32ic-gcc/src/ct.c:1 rv32ic-gcc/src/ct_wipe.c:4 \
   rv32ic-gcc/src/sha256.c:16 rv32ic-gcc/src/sha3.c:25 rv32ic-gcc/src/hkdf.c:23 rv32ic-gcc/src/chacha20.c:11 \
   rv32ic-gcc/src/poly1305.c:17 rv32ic-gcc/src/aead.c:4 rv32ic-gcc/src/x25519.c:25 \
-  rv32ic-gcc/src/p256_field.c:20 rv32ic-gcc/src/mlkem.c:19 rv32ic-gcc/src/mlkem_poly.c:29 rv32ic-gcc/src/mlkem_sample.c:14 \
+  rv32ic-gcc/src/p256_field.c:20 rv32ic-gcc/src/mlkem.c:20 rv32ic-gcc/src/mlkem_poly.c:29 rv32ic-gcc/src/mlkem_sample.c:14 \
   rv32ic-gcc/src/drbg.c:10 rv32ic-gcc/src/softmul.c:2 rv32ic-gcc/src/aes.c:4 \
   rv32ic-gcc/src/quic_aes_soft.c:12 rv32ic-gcc/src/aes_extern.c:0 rv32ic-gcc/src/gcm.c:23 \
   rv32ic-gcc/src/rsa_sign.c:29 rv32ic-gcc/src/rsa_pss_encode.c:5 \
