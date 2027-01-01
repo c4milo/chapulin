@@ -29707,8 +29707,7 @@ does nothing more.
     - **The row's own frame.** That gcc also spilled two coefficients of the test's secret key into
       the frame of the row that made them. So the test makes the key in a function of its own and
       wipes the stack below before the decapsulation.
-    - **Not changed.** Key generation has no such wipe. Its two functions stay `pending` in
-      `test/residue_exempt.txt`.
+    - **Not changed here.** Key generation had no such wipe. Decision 374 adds it.
 
 373. **The host object's GHASH pads a partial last block before it loads the accumulator.**
     `gcm_hash_data_hw` copied the last bytes into a block after its passes. A call keeps no vector
@@ -29730,3 +29729,37 @@ does nothing more.
       Apple clang 21 for arm64 and for x86-64, and under clang 23 for arm64. A mutant of INV-17
       pads after the passes and keeps the accumulator in a slot by hand, so the binary catches it
       under gcc too.
+
+374. **ML-KEM's key generation wipes the stack below its own frame.** Decision 372 left
+    `mlk_pke_keygen` out and did not measure it. It wiped each object it names, and under some
+    compilers the frames of its callees kept coefficients of e. Each X-Wing decapsulation runs it.
+
+    - **What stayed.** In a host object that gcc 14.3 compiles at `-Os` for x86-64, 189 bytes
+      stayed after `mlkem_keygen_dk_rank` returned, under each `ch_cfg.cpu` value tried. They are
+      values from inside the last transform of e. A search of the unchanged object's stack found
+      them too.
+    - **Where it depends on the compiler.** At `-O2` that gcc and clang 23 for arm64 left nothing,
+      because later calls wrote over the same stack. Apple clang 21 at `-O2` left 60 to 64 bytes
+      of raw noise in the test's device copy, and both clangs left 245 to 254 bytes in its host
+      copy at `-O3`. The check found none of those in the unchanged object.
+    - **The change.** `mlk_pke_keygen` calls `wipe_frame` after its last draw, with decision 372's
+      lengths. One length serves both calls, because they run the same noise source, transforms
+      and rows.
+    - **How the check holds A equal.** One hash gives the public rho and the secret sigma, so two
+      secrets gave two matrices, and the check could not tell a byte of A from residue.
+      `test/residue_mlkem_keygen.c` and its AVX2 twin compile the sources once more, with a G
+      that gives one rho for every secret. The rows declare ek and the t it encodes as output.
+    - **A test that no compiler can pass by chance.** At `-O2` most builds leave nothing, so the
+      rows of the two calls pass without the wipe there. Two more rows run `mlk_pke_keygen` over
+      an encoder that keeps 1,024 bytes of s in its frame. They fail without the wipe under each
+      compiler and level tried.
+    - **Cost.** About 380 instructions for each key generation in a device object and 470 in a
+      host object, 0.1% and 0.2% at rank 3 on an Apple M-series CPU. The sampler of A still writes
+      deeper than the wipe. The cost on a Cortex-M3 is not measured.
+    - **What holds it.** The rows pass under Apple clang 21 and clang 23 for arm64 at `-O2`,
+      `-O3` and `-Os`, and under gcc 14.3 for x86-64 at `-O2` and `-Os`. `bin/residue_diff_test`
+      catches a mutant of INV-17 that drops the wipe. The two functions leave
+      `test/residue_exempt.txt`.
+    - **Not changed.** At `-Os` that gcc leaves bytes in rows of other calls: 3 or 4 in ML-KEM's
+      encryption and decryption, and 63 or 64 in ChaCha20's. The library and its tests compile at
+      `-O2` by default, where those rows pass.

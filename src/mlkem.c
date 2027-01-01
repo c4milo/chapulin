@@ -199,9 +199,29 @@ static __attribute__((noinline)) void mlk_dot_ek(mlk_poly *v, const uint8_t *ek,
     ct_wipe(&sums, sizeof sums);
 }
 
+// The bytes of stack mlk_pke_keygen and mlk_pke_encrypt wipe below their own frames
+// (docs/decisions.md 372 and 374). They cover each frame that holds a value made from s, e, r, the
+// noise or the message, and mlkem_avx2.c's row has the largest. The sampler of the public matrix
+// writes deeper, so the wipe adds no stack. bin/residue_diff_test fails on a byte that a frame
+// leaves below the length.
+#ifdef CH_MLKEM_AVX2_COPY
+#define MLKEM_BELOW_LEN 3072
+#else
+#define MLKEM_BELOW_LEN 2048
+#endif
+
+// The wipe, in chacha20.c's form: the array is the frame, and the call goes through a volatile
+// pointer, so the compiler cannot compile it into its caller, above the frames it wipes.
+static void wipe_frame(void) {
+    uint8_t below[MLKEM_BELOW_LEN];
+    ct_wipe(below, sizeof below);
+}
+
+static void (*const volatile wipe_frame_call)(void) = wipe_frame;
+
 // K-PKE.KeyGen (Algorithm 13). Writes ek (t-hat || rho) and the K-PKE secret key dkpke (s-hat).
-// sigma and the secret vectors are wiped. mlk_matvec_row and the noise source read cpu, the
-// session's ch_cfg.cpu.
+// sigma, the secret vectors and the frames below are wiped. mlk_matvec_row and the noise source
+// read cpu, the session's ch_cfg.cpu.
 static void mlk_pke_keygen(uint32_t cpu, unsigned rank, uint8_t *ek, uint8_t *dkpke,
                            const uint8_t d[32]) {
     uint8_t gin[33];
@@ -239,31 +259,15 @@ static void mlk_pke_keygen(uint32_t cpu, unsigned rank, uint8_t *ek, uint8_t *dk
     }
     memcpy(ek + mlk_polyvec_bytes(rank), rho, 32);
     mlk_noise_end(&noise);
+    // The noise source and the transforms keep coefficients of s and e in stack slots of their
+    // compiler's choosing, so their frames are wiped.
+    wipe_frame_call();
     ct_wipe(gin, sizeof gin);
     ct_wipe(g, sizeof g);
     ct_wipe(&s, sizeof s);
     ct_wipe(&cache, sizeof cache);
     ct_wipe(&e, sizeof e);
 }
-
-// The bytes of stack mlk_pke_encrypt wipes below its own frame (docs/decisions.md 372). They cover
-// each frame that holds a value made from r, the noise or the message, and mlkem_avx2.c's row has
-// the largest. The sampler of the public matrix writes deeper, so the wipe adds no stack.
-// bin/residue_diff_test fails on a byte that a frame leaves below the length.
-#ifdef CH_MLKEM_AVX2_COPY
-#define MLKEM_BELOW_LEN 3072
-#else
-#define MLKEM_BELOW_LEN 2048
-#endif
-
-// The wipe, in chacha20.c's form: the array is the frame, and the call goes through a volatile
-// pointer, so the compiler cannot compile it into mlk_pke_encrypt, above the frames it wipes.
-static void wipe_frame(void) {
-    uint8_t below[MLKEM_BELOW_LEN];
-    ct_wipe(below, sizeof below);
-}
-
-static void (*const volatile wipe_frame_call)(void) = wipe_frame;
 
 // K-PKE.Encrypt (Algorithm 14). coins seeds the noise; m is the 32-byte message. Writes the
 // mlkem_ct_len(rank)-byte ciphertext. widemul is the answer the compression runs under

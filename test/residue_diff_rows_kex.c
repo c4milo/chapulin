@@ -10,13 +10,17 @@
 // from a fixed scalar or seed, so it is the same in both runs. A key
 // generation's public key and an encapsulation's ciphertext are public,
 // and the rows write them to residue_output. A shared secret is a secret,
-// so its copies in dead stack are residue.
+// so its copies in dead stack are residue. ML-KEM's key generation runs with a
+// fixed rho, so its matrix is the same in both runs
+// (test/residue_mlkem_keygen.h).
 #include <stdlib.h>
 #include <string.h>
 
 #include "mlkem.h"
+#include "mlkem_poly.h"
 #include "p256_ecdh.h"
 #include "residue_diff.h"
+#include "residue_mlkem_keygen.h"
 #include "widemul.h"
 #include "widemul_answer.h"
 #include "x25519.h"
@@ -39,8 +43,8 @@
 // the wide field, and p256_ecdh_keygen_cpu and p256_ecdh_cpu below their
 // point arithmetic (docs/decisions.md 289). x25519_adx.c and the wide
 // P-256 files leave nothing. ML-KEM's encryption, which a decapsulation runs
-// again on the message it decrypted, wipes the stack below its own frame
-// (docs/decisions.md 372). So no row of those calls holds a mark.
+// again on the message it decrypted, and its key generation wipe the stack below
+// their own frames (docs/decisions.md 372 and 374). So no row of those calls holds a mark.
 #define P521_KNOWN                                                                                 \
     "coordinates in the frames of p521_point.c's additions and of the multiplication by the "      \
     "base point"
@@ -184,6 +188,88 @@ static void mlkem_decaps_row(unsigned rank) {
     MLKEM_DECAPS(rank, residue_secret_output, mlkem_ct, mlkem_dk);
 }
 
+// The public output of a key generation: ek, and t as mlk_pke_keygen's frame
+// holds it. ek gives t to an observer, and mlk_pke_keygen leaves t unwiped.
+#define MLKEM_KEYGEN_OUTPUT_768 (MLKEM_EK_LEN_768 + MLKEM_RANK_768 * sizeof(mlk_poly))
+#define MLKEM_KEYGEN_OUTPUT_1024 (MLKEM_EK_LEN_1024 + MLKEM_RANK_1024 * sizeof(mlk_poly))
+
+static void mlkem_public_output(unsigned rank, const uint8_t *ek) {
+    static mlk_poly t;
+    memcpy(residue_output, ek, mlkem_ek_len(rank));
+    for (unsigned i = 0; i < rank; i++) {
+        mlk_poly_frombytes(&t, ek + (size_t)i * MLK_POLY_BYTES);
+        mlk_poly_reduce(&t);
+        memcpy(residue_output + mlkem_ek_len(rank) + i * sizeof t, &t, sizeof t);
+    }
+}
+
+// Each row of a key generation calls it twice. The public output comes from
+// the first call, so nothing writes over what the second one leaves. The
+// peer's key generation runs between them and writes the same values over the
+// registers and the stack in both runs. Without it, a register kept a
+// coefficient of t, and ___chkstk_darwin stored it in the second call's frame.
+static void mlkem_keygen_dk_row(unsigned rank) {
+    const uint8_t *z = residue_secret + MLKEM_SEED_LEN;
+    residue_mlkem_keygen_dk_rank(residue_cpu, rank, residue_secret_output, residue_secret, z);
+    mlkem_public_output(rank, residue_secret_output + (size_t)rank * MLK_POLY_BYTES);
+    mlkem_peer(rank);
+    residue_mlkem_keygen_dk_rank(residue_cpu, rank, residue_secret_output, residue_secret, z);
+}
+
+static void mlkem_keygen_derand_row(unsigned rank) {
+    const uint8_t *z = residue_secret + MLKEM_SEED_LEN;
+    residue_mlkem_keygen_derand_rank(residue_cpu, rank, mlkem_ek, residue_secret_output,
+                                     residue_secret, z);
+    mlkem_public_output(rank, mlkem_ek);
+    mlkem_peer(rank);
+    residue_mlkem_keygen_derand_rank(residue_cpu, rank, mlkem_ek, residue_secret_output,
+                                     residue_secret, z);
+}
+
+static void mlkem_pke_keygen(unsigned rank) {
+#if defined(CH_CPU_RUNTIME) && defined(__x86_64__)
+    if (mlkem_matrix_on_avx2(residue_cpu)) {
+        residue_mlkem_pke_keygen_avx2(residue_cpu, rank, residue_secret_output, residue_secret);
+        return;
+    }
+#endif
+    residue_mlkem_pke_keygen(residue_cpu, rank, residue_secret_output, residue_secret);
+}
+
+// K-PKE's key generation alone, whose last callee keeps a copy of s.
+static void mlkem_keygen_kept_row(unsigned rank) {
+    residue_mlkem_kept = 1;
+    mlkem_pke_keygen(rank);
+    mlkem_public_output(rank, residue_secret_output + (size_t)rank * MLK_POLY_BYTES);
+    mlkem_peer(rank);
+    mlkem_pke_keygen(rank);
+    residue_mlkem_kept = 0;
+}
+
+static void row_mlkem768_keygen_dk(void) {
+    mlkem_keygen_dk_row(MLKEM_RANK_768);
+}
+
+static void row_mlkem1024_keygen_dk(void) {
+    mlkem_keygen_dk_row(MLKEM_RANK_1024);
+}
+
+static void row_mlkem768_keygen_derand(void) {
+    mlkem_keygen_derand_row(MLKEM_RANK_768);
+}
+
+static void row_mlkem1024_keygen_derand(void) {
+    mlkem_keygen_derand_row(MLKEM_RANK_1024);
+}
+
+static void row_mlkem768_keygen_kept(void) {
+    mlkem_keygen_kept_row(MLKEM_RANK_768);
+}
+
+static void row_mlkem1024_keygen_kept(void) {
+    mlkem_keygen_kept_row(MLKEM_RANK_1024);
+}
+
 static void row_mlkem768_encaps(void) {
     mlkem_encaps_row(MLKEM_RANK_768);
 }
@@ -233,6 +319,18 @@ const residue_row residue_rows_kex[] = {
     ROW("ch_xwing_encapsulate", "a shared secret", row_xwing_encapsulate, CH_XWING_CIPHERTEXT_LEN,
         NULL),
 #endif
+    ROW("mlkem_keygen_dk_rank", "ML-KEM-768", row_mlkem768_keygen_dk, MLKEM_KEYGEN_OUTPUT_768,
+        NULL),
+    ROW("mlkem_keygen_derand_rank", "ML-KEM-768", row_mlkem768_keygen_derand,
+        MLKEM_KEYGEN_OUTPUT_768, NULL),
+    ROW("mlkem_keygen_dk_rank", "ML-KEM-768, a callee keeps s", row_mlkem768_keygen_kept,
+        MLKEM_KEYGEN_OUTPUT_768, NULL),
+    ROW("mlkem_keygen_dk_rank", "ML-KEM-1024", row_mlkem1024_keygen_dk, MLKEM_KEYGEN_OUTPUT_1024,
+        NULL),
+    ROW("mlkem_keygen_derand_rank", "ML-KEM-1024", row_mlkem1024_keygen_derand,
+        MLKEM_KEYGEN_OUTPUT_1024, NULL),
+    ROW("mlkem_keygen_dk_rank", "ML-KEM-1024, a callee keeps s", row_mlkem1024_keygen_kept,
+        MLKEM_KEYGEN_OUTPUT_1024, NULL),
     ROW("mlkem_encaps_derand_rank", "ML-KEM-768", row_mlkem768_encaps, MLKEM_CT_LEN_768, NULL),
     ROW("mlkem_decaps_rank", "ML-KEM-768", row_mlkem768_decaps, 0, NULL),
     ROW("mlkem_encaps_derand_rank", "ML-KEM-1024", row_mlkem1024_encaps, MLKEM_CT_LEN_1024, NULL),
