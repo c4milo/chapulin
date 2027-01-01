@@ -215,8 +215,12 @@ static uint32_t load32(const uint8_t *p) {
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
-// chacha20.c's QUARTERROUND on four lanes at once.
-static inline void quarter_round(lanes *a, lanes *b, lanes *c, lanes *d) {
+// chacha20.c's QUARTERROUND on four lanes at once. The attribute, here and
+// on scalar_quarter_round, bounds the depth of a pass: at -Os gcc 16 kept
+// both apart, so a pass kept its state in memory and wrote up to 1,368
+// bytes deep, where its entry wipes 1,280 (docs/decisions.md 375).
+static inline __attribute__((always_inline)) void quarter_round(lanes *a, lanes *b, lanes *c,
+                                                                lanes *d) {
     *a = lanes_add(*a, *b);
     *d = LANES_XOR_ROTATE_LEFT(*d, *a, 16);
     *c = lanes_add(*c, *d);
@@ -327,7 +331,8 @@ static inline lanes xor_rows(const uint8_t *in, uint8_t *out, const lanes x[16],
 #define ROTATE_LEFT(v, c) (((v) << (c)) | ((v) >> (32 - (c))))
 
 // chacha20.c's QUARTERROUND on one block in general registers.
-static inline void scalar_quarter_round(uint32_t *a, uint32_t *b, uint32_t *c, uint32_t *d) {
+static inline __attribute__((always_inline)) void scalar_quarter_round(uint32_t *a, uint32_t *b,
+                                                                       uint32_t *c, uint32_t *d) {
     *a += *b;
     *d = ROTATE_LEFT(*d ^ *a, 16);
     *c += *d;

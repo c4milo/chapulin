@@ -8,6 +8,6 @@ reason: the wipe below poly1305_update_avx2_native after the AVX2 kernel covers
   an x86-64 object fails on any machine, whatever its CPU.
 
 --- old
-#define POLY1305_AVX2_BELOW_LEN 2560
+#define POLY1305_AVX2_BELOW_LEN 2688
 --- new
 #define POLY1305_AVX2_BELOW_LEN 1024

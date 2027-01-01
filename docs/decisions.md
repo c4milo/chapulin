@@ -29770,7 +29770,9 @@ does nothing more.
 375. **The stack wipes hold at `-Os` too, and the residue check runs there.** Decision 374 lists the
     rows that gcc 14.3 left bytes in at `-Os`. A firmware build that counts its bytes compiles at
     that level, so they are residue and not a matter of the test. gcc 16.2 left bytes in the same
-    rows. There were three causes.
+    rows. Ubuntu's gcc 16.2 turns on `-fstack-protector-strong`, `-fstack-clash-protection` and
+    `-fcf-protection` or `-mbranch-protection` by default, which makes frames larger, and it left
+    bytes in more rows. There were five causes.
 
     - **ML-KEM's compression.** `mlk_poly_compress` is a leaf function under gcc for x86-64, so its
       eight coefficients lay in the red zone, right under the return address. `wipe_frame` calls
@@ -29785,12 +29787,22 @@ does nothing more.
       state in memory and wrote 1,368 bytes deep, and `chacha20_xor_cpu` wipes 1,280. The function
       is now `always_inline`, as the double round around it is (decision 206). A longer wipe was
       refused, because every path would pay for it at `-O2`, where none writes so deep.
+    - **ChaCha20's 128-bit and SVE2 paths.** gcc 16.2 for arm64 kept `quarter_round` and
+      `scalar_quarter_round` of `chacha20_vector.c` apart too. With Ubuntu's flags a pass wrote
+      1,368 bytes deep and left up to 56 bytes of keystream. Both are `always_inline` now.
+    - **Poly1305's AVX2 kernel.** With Ubuntu's flags its frames reached 2,624 bytes at `-Os`, and
+      7 bytes stayed below the 2,560 that its entry wiped. `always_inline` on its helpers cleared
+      them but left the frames as deep, so `POLY1305_AVX2_BELOW_LEN` is 2,688 now.
     - **Refused: `always_inline` for GHASH.** It cleared the bytes too, but gcc 16.2's code for
       `gcm_arm64.c` grew from 5,916 instructions to 6,105 at `-O2`. The form above keeps 5,916.
     - **What holds it.** `bin/residue_diff_test_os` and `bin/residue_diff_host_os` are the two
-      residue binaries at `-Os`, and check runs both. Three mutants of INV-17 bring the bytes back,
-      one for each cause. The rows pass at `-Os` under gcc 14.3 and 16.2 for x86-64, gcc 16.2 for
-      arm64, mips32r2 and riscv32, and Apple clang 21 and clang 23 for arm64.
+      residue binaries at `-Os`, and check runs both. Three mutants of INV-17 bring the bytes
+      back, one for each of the first three causes. The fourth has none, because only an arm64 gcc
+      with Ubuntu's flags shows it: CI's arm64 job runs the rows there. For the fifth,
+      `inv17-poly1305-avx2-wipe-below-too-short` shortens the length. The rows pass at `-Os` under
+      gcc 14.3 and 16.2 for x86-64, gcc 16.2 for arm64, mips32r2 and riscv32, and Apple clang 21
+      and clang 23 for arm64. Under both versions of gcc for x86-64 and gcc 16.2 for arm64 they
+      pass with Ubuntu's flags too, and the SVE2 rows pass under qemu.
     - **The cost.** One ML-KEM-768 decapsulation takes 38 more instructions on rv32imac, 39 on
       mips32r2 and 34 on the Cortex-M3, out of 1.2 to 1.5 million. Its stack does not grow.
     - **Not measured.** The machines above have no AVX-512, so its kernels did not run at `-Os`.

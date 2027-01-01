@@ -9429,7 +9429,7 @@ last `ROLE=server` stub, as the entry said it would.
   under its own names compiles to a device object's code. The native
   copy wipes `POLY1305_NATIVE_BELOW_LEN`, 512, after the loop on the
   native multiply. It wipes `POLY1305_VECTOR_BELOW_LEN`, 1,536, after the
-  128-bit path, and `POLY1305_AVX2_BELOW_LEN`, 2,560, and
+  128-bit path, and `POLY1305_AVX2_BELOW_LEN`, 2,688, and
   `POLY1305_IFMA_BELOW_LEN`, 2,816, after the two x86-64 kernels. The
   one-pass AEAD calls the Poly1305 update that wipes nothing, and
   `aead.c` wipes `AEAD_AVX2_BELOW_LEN` bytes, 2,816, or
