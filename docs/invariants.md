@@ -9982,9 +9982,13 @@ last `ROLE=server` stub, as the entry said it would.
   decapsulation makes them from the message it decrypted. No row of ML-KEM
   holds a mark, and `bin/residue_diff_host` catches
   `inv17-mlkem-encrypt-skips-wipe-below` and
-  `inv17-mlkem-wipe-below-too-short`. `mlkem_keygen_derand` and
-  `mlkem_keygen_dk` have no row and no such wipe
-  (`test/residue_exempt.txt`).
+  `inv17-mlkem-wipe-below-too-short`. `mlk_pke_keygen` wipes the same
+  length after its last draw, because the noise source and the transforms
+  keep coefficients of e (decision 374). Its rows run with one rho for both
+  secrets, so the matrix A is the same in both runs. Two of them run it over
+  an encoder that keeps a copy of s, so they fail without the wipe under
+  each compiler. `bin/residue_diff_test` catches
+  `inv17-mlkem-keygen-skips-wipe-below`.
   `bin/residue_diff_test`, a device object's build, and
   `bin/residue_diff_host`, a host object's, run each call of a row twice,
   with two secrets and the same public inputs, and fail on a byte of the

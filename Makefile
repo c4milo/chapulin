@@ -4046,7 +4046,8 @@ bin/sha256_wipe_test_no_tail: $(SHA256_WIPE_SRCS) src/sha256.c $(HDRS) $(TESTH)
 # tools/residue-cover.py requires a row, or a line of
 # test/residue_exempt.txt, for each function of the headers it reads.
 RESIDUE_DIFF_SRCS := test/residue_diff_test.c test/residue_diff.c test/residue_diff_rows_hash.c \
-                     test/residue_diff_rows_aead.c test/residue_diff_rows_kex.c test/stack_residue.c
+                     test/residue_diff_rows_aead.c test/residue_diff_rows_kex.c test/residue_mlkem_keygen.c \
+                     test/residue_mlkem_keygen_avx2.c test/stack_residue.c
 RESIDUE_DIFF_LIB := src/sha256.c src/sha512.c src/sha512_compress.c src/sha3.c src/hkdf.c \
                     src/keysched.c src/chacha20.c src/poly1305.c src/aead.c src/record.c src/buf.c \
                     src/x25519.c $(P256_ECDH_SRCS) src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c src/ct.c src/ct_wipe.c

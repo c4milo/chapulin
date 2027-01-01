@@ -1,0 +1,15 @@
+invariant: INV-17
+file: src/mlkem.c
+catches: residue_diff_test
+reason: ML-KEM's key generation returns without the wipe below its own frame,
+  so the frames of the noise source and of the transforms keep coefficients of
+  s and e. No output changes, so no vector notices. bin/residue_diff_test runs
+  the key generation with two secrets and one matrix A, over an encoder that
+  keeps a copy of s in its frame, and finds the bytes that differ.
+
+--- old
+    // compiler's choosing, so their frames are wiped.
+    wipe_frame_call();
+--- new
+    // compiler's choosing, so their frames are wiped.
+    (void)wipe_frame_call;

@@ -94,10 +94,8 @@ quic_integrity_limit_exceeded public it reads a count of packets
 # The key exchanges.
 p256_ecdh_point_valid public it checks the peer's public point
 p521_ecdh_point_valid public it checks the peer's public point
-mlkem_keygen_derand pending its public key comes from the secret seed d, so the matrix A, which an observer computes from ek, differs between the two runs and reads as residue
-mlkem_keygen_dk pending its public key comes from the secret seed d, so the matrix A, which an observer computes from ek, differs between the two runs and reads as residue
-ch_xwing_encapsulation_key pending it runs ML-KEM's key generation, with the matrix A of the lines above; bin/xwing_test searches the dead stack for the 96 expanded bytes, ML-KEM's encoded secret vector and the two shared secrets
-ch_xwing_decapsulate pending it runs ML-KEM's key generation, with the matrix A of the lines above; bin/xwing_test searches the dead stack for the same four secrets, and the rows of mlkem_decaps_rank hold its re-encryption
+ch_xwing_encapsulation_key pending it runs ML-KEM's key generation, whose matrix A comes from the secret seed, so it differs between the two runs and reads as residue; bin/xwing_test searches the dead stack for the 96 expanded bytes, ML-KEM's encoded secret vector and the two shared secrets
+ch_xwing_decapsulate pending it runs ML-KEM's key generation, whose matrix A comes from the secret seed, so it differs between the two runs and reads as residue; bin/xwing_test searches the dead stack for the same four secrets, and the rows of mlkem_decaps_rank hold its re-encryption
 
 # The signers: a signature publishes values that come from the secret, such
 # as the nonce's point R, which the two runs make differently, and the check

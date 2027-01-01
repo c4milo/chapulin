@@ -8,6 +8,8 @@ reason: ML-KEM's encryption returns without the wipe below its own frame, so
   with two secrets and finds the bytes that differ.
 
 --- old
+    // and a decapsulation makes those from the decrypted message. So their frames are wiped.
     wipe_frame_call();
 --- new
+    // and a decapsulation makes those from the decrypted message. So their frames are wiped.
     (void)wipe_frame_call;

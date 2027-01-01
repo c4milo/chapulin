@@ -6708,7 +6708,10 @@ measured, not proved:
   require no byte of the dead stack below it to differ.
 
 `mlk_pke_encrypt` wipes `MLKEM_BELOW_LEN` bytes below its own frame after
-it compresses the ciphertext (decision 372). No binary measures the depth
+it compresses the ciphertext (decision 372), and `mlk_pke_keygen` after
+its last draw of noise (decision 374). The rows of the key generation run
+mlkem.c compiled once more, with a G that gives the same rho for each
+secret. So they search a copy of the code and not the object's own. No binary measures the depth
 of its callees against that length. The ML-KEM rows of the two residue
 binaries fail when a byte below an entry still depends on the secret after
 the wipe, at any depth.

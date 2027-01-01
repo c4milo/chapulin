@@ -835,8 +835,8 @@ launch fast full sha3_round 26 "keccak_f1600_plain.0:25,keccak_rounds_inverted.0
 # bounds at a free index cost that memory, and each transform's domain at
 # each call 0.6 GB more (docs/decisions.md 344 and 345). With the stub of
 # b's cache mlkem proves 768 properties in 45 s at 5.0 GB. The weight is the
-# peak. The largest wipe is the 2,048 bytes below mlk_pke_encrypt's frame
-# (docs/decisions.md 372).
+# peak. The largest wipe is the 2,048 bytes below the frames of
+# mlk_pke_keygen and mlk_pke_encrypt (docs/decisions.md 372 and 374).
 launch fast:6 full mlkem 385 "fill_nondet.0:2401,ct_wipe.0:2049,ct_memeq.0:1089,mlk_matvec_row.0:5,mlk_dot_ek.0:5,mlk_pke_keygen.0:5,mlk_pke_keygen.1:5,mlk_pke_encrypt.0:5,mlk_pke_encrypt.1:5,mlk_pke_decrypt.0:5" src/ct.c proof/ct_wipe_stub.c
 # mlk_sample_stream.0 is the loop over the stream's chunks, which moved there from
 # mlk_sample_ntt (docs/decisions.md 361). Measured on 2026-12-19 on x86-64 Linux, as the
