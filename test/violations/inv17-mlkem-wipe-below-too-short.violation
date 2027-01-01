@@ -1,0 +1,16 @@
+invariant: INV-17
+file: src/mlkem.c
+catches: residue_diff_host
+reason: ML-KEM's encryption wipes 64 bytes below its own frame, which is less
+  than the compression's frame, so that frame keeps coefficients of the
+  ciphertext past the wipe. bin/residue_diff_host finds them, on the portable
+  code of an arm64 CPU and on mlkem_avx2.c's copy of an x86-64 one.
+
+--- old
+#define MLKEM_BELOW_LEN 3072
+#else
+#define MLKEM_BELOW_LEN 2048
+--- new
+#define MLKEM_BELOW_LEN 64
+#else
+#define MLKEM_BELOW_LEN 64

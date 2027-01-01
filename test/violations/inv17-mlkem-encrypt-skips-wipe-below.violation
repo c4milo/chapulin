@@ -1,0 +1,13 @@
+invariant: INV-17
+file: src/mlkem.c
+catches: residue_diff_host
+reason: ML-KEM's encryption returns without the wipe below its own frame, so
+  the frames of the compression and of the noise source keep coefficients
+  they made. A decapsulation makes them from the message it decrypted. No
+  output changes, so no vector notices. bin/residue_diff_host runs each call
+  with two secrets and finds the bytes that differ.
+
+--- old
+    wipe_frame_call();
+--- new
+    (void)wipe_frame_call;

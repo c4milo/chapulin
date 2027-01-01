@@ -6707,6 +6707,12 @@ measured, not proved:
   with two secrets, under each `ch_cfg.cpu` value in a host object, and
   require no byte of the dead stack below it to differ.
 
+`mlk_pke_encrypt` wipes `MLKEM_BELOW_LEN` bytes below its own frame after
+it compresses the ciphertext (decision 372). No binary measures the depth
+of its callees against that length. The ML-KEM rows of the two residue
+binaries fail when a byte below an entry still depends on the secret after
+the wipe, at any depth.
+
 Each lane that runs `bin/residue_diff_test` runs the device builds, and
 check-march builds all four again for each instruction set level. A
 register is out of the wipe's reach.

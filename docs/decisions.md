@@ -25704,8 +25704,8 @@ does nothing more.
       a control copies the streams into a frame (`test/mlkem_noise_residue.h`).
       `test/mlkem-builds.sh` requires the copy to call `keccak_avx2_shake256` and a host
       object's `mlkem.c` for x86-64 not to. Two violations put the noise on one state or keep
-      the source unwiped (INV-17 and INV-48). `bin/residue_diff_host` marks ML-KEM's rows as
-      known residue, so it cannot catch the second.
+      the source unwiped (INV-17 and INV-48). `bin/residue_diff_host` marked ML-KEM's rows as
+      known residue, so it could not catch the second. Decision 372 took the marks out.
 
 313. **ML-DSA-87's signer squeezes y once a round, and an arm64 host object runs its NTTs and
      RejBoundedPoly's entries on NEON.** Camilo ruled on 2026-12-12 that chapulin must not be
@@ -29675,3 +29675,32 @@ does nothing more.
       `bin/diff_stored_data` compares the C with it. The `aes256_gcm` proof holds the counter from
       any first block. INV-103 states the rule.
     - **Not built.** Another nonce length, AES-128, and a path of several blocks at a time.
+
+372. **ML-KEM's encryption wipes the stack below its own frame.** `mlk_pke_encrypt` wiped each object
+    it names. The frames of its callees kept coefficients in slots that their compiler picks, and
+    a decapsulation makes those from the message it decrypted. The rows of ML-KEM in the residue
+    check held a mark for it (decision 269).
+
+    - **Which frames.** A wipe after one callee at a time found two, on a device object under Apple
+      clang 21 for arm64. The last compression kept most of the bytes and the last noise draw the
+      rest. Each of the four rows had 80 to 102 bytes. The compression of `mlkem_avx2.c` keeps its
+      array of 512 bytes, and its rows at rank 3 had 237 and 240.
+    - **The change.** `mlk_pke_encrypt` calls `wipe_frame` after the compression, in
+      `chacha20.c`'s form. An encapsulation and a decapsulation both run it. The length is 2,048
+      bytes, and 3,072 in the AVX2 copy, whose row has a frame of 2,656.
+    - **Wiping each frame by name was refused.** A compiler picks the slots, so no `ct_wipe` in the
+      compression can name them all. The next compiler would pick others.
+    - **No more stack.** The sampler of the public matrix writes deeper than the wipe: 2,208 bytes
+      or more in a device object, and 4,336 in the AVX2 copy.
+    - **Cost.** About 490 instructions for each call, 0.2% of an encapsulation or a decapsulation
+      at rank 3 on an Apple M-series CPU with `ch_cfg.cpu` 0x1. The cost on a Cortex-M3 is not
+      measured.
+    - **What holds it.** The four rows lose their mark, in both residue binaries. Two mutants of
+      INV-17 drop the wipe and cut it to 64 bytes, and `bin/residue_diff_host` catches both. No
+      binary measures the depth of the callees, because the sampler of the public matrix would
+      set it. The rows pass under Apple clang 21 and clang 23 for arm64, and under Apple clang 21
+      and gcc 14.3 for x86-64. Without the wipe, `bin/residue_diff_host` fails under that gcc too,
+      and `bin/residue_diff_test` passes there. The rows were not run under gcc for mips32r2 or
+      the Cortex-M3.
+    - **Not changed.** Key generation has no such wipe. Its two functions stay `pending` in
+      `test/residue_exempt.txt`.

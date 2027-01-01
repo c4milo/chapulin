@@ -38,28 +38,15 @@
 // x25519_base wipe the stack below the ladder of the 16-word field and of
 // the wide field, and p256_ecdh_keygen_cpu and p256_ecdh_cpu below their
 // point arithmetic (docs/decisions.md 289). x25519_adx.c and the wide
-// P-256 files leave nothing. So no row of those calls holds a mark.
+// P-256 files leave nothing. ML-KEM's encryption, which a decapsulation runs
+// again on the message it decrypted, wipes the stack below its own frame
+// (docs/decisions.md 372). So no row of those calls holds a mark.
 #define P521_KNOWN                                                                                 \
     "coordinates in the frames of p521_point.c's additions and of the multiplication by the "      \
     "base point"
 // clang 23 for x86-64 leaves four bytes at the top of p521_point_mul's
 // frame, and gcc 13 leaves none. What they hold is not read yet.
 #define P521_ECDH_KNOWN "four bytes at the top of p521_point_mul's frame, under clang 23 for x86-64"
-// Compress writes each coefficient of u and v in a byte or a word before
-// ByteEncode packs them (FIPS 203 Algorithm 14). An encapsulation
-// publishes them in the ciphertext, and a decapsulation's re-encryption
-// makes them from m'. gcc for mips32r2 and for the Cortex-M3 leaves a few
-// of them in a frame, and gcc for x86-64 leaves none.
-#define MLKEM_COMPRESS_KNOWN                                                                       \
-    "coefficients of the ciphertext that Compress writes before ByteEncode packs them"
-#ifdef CH_CPU_RUNTIME
-#define MLKEM_KNOWN                                                                                \
-    MLKEM_COMPRESS_KNOWN ", and products of the compression, from ct_widemul's pieces under the "  \
-                         "decomposed multiply and from mlkem_avx2.c's lanes at rank 3"
-#else
-#define MLKEM_KNOWN MLKEM_COMPRESS_KNOWN
-#endif
-
 // The bytes of dk_pke for each rank: 256 fields of 12 bits (FIPS 203
 // Algorithm 16, ByteEncode12).
 #define DK_PKE_PER_RANK ((size_t)384)
@@ -234,13 +221,11 @@ const residue_row residue_rows_kex[] = {
 #endif
 #ifdef CH_XWING
     ROW("ch_xwing_encapsulate", "a shared secret", row_xwing_encapsulate, CH_XWING_CIPHERTEXT_LEN,
-        MLKEM_KNOWN),
+        NULL),
 #endif
-    ROW("mlkem_encaps_derand_rank", "ML-KEM-768", row_mlkem768_encaps, MLKEM_CT_LEN_768,
-        MLKEM_KNOWN),
-    ROW("mlkem_decaps_rank", "ML-KEM-768", row_mlkem768_decaps, 0, MLKEM_KNOWN),
-    ROW("mlkem_encaps_derand_rank", "ML-KEM-1024", row_mlkem1024_encaps, MLKEM_CT_LEN_1024,
-        MLKEM_KNOWN),
-    ROW("mlkem_decaps_rank", "ML-KEM-1024", row_mlkem1024_decaps, 0, MLKEM_KNOWN),
+    ROW("mlkem_encaps_derand_rank", "ML-KEM-768", row_mlkem768_encaps, MLKEM_CT_LEN_768, NULL),
+    ROW("mlkem_decaps_rank", "ML-KEM-768", row_mlkem768_decaps, 0, NULL),
+    ROW("mlkem_encaps_derand_rank", "ML-KEM-1024", row_mlkem1024_encaps, MLKEM_CT_LEN_1024, NULL),
+    ROW("mlkem_decaps_rank", "ML-KEM-1024", row_mlkem1024_decaps, 0, NULL),
 };
 const size_t residue_rows_kex_count = sizeof residue_rows_kex / sizeof residue_rows_kex[0];

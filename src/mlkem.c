@@ -246,6 +246,25 @@ static void mlk_pke_keygen(uint32_t cpu, unsigned rank, uint8_t *ek, uint8_t *dk
     ct_wipe(&e, sizeof e);
 }
 
+// The bytes of stack mlk_pke_encrypt wipes below its own frame (docs/decisions.md 372). They cover
+// each frame that holds a value made from r, the noise or the message, and mlkem_avx2.c's row has
+// the largest. The sampler of the public matrix writes deeper, so the wipe adds no stack.
+// bin/residue_diff_test fails on a byte that a frame leaves below the length.
+#ifdef CH_MLKEM_AVX2_COPY
+#define MLKEM_BELOW_LEN 3072
+#else
+#define MLKEM_BELOW_LEN 2048
+#endif
+
+// The wipe, in chacha20.c's form: the array is the frame, and the call goes through a volatile
+// pointer, so the compiler cannot compile it into mlk_pke_encrypt, above the frames it wipes.
+static void wipe_frame(void) {
+    uint8_t below[MLKEM_BELOW_LEN];
+    ct_wipe(below, sizeof below);
+}
+
+static void (*const volatile wipe_frame_call)(void) = wipe_frame;
+
 // K-PKE.Encrypt (Algorithm 14). coins seeds the noise; m is the 32-byte message. Writes the
 // mlkem_ct_len(rank)-byte ciphertext. widemul is the answer the compression runs under
 // (widemul.h), and mlk_matvec_row and the noise source read cpu, the session's ch_cfg.cpu.
@@ -286,6 +305,9 @@ static void mlk_pke_encrypt(uint32_t cpu, uint8_t widemul, unsigned rank, uint8_
     mlk_add(v, v, &noise);
     mlk_reduce(v);
     mlk_compress_dv(widemul, ct + mlk_polyvec_comp_bytes(rank), v, rank);
+    // The calls above keep coefficients of u, v and e2 in stack slots of their compiler's choosing,
+    // and a decapsulation makes those from the decrypted message. So their frames are wiped.
+    wipe_frame_call();
     // u and v are published only compressed; the low bits the
     // compression drops depend on the secret noise, so both are wiped.
     ct_wipe(&r, sizeof r);
