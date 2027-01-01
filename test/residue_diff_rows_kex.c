@@ -147,8 +147,10 @@ static void mlkem_encaps_row(unsigned rank) {
 // Writes the secret's bytes over dk_pke as coefficients below q, and over
 // z, so a run's decapsulation key differs from the other run's in its
 // secret parts alone: ek and H(ek) stay the peer's (FIPS 203 Algorithm
-// 16).
-static void mlkem_secret_dk(unsigned rank) {
+// 16). It is never inlined, and mlkem_secret_dk_clear runs after it. gcc 16
+// for the Cortex-M3 spilled two of these coefficients into the row's own
+// frame, where the check counted them as the decapsulation's.
+static __attribute__((noinline)) void mlkem_secret_dk(unsigned rank) {
     size_t fields = (size_t)rank * DK_PKE_PER_RANK * 2 / 3;
     for (size_t i = 0; i < fields; i += 2) {
         unsigned low =
@@ -163,6 +165,13 @@ static void mlkem_secret_dk(unsigned rank) {
     memcpy(mlkem_dk + dk_len - MLKEM_SEED_LEN, residue_secret + fields, MLKEM_SEED_LEN);
 }
 
+// Writes zero over the stack that mlkem_secret_dk's frame held, so the
+// check finds what the decapsulation leaves there and nothing of the row's.
+static __attribute__((noinline)) void mlkem_secret_dk_clear(void) {
+    uint8_t below[512];
+    ct_wipe(below, sizeof below);
+}
+
 // The ciphertext is the peer's encapsulation under a fixed message, and
 // each run decapsulates it with a key of its own secret, so each run
 // takes the implicit-reject path or re-encrypts to a ciphertext of its
@@ -171,6 +180,7 @@ static void mlkem_decaps_row(unsigned rank) {
     mlkem_peer(rank);
     (void)MLKEM_ENCAPS(rank, mlkem_ct, mlkem_ss, mlkem_ek, peer_scalar);
     mlkem_secret_dk(rank);
+    mlkem_secret_dk_clear();
     MLKEM_DECAPS(rank, residue_secret_output, mlkem_ct, mlkem_dk);
 }
 

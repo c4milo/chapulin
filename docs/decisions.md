@@ -29701,8 +29701,12 @@ does nothing more.
       binary measures the depth of the callees, because the sampler of the public matrix would
       set it. The rows pass under Apple clang 21 and clang 23 for arm64, and under Apple clang 21
       and gcc 14.3 for x86-64. Without the wipe, `bin/residue_diff_host` fails under that gcc too,
-      and `bin/residue_diff_test` passes there. The rows were not run under gcc for mips32r2 or
-      the Cortex-M3.
+      and `bin/residue_diff_test` passes there. They also pass
+      under gcc 16.2 for the Cortex-M3, mips32r2 and riscv32. Without the wipe, each row on the
+      Cortex-M3 has 8 or 9 bytes.
+    - **The row's own frame.** That gcc also spilled two coefficients of the test's secret key into
+      the frame of the row that made them. So the test makes the key in a function of its own and
+      wipes the stack below before the decapsulation.
     - **Not changed.** Key generation has no such wipe. Its two functions stay `pending` in
       `test/residue_exempt.txt`.
 
