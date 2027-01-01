@@ -63,9 +63,7 @@ void gcm_multiply_by_subkey_hw(uint8_t acc[AES_BLOCK], const uint8_t *subkey,
 //
 // Requires: acc, subkey and powers as above; data points at n readable
 // bytes and may be NULL when n is 0. Writes AES_BLOCK bytes to acc and
-// cannot fail. A last block shorter than AES_BLOCK can leave acc in dead
-// stack, so a caller whose subkey is secret pads that block itself and
-// passes whole blocks (docs/decisions.md 371).
+// cannot fail. It leaves acc in no dead stack (docs/decisions.md 373).
 void gcm_hash_data_hw(uint8_t acc[AES_BLOCK], const uint8_t *subkey, const uint8_t *powers,
                       const uint8_t *data, size_t n);
 

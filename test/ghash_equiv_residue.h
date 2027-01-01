@@ -23,6 +23,10 @@
 //   the three sums the last pass leaves in ghash_state, the carry-less
 //   products of its blocks and the powers before the reduction.
 //
+// One more run hashes data whose last block is partial and looks for the
+// accumulator before that block. With the ciphertext, which is public, it
+// gives an equation in H (docs/decisions.md 373).
+//
 // The seal's and the open's runs also look for each block of the last
 // pass's keystream, its ciphertext exclusive-ored with its plaintext.
 //
@@ -107,6 +111,16 @@ static __attribute__((noinline)) void residue_hash_call(void) {
     memcpy(residue_result, residue_acc, AES_BLOCK);
     gcm_hash_data_hw(residue_result, residue_subkey_arg, residue_powers_arg, residue_data,
                      sizeof residue_data);
+}
+
+// Data that ends in a partial block of five bytes.
+#define RESIDUE_PARTIAL 5
+#define RESIDUE_WHOLE (RESIDUE_DATA - AES_BLOCK)
+
+static __attribute__((noinline)) void residue_partial_call(void) {
+    memcpy(residue_result, residue_acc, AES_BLOCK);
+    gcm_hash_data_hw(residue_result, residue_subkey_arg, residue_powers_arg, residue_data,
+                     RESIDUE_WHOLE + RESIDUE_PARTIAL);
 }
 
 #ifdef __aarch64__
@@ -290,6 +304,18 @@ static int residue_look(const char *run, const uint8_t *hashed) {
     return 0;
 }
 
+// The accumulator before the partial block, looked for in the copy the last
+// snapshot took.
+static int residue_partial(void) {
+    uint8_t acc[AES_BLOCK];
+    memcpy(acc, residue_acc, AES_BLOCK);
+    ghash_hash_data_soft(acc, residue_subkey, residue_data, RESIDUE_WHOLE);
+    uint64_t words[2];
+    residue_words(acc, words);
+    return residue_found("partial block", "accumulator before block", RESIDUE_WHOLE / AES_BLOCK,
+                         words, AES_BLOCK);
+}
+
 // Each block of the last pass's keystream, in exclusive-ored with out,
 // looked for in the copy the last snapshot took.
 static int residue_keystream(const char *run, const uint8_t *in, const uint8_t *out) {
@@ -354,6 +380,13 @@ static void run_residue_runs(void) {
     residue_hash_call();
     residue_snapshot();
     if (residue_look("data loop", residue_data)) {
+        return;
+    }
+
+    residue_fresh_inputs();
+    residue_partial_call();
+    residue_snapshot();
+    if (residue_partial()) {
         return;
     }
 

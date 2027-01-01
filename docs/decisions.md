@@ -15859,7 +15859,8 @@ does nothing more.
     - **What is not wrapped.** `gcm_hash_data_hw` hashes every packet's
       associated data, often 20 bytes, and wipes only the powers it
       computed. The run found nothing below it, and a fixed wipe of 1,536
-      bytes there would cost more than the hash. The 512-bit kernel wipes
+      bytes there would cost more than the hash. The run hashed whole blocks
+      alone, and decision 373 covers a partial last block. The 512-bit kernel wipes
       below itself already (entry 130). arm64 runs `gcm_arm64.c`'s
       assembly, whose registers hold its values.
     - **What holds it.** `bin/ghash_equiv_test`'s residue runs, which look
@@ -29668,8 +29669,8 @@ does nothing more.
     - **It hands GHASH whole blocks.** `bin/residue_diff_host` found 16 bytes of the running hash in
       dead stack after `gcm_hash_data_hw` padded a partial block: clang 23 for arm64 keeps them in
       its frame across the `memcpy`. With the ciphertext they give an equation in the hash subkey.
-      So `aes256_gcm.c` pads the block itself. `ghash_hw.c` is unchanged here. On x86-64 a
-      session's records and tickets reach that code, and a change of its own must fix it.
+      So `aes256_gcm.c` pads the block itself. On x86-64 a session's
+      records and tickets reach that code too, and decision 373 fixes it there.
     - **What holds it.** One case of the Wycheproof suite has a nonce of 32 bytes, and
       `bin/aes256_gcm_test` runs it. `Spec/Gcm.lean` gets the second arm of section 7.1, and
       `bin/diff_stored_data` compares the C with it. The `aes256_gcm` proof holds the counter from
@@ -29704,3 +29705,24 @@ does nothing more.
       the Cortex-M3.
     - **Not changed.** Key generation has no such wipe. Its two functions stay `pending` in
       `test/residue_exempt.txt`.
+
+373. **The host object's GHASH pads a partial last block before it loads the accumulator.**
+    `gcm_hash_data_hw` copied the last bytes into a block after its passes. A call keeps no vector
+    register whole on Linux or macOS, so clang wrote the accumulator to a stack slot before
+    the `memcpy`, and no wipe named the slot. gcc 14.3 for x86-64 left no such copy. With the ciphertext, the accumulator gives an
+    equation in the hash subkey.
+
+    - **The change.** The function pads the block first and then loads the accumulator, so no call
+      to `memcpy` runs while the accumulator is live. A wipe below the frame was refused for the
+      reason in decision 182: it costs more than the hash of a short input.
+    - **Which paths reach it.** On an arm64 CPU a session runs `gcm_arm64.c` and never this
+      function. On an x86-64 CPU without the 512-bit kernel, records, QUIC packets and tickets run
+      it on the bytes after the last whole pass. The residue rows of those calls do not change
+      with this fix under Apple clang for x86-64, so they do not show that the accumulator stayed
+      until the end of a record.
+    - **Cost.** 8 instructions for each call, measured at 5 to 1,189 bytes on an Apple M-series CPU.
+    - **What holds it.** `bin/ghash_equiv_test` hashes data that ends in five bytes and searches the
+      stack below the call for the accumulator before them. It fails on the old order under
+      Apple clang 21 for arm64 and for x86-64, and under clang 23 for arm64. A mutant of INV-17
+      pads after the passes and keeps the accumulator in a slot by hand, so the binary catches it
+      under gcc too.

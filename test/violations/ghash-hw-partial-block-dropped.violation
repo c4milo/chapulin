@@ -15,5 +15,7 @@ reason: the host object's GHASH data loop hashes whole blocks alone and drops a
 
 --- old
     if (rest > 0) {
+        ghash_hash_blocks(&s, last, 1);
 --- new
     if (rest > n) {
+        ghash_hash_blocks(&s, last, 1);

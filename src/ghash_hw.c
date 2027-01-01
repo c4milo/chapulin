@@ -83,8 +83,20 @@ void gcm_hash_data_hw(uint8_t acc[AES_BLOCK], const uint8_t *subkey, const uint8
     if (n == 0) {
         return;
     }
-    ghash_state s;
     size_t whole = n / AES_BLOCK;
+    size_t rest = n - whole * AES_BLOCK;
+    // The last partial block, padded before s holds the accumulator. On
+    // Linux and macOS a call keeps no vector register whole, so with the
+    // memcpy after the passes clang kept the accumulator in a stack slot
+    // that no wipe names (docs/decisions.md 373). Zero first, then the bytes
+    // there are, which leaves SP 800-38D §6.4's pad. gcm.c's hash_data pads
+    // the same way.
+    uint8_t last[AES_BLOCK];
+    if (rest > 0) {
+        memset(last, 0, AES_BLOCK);
+        memcpy(last, &data[whole * AES_BLOCK], rest);
+    }
+    ghash_state s;
     // One power for each block of the longest pass, and H alone when the
     // data is one partial block.
     size_t count = whole < GHASH_PASS_BLOCKS ? whole : GHASH_PASS_BLOCKS;
@@ -100,21 +112,14 @@ void gcm_hash_data_hw(uint8_t acc[AES_BLOCK], const uint8_t *subkey, const uint8
     if (done < whole) {
         ghash_hash_blocks(&s, &data[done * AES_BLOCK], whole - done);
     }
-    size_t rest = n - whole * AES_BLOCK;
     if (rest > 0) {
-        // Zero first, then the bytes there are, which leaves SP 800-38D
-        // §6.4's pad on the last block. gcm.c's hash_data pads the same
-        // way.
-        uint8_t block[AES_BLOCK];
-        memset(block, 0, AES_BLOCK);
-        memcpy(block, &data[whole * AES_BLOCK], rest);
-        ghash_hash_blocks(&s, block, 1);
+        ghash_hash_blocks(&s, last, 1);
     }
     ghash_store_block(acc, s.acc);
     // Once per call rather than once per pass: s is the one object the
     // loop writes that holds the subkey and its powers, and a wipe inside
     // the loop would run per pass for no further gain. It covers every
-    // power this call computed. block holds bytes of the data the caller
+    // power this call computed. last holds bytes of the data the caller
     // passed, which is associated data or ciphertext.
     ct_wipe(&s, offsetof(ghash_state, computed) + computed * sizeof s.computed[0]);
 }

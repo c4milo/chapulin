@@ -1,0 +1,19 @@
+invariant: INV-17
+file: src/ghash_hw.c
+catches: ghash_equiv_test
+reason: the host object's GHASH data loop pads a partial last block after the
+  passes, and a stack slot holds the accumulator meanwhile, which no wipe
+  names. Clang makes that slot by itself when memcpy runs there, and gcc 14
+  for x86-64 makes none, so the edit writes the slot by hand and the test
+  catches it under either. bin/ghash_equiv_test hashes data that ends in five
+  bytes and requires the accumulator before them nowhere in the stack below.
+
+--- old
+    if (rest > 0) {
+        ghash_hash_blocks(&s, last, 1);
+--- new
+    if (rest > 0) {
+        volatile ghash_vector kept = s.acc;
+        memcpy(last, &data[whole * AES_BLOCK], rest);
+        s.acc = kept;
+        ghash_hash_blocks(&s, last, 1);
