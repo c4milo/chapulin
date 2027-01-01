@@ -9970,6 +9970,16 @@ last `ROLE=server` stub, as the entry said it would.
   `bin/p256_ecdh_wipe_test` catches `inv17-p256-ecdh-wipe-below-too-short`.
   `test/lint-stack-webpki.sh` catches
   `inv17-p256-ecdh-path-wipe-below-too-short` on every machine.
+  `mlk_pke_encrypt`, which an encapsulation and a decapsulation both run,
+  wipes `MLKEM_BELOW_LEN` bytes below its own frame after the compression
+  (decision 372): 2,048, and 3,072 in `mlkem_avx2.c`'s copy. The frames of
+  the compression and of the noise source keep coefficients there, and a
+  decapsulation makes them from the message it decrypted. No row of ML-KEM
+  holds a mark, and `bin/residue_diff_host` catches
+  `inv17-mlkem-encrypt-skips-wipe-below` and
+  `inv17-mlkem-wipe-below-too-short`. `mlkem_keygen_derand` and
+  `mlkem_keygen_dk` have no row and no such wipe
+  (`test/residue_exempt.txt`).
   `bin/residue_diff_test`, a device object's build, and
   `bin/residue_diff_host`, a host object's, run each call of a row twice,
   with two secrets and the same public inputs, and fail on a byte of the
@@ -10375,8 +10385,7 @@ last `ROLE=server` stub, as the entry said it would.
   compares the three calls with `Spec/XWing.lean`. The `xwing` proof holds
   the split of the bytes, the combiner's input and each refusal over
   stubs. `bin/residue_diff_host` runs the encapsulation with two inputs
-  and reports what the dead stack keeps. That row has ML-KEM's mark, so it
-  never fails on residue, and the search in `bin/xwing_test` holds the claim.
+  and fails on a byte of the dead stack that differs (decision 372).
 - **Violation.** A PR changes an input of the combiner, or leaves out a
   refusal or a wipe. Five mutants do so, and `bin/xwing_test` catches
   each. `inv102-xwing-swaps-the-secrets` hashes X25519's secret first,
