@@ -470,8 +470,8 @@ Other targets:
   `test/openssl-api.sh`, and builds the binaries those steps run.
   `make ci-spec` runs the spec differential and the sequence
   enumeration. `make ci-mutants` runs the fast tier of
-  `test/violations/`, which CI runs as six jobs, `VIOLATION_SHARD=1/6`
-  to `6/6`. `make ci-prove` runs the fast-tier proofs. A CI job starts
+  `test/violations/`, which CI runs as twelve jobs, `VIOLATION_SHARD=1/12`
+  to `12/12`. `make ci-prove` runs the fast-tier proofs. A CI job starts
   with no `bin/`, so none of the four needs `make check` to have run
   first. `make ci` runs `make check-slow`.
 - `make prove-slow` runs the slow-tier proofs, one per nightly job. The runner caches by
