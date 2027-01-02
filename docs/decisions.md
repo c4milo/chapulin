@@ -24150,9 +24150,9 @@ does nothing more.
         decisions 83, 110 and 121 keep them.
       - `aead_avx2.c` and `aead_avx512.c` absorb the bytes after their last group through
         `poly1305_update_unwiped` and `poly1305_update_avx2_unwiped`, which wipe nothing.
-        `aead.c`'s `seal_one_pass` and `open_one_pass` wipe `AEAD_AVX2_BELOW_LEN` bytes, 2,816, or
-        `AEAD_AVX512_BELOW_LEN`, 5,632, below the pass. So one wipe covers the frames of the pass
-        and of the update it calls.
+        `aead.c`'s `seal_one_pass` and `open_one_pass` wipe `AEAD_AVX2_BELOW_LEN` bytes, 2,816
+        (2,880 since decision 377), or `AEAD_AVX512_BELOW_LEN`, 5,632, below the pass. So one
+        wipe covers the frames of the pass and of the update it calls.
       - `rec_seal` and `rec_open` wipe their nonce after the AEAD returns.
       - lint-stack holds each frame of `poly1305_vector.c`, `poly1305_avx2.c`, `poly1305_ifma.c`,
         `aead_avx2.c` and `aead_avx512.c` under its length less 512 bytes. It holds `poly1305.c`'s
@@ -29866,6 +29866,11 @@ does nothing more.
       nightly's `rsa-ifma-sde` job runs the three that have an AVX-512 path under SDE, because a
       runner of check may lack AVX-512. `inv17-chacha20-avx512-pass-input-apart` compiles
       `pass_input` out of line.
+    - **The AVX2 AEAD wipes 64 bytes more.** Under gcc 14.3 at `-Os`, with Ubuntu's flags and
+      `-fPIE`, `bin/aead_avx2_equiv_test` measured 2,816 or 2,832 bytes by the address of the
+      stack, and the wipe was 2,816. The disassembly has an output pointer, an unwritten slot and
+      a return address in the last bytes, and no secret.
+      `AEAD_AVX2_BELOW_LEN` is now 2,880. gcc 16.2, which CI runs, measured 2,768 at most.
     - **The other kernels.** The depths above without a test's name come from the disassembly of
       the objects, followed through each call at each alignment of the stack. Under gcc 14.3, gcc
       16.2 and clang 23 at `-Os`, `-O2` and `-O3`, with and without Ubuntu's flags, the AEAD,

@@ -9438,7 +9438,7 @@ last `ROLE=server` stub, as the entry said it would.
   128-bit path, and `POLY1305_AVX2_BELOW_LEN`, 2,688, and
   `POLY1305_IFMA_BELOW_LEN`, 2,816, after the two x86-64 kernels. The
   one-pass AEAD calls the Poly1305 update that wipes nothing, and
-  `aead.c` wipes `AEAD_AVX2_BELOW_LEN` bytes, 2,816, or
+  `aead.c` wipes `AEAD_AVX2_BELOW_LEN` bytes, 2,880, or
   `AEAD_AVX512_BELOW_LEN`, 5,632, below the pass, so each path is wiped
   once. `rec_seal` and `rec_open` wipe their copy of the nonce, which
   gives back the IV through the public sequence number.

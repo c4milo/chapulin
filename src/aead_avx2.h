@@ -50,7 +50,7 @@
 // wrote under every compiler measured, at -Os, -O2 and -O3:
 // bin/aead_avx2_equiv_test and bin/aead_avx2_equiv_test_os measure each
 // entry and require it inside the length.
-#define AEAD_AVX2_BELOW_LEN 2816
+#define AEAD_AVX2_BELOW_LEN 2880
 
 // ct = pt XOR the keystream of key and nonce from block counter 1, and the
 // n bytes of ct absorbed into p, as poly1305_update_avx2_native absorbs
