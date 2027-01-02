@@ -8,6 +8,6 @@ reason: the wipe below aead_seal_cpu and aead_open_cpu after the AVX2 one pass
   x86-64 object fails on any machine, whatever its CPU.
 
 --- old
-#define AEAD_AVX2_BELOW_LEN 2816
+#define AEAD_AVX2_BELOW_LEN 2880
 --- new
 #define AEAD_AVX2_BELOW_LEN 1024
