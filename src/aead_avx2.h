@@ -47,9 +47,9 @@
 // accumulator and powers of r in stack slots of its compiler's choosing,
 // in its own frames and in those of the Poly1305 update it calls for the
 // bytes after its groups. The length covers the deepest frames the entries
-// wrote under every compiler measured, at -O2 and -O3:
-// bin/aead_avx2_equiv_test measures each entry and requires it inside the
-// length.
+// wrote under every compiler measured, at -Os, -O2 and -O3:
+// bin/aead_avx2_equiv_test and bin/aead_avx2_equiv_test_os measure each
+// entry and require it inside the length.
 #define AEAD_AVX2_BELOW_LEN 2816
 
 // ct = pt XOR the keystream of key and nonce from block counter 1, and the

@@ -9422,6 +9422,12 @@ last `ROLE=server` stub, as the entry said it would.
   `test/lint-stack-webpki.sh` catches
   `inv17-chacha20-avx512-wipe-below-too-short` and
   `inv17-chacha20-path-wipe-below-too-short` on every machine.
+  At `-Os` gcc compiles functions out of line that `-O2` inlines, so
+  `bin/chacha20_equiv_test_os`, `bin/poly1305_equiv_test_os`,
+  `bin/aead_avx2_equiv_test_os` and `bin/aead_avx512_equiv_test_os`
+  measure the same depths there (decision 377).
+  `inv17-chacha20-avx512-pass-input-apart` names the first as its check,
+  which needs a CPU with AVX-512 or SDE.
   `poly1305_update` and `poly1305_final` call a body and then wipe the
   stack below their own frame by the length of the path the body ran
   (decision 288). Both objects wipe `POLY1305_BELOW_LEN` bytes, 640,

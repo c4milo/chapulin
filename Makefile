@@ -4899,6 +4899,24 @@ bin/chacha20_equiv_test: test/chacha20_equiv_test.c $(CHACHA20_EQUIV_TEST_SRCS) 
                          src/avx512_wipe.c $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/chacha20_equiv_test.c $(CHACHA20_EQUIV_TEST_SRCS)
+# The four binaries that measure how deep a path of ChaCha20, Poly1305 or
+# the one-pass AEAD writes, at -Os. There gcc compiles functions out of line
+# that -O2 inlines, so a path can be deeper than the length that its entry
+# wipes at -Os alone (docs/decisions.md 377). The compiler takes the last -O
+# on the line.
+bin/chacha20_equiv_test_os: test/chacha20_equiv_test.c $(CHACHA20_EQUIV_TEST_SRCS) $(CHACHA_VECTOR_SRCS) \
+                            src/avx512_wipe.c $(HDRS) $(TESTH)
+	@mkdir -p bin
+	$(CC) $(HOST_CFLAGS) -Os -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/chacha20_equiv_test.c \
+	  $(CHACHA20_EQUIV_TEST_SRCS)
+bin/aead_avx2_equiv_test_os: test/aead_avx2_equiv_test.c $(AEAD_AVX2_EQUIV_TEST_SRCS) $(HDRS) $(TESTH)
+	@mkdir -p bin
+	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -Os -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ \
+	  test/aead_avx2_equiv_test.c $(AEAD_AVX2_EQUIV_TEST_SRCS)
+bin/aead_avx512_equiv_test_os: test/aead_avx512_equiv_test.c $(AEAD_AVX512_EQUIV_TEST_SRCS) $(HDRS) $(TESTH)
+	@mkdir -p bin
+	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -Os -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ \
+	  test/aead_avx512_equiv_test.c $(AEAD_AVX512_EQUIV_TEST_SRCS)
 # The vector Poly1305 against poly1305.c's loop, both in one binary:
 # poly1305.c compiles here without -DCH_CPU_RUNTIME, the loop alone on the
 # 16x16 decomposition, as a device object runs it, and
@@ -4912,12 +4930,18 @@ bin/chacha20_equiv_test: test/chacha20_equiv_test.c $(CHACHA20_EQUIV_TEST_SRCS) 
 POLY1305_EQUIV_TEST_SRCS := test/poly1305_equiv_vector.c test/poly1305_equiv_avx2.c \
                             test/poly1305_equiv_ifma.c test/poly1305_ifma_model.c test/stack_residue.c \
                             src/poly1305.c src/ct.c src/ct_wipe.c
-bin/poly1305_equiv_test: test/poly1305_equiv_test.c $(POLY1305_EQUIV_TEST_SRCS) src/poly1305_native.c \
-                         src/poly1305_vector_native.c src/poly1305_vector.c src/poly1305_avx2_native.c \
-                         src/poly1305_avx2.c src/poly1305_ifma_native.c src/poly1305_ifma.c src/avx512_wipe.c \
+# The files that the test's units include.
+POLY1305_EQUIV_TEST_INCLUDED := src/poly1305_native.c src/poly1305_vector_native.c src/poly1305_vector.c \
+                                src/poly1305_avx2_native.c src/poly1305_avx2.c src/poly1305_ifma_native.c \
+                                src/poly1305_ifma.c src/avx512_wipe.c
+bin/poly1305_equiv_test: test/poly1305_equiv_test.c $(POLY1305_EQUIV_TEST_SRCS) $(POLY1305_EQUIV_TEST_INCLUDED) \
                          $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/poly1305_equiv_test.c $(POLY1305_EQUIV_TEST_SRCS)
+bin/poly1305_equiv_test_os: test/poly1305_equiv_test.c $(POLY1305_EQUIV_TEST_SRCS) $(POLY1305_EQUIV_TEST_INCLUDED) \
+                            $(HDRS) $(TESTH)
+	@mkdir -p bin
+	$(CC) $(HOST_CFLAGS) -Os -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/poly1305_equiv_test.c $(POLY1305_EQUIV_TEST_SRCS)
 # A host object's SHA-256 on the CPU's instructions against sha256.c, and
 # the copies of hkdf.c and keysched.c over it against the files under
 # their own names, all in one binary under the names the library gives
@@ -6404,6 +6428,8 @@ HOST_BINS := $(if $(HOST_TARGET),bin/tcp_blocking_loop_host bin/tcp_nonblocking_
                                  bin/p256_arm64_verify_model_test bin/p256_arm64_verify_equiv_test \
                                  bin/chacha20_equiv_test bin/poly1305_equiv_test bin/aead_avx2_equiv_test \
                                  bin/aead_avx512_equiv_test \
+                                 bin/chacha20_equiv_test_os bin/poly1305_equiv_test_os \
+                                 bin/aead_avx2_equiv_test_os bin/aead_avx512_equiv_test_os \
                                  bin/sha2_equiv_test bin/sha3_hw_equiv_test bin/sha3_equiv_test_host \
                                  bin/residue_diff_host bin/residue_diff_host_os \
                                  bin/mlkem_hw_equiv_test \

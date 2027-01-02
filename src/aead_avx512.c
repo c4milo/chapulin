@@ -73,7 +73,6 @@
 #include "poly1305_ifma_lanes.h"
 #endif
 
-#define CHACHA20_AVX512_PASS_INLINE 1
 #include "chacha20_avx512_lanes.h"
 #include "poly1305_ifma_group.h"
 

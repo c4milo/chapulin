@@ -173,17 +173,13 @@ static inline void chacha_lanes_wipe_registers(void) {
 
 #ifdef CH_CHACHA20_AVX512_LANES
 
-// aead_avx512.c runs Poly1305's groups between the double rounds of a
-// pass, and gcc 13 compiled its rounds and the pass's end out of line,
-// which passes the state through the stack. So aead_avx512.c defines
-// CHACHA20_AVX512_PASS_INLINE before it includes this file, and the pieces
-// of a pass carry always_inline there. chacha20_avx512.c defines nothing,
-// and its code is what the compilers chose for it (docs/decisions.md 121).
-#ifdef CHACHA20_AVX512_PASS_INLINE
-#define PASS_INLINE_ATTRIBUTE always_inline
-#else
-#define PASS_INLINE_ATTRIBUTE unused
-#endif
+// The functions marked inline below carry always_inline. Without it gcc
+// compiled pass_keystream out of line at -Os. Its frame held the input
+// words, eight of them the key, and reached below the bytes that
+// chacha20_xor_cpu wipes (docs/decisions.md 377). In aead_avx512.c, which
+// runs Poly1305's groups between the double rounds of a pass, gcc 13 also
+// compiled pieces out of line and passed the state through the stack
+// (docs/decisions.md 226).
 
 // A pass is sixteen blocks: word w of each of the sixteen sits in one
 // 32-bit lane of the vector that holds word w, block b in lane b.
@@ -202,7 +198,7 @@ _Static_assert(PASS_BLOCKS == 16, "the #pragma GCC unroll 16 below writes PASS_B
 // lanes 0 to 3 of the j-th of them. Quarter k of the inputs holds lanes 4k
 // to 4k + 3, so quarter k of the outputs holds four words of each of blocks
 // 4k to 4k + 3.
-static inline __attribute__((PASS_INLINE_ATTRIBUTE)) void
+static inline __attribute__((always_inline)) void
 transpose_words(chacha_lanes *a, chacha_lanes *b, chacha_lanes *c, chacha_lanes *d) {
     chacha_lanes ab_low = chacha_lanes_interleave_low_32(*a, *b);
     chacha_lanes cd_low = chacha_lanes_interleave_low_32(*c, *d);
@@ -216,7 +212,7 @@ transpose_words(chacha_lanes *a, chacha_lanes *b, chacha_lanes *c, chacha_lanes 
 
 // A 4x4 transpose of 128-bit quarters: quarter k of a, b, c and d becomes
 // quarters 0 to 3 of the k-th of them.
-static inline __attribute__((PASS_INLINE_ATTRIBUTE)) void
+static inline __attribute__((always_inline)) void
 transpose_quarters(chacha_lanes *a, chacha_lanes *b, chacha_lanes *c, chacha_lanes *d) {
     chacha_lanes ab_low = chacha_lanes_quarters_0101(*a, *b);  // a0 a1 b0 b1
     chacha_lanes ab_high = chacha_lanes_quarters_2323(*a, *b); // a2 a3 b2 b3
@@ -233,8 +229,8 @@ static uint32_t load32(const uint8_t *p) {
 }
 
 // chacha20.c's QUARTERROUND on sixteen lanes at once.
-static inline __attribute__((PASS_INLINE_ATTRIBUTE)) void
-quarter_round(chacha_lanes *a, chacha_lanes *b, chacha_lanes *c, chacha_lanes *d) {
+static inline __attribute__((always_inline)) void quarter_round(chacha_lanes *a, chacha_lanes *b,
+                                                                chacha_lanes *c, chacha_lanes *d) {
     *a = chacha_lanes_add(*a, *b);
     *d = chacha_lanes_rotate_left_16(chacha_lanes_xor(*d, *a));
     *c = chacha_lanes_add(*c, *d);
@@ -247,8 +243,7 @@ quarter_round(chacha_lanes *a, chacha_lanes *b, chacha_lanes *c, chacha_lanes *d
 
 // The four column rounds of RFC 8439 §2.3 on the pass, and the four
 // diagonal rounds. aead_avx512.c runs a group's products between the two
-// under clang (docs/decisions.md 238). Both carry always_inline, so a
-// double round in either kernel is the eight quarter rounds it was before.
+// under clang (docs/decisions.md 238).
 static inline __attribute__((always_inline)) void column_round(chacha_lanes x[16]) {
     quarter_round(&x[0], &x[4], &x[8], &x[12]);
     quarter_round(&x[1], &x[5], &x[9], &x[13]);
@@ -265,7 +260,7 @@ static inline __attribute__((always_inline)) void diagonal_round(chacha_lanes x[
 
 // One double round of RFC 8439 §2.3 on the pass: the four column rounds,
 // then the four diagonal rounds, as chacha20.c's block runs them.
-static inline __attribute__((PASS_INLINE_ATTRIBUTE)) void double_round(chacha_lanes x[16]) {
+static inline __attribute__((always_inline)) void double_round(chacha_lanes x[16]) {
     column_round(x);
     diagonal_round(x);
 }
@@ -290,7 +285,7 @@ static void setup(uint32_t words[16], const uint8_t key[CHACHA20_KEY],
 
 // The input of the pass whose blocks have the counters counter to
 // counter + 15: word w of every block in x[w], one block per lane.
-static inline __attribute__((PASS_INLINE_ATTRIBUTE)) void
+static inline __attribute__((always_inline)) void
 pass_input(chacha_lanes x[16], const uint32_t words[16], uint32_t counter) {
 #pragma GCC unroll 16
     for (size_t w = 0; w < 16; w++) {
@@ -303,7 +298,7 @@ pass_input(chacha_lanes x[16], const uint32_t words[16], uint32_t counter) {
 // input added back, as RFC 8439 §2.3 ends a block, and the two transposes.
 // On return x[b] holds block b's 64 bytes in order, word 0 in its lowest
 // lane.
-static inline __attribute__((PASS_INLINE_ATTRIBUTE)) void
+static inline __attribute__((always_inline)) void
 pass_keystream(chacha_lanes x[16], const uint32_t words[16], uint32_t counter) {
     chacha_lanes input[16];
     pass_input(input, words, counter);
@@ -340,8 +335,10 @@ static void xor_partial(const uint8_t *in, uint8_t *out, chacha_lanes keystream,
 // is safe as it is in chacha20.c. Returns the keystream of the first block
 // it leaves, or a zero vector when it XORs all 16. Only the limit, which is
 // public, decides which blocks run.
-static inline __attribute__((PASS_INLINE_ATTRIBUTE)) chacha_lanes
-xor_blocks(const uint8_t *in, uint8_t *out, const chacha_lanes x[16], size_t limit) {
+static inline __attribute__((always_inline)) chacha_lanes xor_blocks(const uint8_t *in,
+                                                                     uint8_t *out,
+                                                                     const chacha_lanes x[16],
+                                                                     size_t limit) {
 #pragma GCC unroll 16
     for (size_t b = 0; b < PASS_BLOCKS; b++) {
         size_t offset = CHACHA20_BLOCK * b;
@@ -362,7 +359,7 @@ xor_blocks(const uint8_t *in, uint8_t *out, const chacha_lanes x[16], size_t lim
 // order, so which word moves where depends on the order alone.
 //
 // The four rows of the blocks counter to counter + 3, block k in quarter k.
-static inline __attribute__((PASS_INLINE_ATTRIBUTE)) void
+static inline __attribute__((always_inline)) void
 rows_input(chacha_lanes y[4], const uint32_t words[16], uint32_t counter) {
     y[0] = chacha_lanes_row(&words[0]);
     y[1] = chacha_lanes_row(&words[4]);
@@ -371,7 +368,7 @@ rows_input(chacha_lanes y[4], const uint32_t words[16], uint32_t counter) {
 }
 
 // One double round on the row pass.
-static inline __attribute__((PASS_INLINE_ATTRIBUTE)) void double_round_rows(chacha_lanes y[4]) {
+static inline __attribute__((always_inline)) void double_round_rows(chacha_lanes y[4]) {
     quarter_round(&y[0], &y[1], &y[2], &y[3]);
     y[1] = chacha_lanes_turn_1(y[1]);
     y[2] = chacha_lanes_turn_2(y[2]);
@@ -388,7 +385,7 @@ static inline __attribute__((PASS_INLINE_ATTRIBUTE)) void double_round_rows(chac
 // array they lie side by side: gcc 15 kept such an array in the pass's
 // frame, which no wipe names, and the key stayed there after the call
 // (docs/decisions.md 228).
-static inline __attribute__((PASS_INLINE_ATTRIBUTE)) void
+static inline __attribute__((always_inline)) void
 rows_keystream(chacha_lanes y[4], const uint32_t words[16], uint32_t counter) {
     y[0] = chacha_lanes_add(y[0], chacha_lanes_row(&words[0]));
     y[1] = chacha_lanes_add(y[1], chacha_lanes_row(&words[4]));

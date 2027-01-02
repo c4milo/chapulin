@@ -42,8 +42,9 @@ void chacha20_xor_cpu(uint32_t cpu, const uint8_t key[CHACHA20_KEY],
 // The bytes of stack that a host object's chacha20_xor and chacha20_xor_cpu wipe below their own
 // frame after a path returns (docs/decisions.md 274): CHACHA20_XOR_BELOW_LEN after the 128-bit,
 // SVE2 and AVX2 paths, and CHACHA20_AVX512_BELOW_LEN after the AVX-512 kernel. Each covers the
-// deepest frames its paths wrote under every compiler measured, at -O2 and -O3:
-// bin/chacha20_equiv_test measures each path and requires it inside its length.
+// deepest frames its paths wrote under every compiler measured, at -Os, -O2 and -O3.
+// bin/chacha20_equiv_test and bin/chacha20_equiv_test_os measure each path and require it inside
+// its length. The AVX-512 kernel's depth at -Os was read from the objects (docs/decisions.md 377).
 #define CHACHA20_XOR_BELOW_LEN 1280
 #define CHACHA20_AVX512_BELOW_LEN 2816
 #endif
