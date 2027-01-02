@@ -7634,6 +7634,9 @@ target:
   §2.4.2, A.2 and A.5 vectors, of which A.2's 375-byte vector and A.5's
   265 bytes run a whole group of four blocks and a partial one, and
   every record the suite seals and opens.
+- `bin/chacha20_equiv_test_os` is the same binary as
+  `bin/chacha20_equiv_test` at `-Os`. Both require the depth of each path
+  inside the length that its entry wipes (decisions 274 and 377).
 - The Wycheproof ChaCha20-Poly1305 suite runs on it in the host binary,
   under every `ch_cfg.cpu` value that binary takes, with messages up to
   513 bytes.
@@ -7762,6 +7765,7 @@ path rests on these, each in `make check` on a host target:
   on the decomposition the same way, in each lane that runs
   `bin/residue_diff_test`. A host object's copy under its own names
   compiles to that code (`test/widemul-builds.sh`).
+  `bin/poly1305_equiv_test_os` is the same binary at `-Os` (decision 377).
 - `bin/diff_poly1305_vector` runs the entry on the host's own
   instructions against `spec/lean/Spec/Poly1305Vector.lean`'s `entry`, a
   model of the C, and compares the accumulator's five words: one to 40
@@ -8101,6 +8105,8 @@ frame of its own with no wipe after it, and requires the deepest byte it
 wrote inside `AEAD_AVX512_BELOW_LEN`, the bytes `aead.c` wipes below the
 pass (test/aead_equiv_depth.h, decision 288). `bin/aead_avx2_equiv_test`
 does the same for the AVX2 one pass against `AEAD_AVX2_BELOW_LEN`.
+`bin/aead_avx512_equiv_test_os` and `bin/aead_avx2_equiv_test_os` are the
+same binaries at `-Os` (decision 377).
 `bin/x86_kernels_test` counts the entries' calls at 2,085 bytes under
 each of its `ch_cfg.cpu` values, and `test/chacha-builds.sh` requires the
 seal to call `avx512_wipe_registers` and the open `chacha20_avx512_xor`,

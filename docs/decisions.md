@@ -19190,10 +19190,11 @@ does nothing more.
       end of a pass out of line in `aead_avx512.c`, so the file defines
       `CHACHA20_AVX512_PASS_INLINE`, under which the header's pieces carry
       always_inline; `chacha20_avx512.c` defines nothing and keeps its
-      code. The three pass functions carry noinline: inlined into the
-      seal, its first and last pass made clang 23 keep 102 512-bit values
-      in stack slots inside the seal's loops, and its seal took 0.94 to
-      1.01 of OpenSSL's time.
+      code. Decision 377 removed the define, and the pieces carry
+      always_inline in both files since. The three pass functions carry
+      noinline: inlined into the seal, its first and last pass made clang
+      23 keep 102 512-bit values in stack slots inside the seal's loops,
+      and its seal took 0.94 to 1.01 of OpenSSL's time.
     - **Secrets.** The file is a native copy alone, so the caller's
       multiply bit covers its IFMA products, as for `poly1305_ifma.c`
       (decision 121). Each group reads its multipliers through volatile
@@ -29807,7 +29808,9 @@ does nothing more.
       pass with Ubuntu's flags too, and the SVE2 rows pass under qemu.
     - **The cost.** One ML-KEM-768 decapsulation takes 38 more instructions on rv32imac, 39 on
       mips32r2 and 34 on the Cortex-M3, out of 1.2 to 1.5 million. Its stack does not grow.
-    - **Not measured.** The machines above have no AVX-512, so its kernels did not run at `-Os`.
+    - **Missed.** The machines above have no AVX-512, so its kernels ran at `-Os` on CI's runners
+      alone, where the row of `chacha20_xor` passed on some runs and failed on others.
+      Decision 377 has the cause and the fix.
 
 376. **A host count holds the counted run alone.** The commit of decision 375 read 99.7% more
     instructions in `ghash_data` over 64 KiB on arm64, in code that held the same instructions as
@@ -29831,3 +29834,43 @@ does nothing more.
       x86-64 both methods gave the same counts on CI's runner.
     - **Not changed.** The SDE counts (`bench/insn-sde.sh`) and the device counts do not run
       under callgrind.
+
+377. **ChaCha20's AVX-512 pass is inline at `-Os`, and check measures how deep the ChaCha20,
+     Poly1305 and one-pass AEAD kernels write there.** A run of CI's check job failed on the
+     `chacha20_xor` row of `bin/residue_diff_host_os`, with the AVX-512 bits set in `ch_cfg.cpu`:
+     8 bytes of dead stack depended on the key. The same code had passed on two other runs.
+
+    - **The cause.** `chacha20_avx512.c` let the compiler choose which pieces of a pass to inline
+      (decision 226). At `-Os` gcc 16.2 compiled `pass_keystream` out of line. Its frame of 1,152
+      bytes held the input words, eight of them the key. With Ubuntu's flags (decision 375) the
+      kernel's frames reached 3,032 to 3,080 bytes deep, by the address of the stack, and 3,160 to
+      3,208 under gcc 14.3. `chacha20_xor_cpu` wipes 2,816. The open of the AVX-512 AEAD runs the
+      same kernel for its last bytes. It reached 5,640 under gcc 16.2 and 5,768 under gcc 14.3,
+      and `aead.c` wipes 5,632.
+    - **Why some runs passed.** gcc aligns the kernel's frames to 64 bytes, so the padding between
+      them changes with the address of the stack, which differs from run to run. On some runs no
+      byte that depends on the key lay below the wipe.
+    - **The change.** The functions marked inline in `chacha20_avx512_lanes.h` carry
+      `always_inline` in both files that include it, so `CHACHA20_AVX512_PASS_INLINE` is gone.
+      `setup`, `xor_partial` and `xor_rows` stay as the compiler chooses. The kernel now writes at
+      most 2,440 bytes deep at `-Os`, and as deep as before at `-O2` and `-O3`.
+    - **The cost.** At `-O2` the code of `chacha20_avx512.c` changes by 2% or less. In
+      `aead_avx512.c` only the line numbers that `CH_ASSERT` passes change. At `-Os` the code of
+      `chacha20_avx512.c` grows from 4,933 bytes to 6,587.
+    - **Refused: a longer wipe.** Every call would pay for it at `-O2`, where no path writes so
+      deep.
+    - **What holds it.** `bin/chacha20_equiv_test` measures the depth of each path, and it ran at
+      `-O2` alone. Check now also runs it at `-Os`, with the tests of Poly1305 and of the two
+      one-pass AEADs, as `bin/*_equiv_test_os`. The address of the stack moves a measured depth by
+      up to 64 bytes, so a path that is too deep by more than that fails on every run. The
+      nightly's `rsa-ifma-sde` job runs the three that have an AVX-512 path under SDE, because a
+      runner of check may lack AVX-512. `inv17-chacha20-avx512-pass-input-apart` compiles
+      `pass_input` out of line.
+    - **The other kernels.** The depths above without a test's name come from the disassembly of
+      the objects, followed through each call at each alignment of the stack. Under gcc 14.3, gcc
+      16.2 and clang 23 at `-Os`, `-O2` and `-O3`, with and without Ubuntu's flags, the AEAD,
+      Poly1305, AES-GCM and Keccak kernels stay inside the length that their entry wipes.
+    - **Not measured.** No machine with AVX-512 was at hand, so no test had run those kernels'
+      depths at `-Os`, or caught the violation, when this was written. The speed of the kernel was
+      not measured. Under gcc's `-Og` and clang's `-Oz` some kernels reach below their wipes, and
+      no check builds at those levels.

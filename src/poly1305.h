@@ -47,8 +47,9 @@ void poly1305_update_unwiped_native(poly1305 *p, const uint8_t *in, size_t n);
 // after the path they ran (docs/decisions.md 288): POLY1305_NATIVE_BELOW_LEN after the block
 // loop, POLY1305_VECTOR_BELOW_LEN after poly1305_vector.c, and POLY1305_AVX2_BELOW_LEN and
 // POLY1305_IFMA_BELOW_LEN after the two x86-64 kernels. Each length covers the deepest frames
-// its path wrote under every compiler measured, at -O2 and -O3: bin/poly1305_equiv_test
-// measures each path and requires it inside its length.
+// its path wrote under every compiler measured, at -Os, -O2 and -O3:
+// bin/poly1305_equiv_test and bin/poly1305_equiv_test_os measure each path and require it inside
+// its length. The IFMA kernel's depth at -Os was read from the objects (docs/decisions.md 377).
 #define POLY1305_NATIVE_BELOW_LEN 512
 #define POLY1305_VECTOR_BELOW_LEN 1536
 #define POLY1305_AVX2_BELOW_LEN 2688

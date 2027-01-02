@@ -574,7 +574,8 @@ def select_aes_runtime_qemu(out, changed):
 # names, or under Intel SDE where SDE64 names it (docs/decisions.md 130).
 # The violations that only a run of a 512-bit kernel sees name it with the
 # binary: the AES-GCM kernel, the one-pass AEAD, the wipe below
-# chacha20_xor_cpu after the ChaCha20 kernel (docs/decisions.md 274),
+# chacha20_xor_cpu after the ChaCha20 kernel (docs/decisions.md 274) and
+# the kernel's depth at -Os (docs/decisions.md 377),
 # the four-way Keccak's AVX-512VL form (docs/decisions.md 311), and
 # ML-DSA-87's eight-way Keccak and sixteen lanes (docs/decisions.md 318).
 # The script runs no make, so a source that binary compiles, or the script
@@ -582,7 +583,7 @@ def select_aes_runtime_qemu(out, changed):
 # violations' catches line as its gate.
 AVX512_RUN_BINARIES = ("gcm_avx512_equiv_test", "aead_avx512_equiv_test", "residue_diff_host",
                        "mlkem_avx2_equiv_test", "mldsa_avx2_equiv_test",
-                       "mldsa_vector_equiv_test")
+                       "mldsa_vector_equiv_test", "chacha20_equiv_test_os")
 AVX512_RUN_SCRIPT = "test/avx512-run.sh"
 
 

@@ -174,7 +174,8 @@ RSA_IFMA_SDE_RUNS := rsa_ifma_equiv_test x86_kernels_test avx512_wipe_test chach
                      poly1305_equiv_test rsa_ifma_sign_equiv_test rsa_ifma_sign_equiv_test_384 \
                      rsa_ifma_sign_residue_test rsa_ifma_sign_residue_test_384 rsa_sign_equiv_test \
                      gcm_avx512_equiv_test quic_test_hw aead_avx512_equiv_test mlkem_avx2_equiv_test \
-                     mlkem_avx2_equiv_test_1024 mldsa_avx2_equiv_test mldsa_vector_equiv_test
+                     mlkem_avx2_equiv_test_1024 mldsa_avx2_equiv_test mldsa_vector_equiv_test \
+                     chacha20_equiv_test_os poly1305_equiv_test_os aead_avx512_equiv_test_os
 RSA_IFMA_SDE_VECTOR_HOST := rsa_test_host rsa_pkcs1_test_host
 RSA_IFMA_SDE_VECTOR_CPU := 0x10d
 RSA_IFMA_SDE_WYCHEPROOF_CPU := 0x31f
@@ -196,6 +197,11 @@ RSA_IFMA_SDE_PASS_rsa_test_host := rsa_test: all checks passed
 RSA_IFMA_SDE_PASS_rsa_pkcs1_test_host := rsa_pkcs1_test: all checks passed
 RSA_IFMA_SDE_PASS_wycheproof_test_host := wycheproof: all suites passed
 RSA_IFMA_SDE_PASS_webpki_loop_aes := webpki_loop: the server.s ch_srv_check passed
+# The same tests at -Os, which measure how deep each kernel writes there
+# (docs/decisions.md 377).
+RSA_IFMA_SDE_PASS_chacha20_equiv_test_os := $(RSA_IFMA_SDE_PASS_chacha20_equiv_test)
+RSA_IFMA_SDE_PASS_poly1305_equiv_test_os := $(RSA_IFMA_SDE_PASS_poly1305_equiv_test)
+RSA_IFMA_SDE_PASS_aead_avx512_equiv_test_os := $(RSA_IFMA_SDE_PASS_aead_avx512_equiv_test)
 # The two forms of the four-way Keccak: AVX2, and AVX-512VL under CH_CPU_AVX512
 # (docs/decisions.md 311).
 RSA_IFMA_SDE_PASS_mlkem_avx2_equiv_test := mlkem avx2 equivalence: [0-9]* comparisons under 2 forms

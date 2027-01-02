@@ -1,0 +1,18 @@
+invariant: INV-17
+file: src/chacha20_avx512_lanes.h
+catches: test/avx512-run.sh bin/chacha20_equiv_test_os
+builds: bin/chacha20_equiv_test_os
+reason: pass_input is compiled out of line, as gcc did with pass_keystream
+  at -Os. Then the input words, eight of them the key, lie in an array in
+  the kernel's frames, which reach below the CHACHA20_AVX512_BELOW_LEN bytes
+  that chacha20_xor_cpu wipes.
+  bin/chacha20_equiv_test_os measures that depth. It needs a CPU with
+  AVX-512, or Intel SDE through SDE64; without either this reports unguarded
+  rather than caught.
+
+--- old
+static inline __attribute__((always_inline)) void
+pass_input(chacha_lanes x[16], const uint32_t words[16], uint32_t counter) {
+--- new
+static __attribute__((noinline)) void
+pass_input(chacha_lanes x[16], const uint32_t words[16], uint32_t counter) {
