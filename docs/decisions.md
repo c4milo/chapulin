@@ -29869,8 +29869,9 @@ does nothing more.
     - **The AVX2 AEAD wipes 64 bytes more.** Under gcc 14.3 at `-Os`, with Ubuntu's flags and
       `-fPIE`, `bin/aead_avx2_equiv_test` measured 2,816 or 2,832 bytes by the address of the
       stack, and the wipe was 2,816. The disassembly has an output pointer, an unwritten slot and
-      a return address in the last bytes, and no secret.
-      `AEAD_AVX2_BELOW_LEN` is now 2,880. gcc 16.2, which CI runs, measured 2,768 at most.
+      a return address in the last bytes, and no secret. `AEAD_AVX2_BELOW_LEN` is now 2,880, which
+      costs each call 12 instructions, 0.09% of a 1,200-byte message. gcc 16.2, which CI runs,
+      measured 2,768 at most.
     - **The other kernels.** The depths above without a test's name come from the disassembly of
       the objects, followed through each call at each alignment of the stack. Under gcc 14.3, gcc
       16.2 and clang 23 at `-Os`, `-O2` and `-O3`, with and without Ubuntu's flags, the AEAD,
